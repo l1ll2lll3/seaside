@@ -1,0 +1,954 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>바닷가 섬으로 배우는 게임 만들기와 테스트</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Noto+Sans+KR:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* layout: a sticky chapter rail on the left (wide screens), one reading column; code runners break wider than the text */
+:root {
+  --bg: #eaf1f0; --paper: #fbfdfc; --ink: #11242b; --muted: #557079; --line: #cbd9d8;
+  --accent: #0d7680; --accent-soft: #d3ecec; --brass: #b67812; --brass-soft: #f6e7c8;
+  --code-bg: #0e222c; --code-ink: #d6e9ec; --code-dim: #6f8e98; --code-kw: #7fd3dc; --code-str: #f2c46d; --code-num: #f59d84; --code-fn: #a8e28a; --code-com: #6c8a93;
+  --display: "Do Hyeon", "Noto Sans KR", system-ui, sans-serif; --body: "Noto Sans KR", system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0a151a; --paper: #0f1f26; --ink: #dfeced; --muted: #8aa6ae; --line: #1f3843; --accent: #46c3cc; --accent-soft: #123a40; --brass: #e2aa45; --brass-soft: #3a2c12;
+  --code-bg: #071319; color-scheme: dark } }
+:root[data-theme="dark"] { --bg: #0a151a; --paper: #0f1f26; --ink: #dfeced; --muted: #8aa6ae; --line: #1f3843; --accent: #46c3cc; --accent-soft: #123a40; --brass: #e2aa45; --brass-soft: #3a2c12; --code-bg: #071319; color-scheme: dark }
+* { box-sizing: border-box }
+body { background: var(--bg); color: var(--ink); word-break: keep-all; overflow-wrap: anywhere; font: 16px/1.75 var(--body); padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 0 64px }
+a { color: var(--accent) }
+code { font-family: var(--mono); font-size: .86em; background: var(--accent-soft); padding: .08em .35em; border-radius: 5px; word-break: break-word }
+.wrap { max-width: 1240px; margin: 0 auto; display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 48px }
+.rail { position: sticky; top: env(safe-area-inset-top, 0px); align-self: start; max-height: 100vh; overflow-y: auto; padding-block: 28px }
+.rail h4 { font: 400 15px var(--display); color: var(--muted); margin: 0 0 10px; letter-spacing: .04em }
+.rail ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px }
+.rail a { display: flex; gap: 10px; align-items: baseline; padding: 5px 10px; border-radius: 8px; text-decoration: none; color: var(--ink); font-size: 14px; line-height: 1.4 }
+.rail a .n { font: 600 11px var(--mono); color: var(--muted); font-variant-numeric: tabular-nums }
+.rail a:hover { background: var(--accent-soft) }
+.rail a.on { background: var(--accent); color: #fff } .rail a.on .n { color: #d6f4f5 }
+main { min-width: 0; padding-block: 28px }
+.hero { padding: 26px 0 34px; border-bottom: 2px solid var(--ink); margin-bottom: 18px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; align-items: end }
+.hero .eyebrow { font: 600 12px var(--mono); letter-spacing: .14em; color: var(--brass); text-transform: uppercase }
+.hero h1 { font: 400 clamp(38px, 6vw, 64px)/1.05 var(--display); margin: 8px 0 14px; text-wrap: balance }
+.hero h1 em { font-style: normal; color: var(--accent) }
+.hero p { margin: 0; max-width: 60ch; color: var(--muted) }
+.hero canvas { width: 220px; height: 150px; border-radius: 14px; display: block; max-width: 100% }
+.mtoc { display: none }
+.chap { padding: 40px 0 26px; border-bottom: 1px solid var(--line); max-width: 860px }
+.chap-no { font: 600 13px var(--mono); color: var(--brass); letter-spacing: .1em }
+.chap h2 { font: 400 clamp(28px, 4vw, 38px)/1.2 var(--display); margin: 2px 0 6px; text-wrap: balance }
+.chap h3 { font: 400 22px var(--display); margin: 30px 0 4px }
+.lead { font-size: 18px; color: var(--muted); margin: 0 0 18px }
+.chap > p { max-width: 68ch }
+.note { background: var(--brass-soft); border-radius: 10px; padding: 12px 16px; font-size: 15px; margin: 18px 0; max-width: 68ch }
+.tw { overflow-x: auto; margin: 16px 0; border: 1px solid var(--line); border-radius: 10px; background: var(--paper) }
+table { border-collapse: collapse; width: 100%; font-size: 14px; line-height: 1.5 }
+th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--line); vertical-align: top }
+th { font: 500 12px var(--body); color: var(--muted); letter-spacing: .04em; background: var(--bg) }
+tr:last-child td { border-bottom: 0 }
+td code { white-space: nowrap }
+.xc { margin: 18px 0; }
+[hidden] { display: none !important }
+.xc.t figcaption::before { content: "테스트 코드" !important; background: var(--accent) !important }
+.xc figcaption { font: 600 12px var(--mono); color: var(--muted); margin-bottom: 6px; display: flex; gap: 8px; align-items: center }
+.xc figcaption::before { white-space: nowrap; flex: none; content: "게임 코드"; background: var(--ink); color: var(--paper); padding: 1px 7px; border-radius: 4px; font-weight: 600 }
+pre.hl { margin: 0; background: var(--code-bg); color: var(--code-ink); border-radius: 12px; padding: 14px 16px; overflow-x: auto; font: 13px/1.6 var(--mono); tab-size: 2 }
+pre.hl code { overflow-wrap: normal; background: none; padding: 0; font-size: inherit; color: inherit; word-break: normal; white-space: pre }
+.tk-k { color: var(--code-kw) } .tk-s { color: var(--code-str) } .tk-n { color: var(--code-num) } .tk-f { color: var(--code-fn) } .tk-c { color: var(--code-com); font-style: italic }
+.run { margin: 22px 0; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); overflow: hidden; max-width: 1000px }
+.chap .run { margin-right: -140px }
+.run-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 10px 8px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap }
+.run-title { font: 400 17px var(--display) }
+.run-title::before { content: "▶ 직접 실행 · "; font: 600 11px var(--mono); color: var(--accent); letter-spacing: .06em; vertical-align: 2px }
+.run-btns { display: flex; gap: 6px }
+button { font: 500 14px var(--body); border-radius: 9px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); padding: 6px 14px; cursor: pointer }
+button:hover { border-color: var(--accent) }
+button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px }
+.b-run { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700 }
+.run-body { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) }
+.run-body.noc { grid-template-columns: minmax(0, 1fr) minmax(0, .8fr) }
+textarea.ed { word-break: normal; overflow-wrap: normal; display: block; width: 100%; min-height: 160px; resize: vertical; border: 0; border-right: 1px solid var(--line); background: var(--code-bg); color: var(--code-ink); font: 12.5px/1.6 var(--mono); padding: 14px 14px; tab-size: 2; white-space: pre; overflow: auto; border-radius: 0 }
+.out { display: flex; flex-direction: column; min-width: 0; background: var(--paper) }
+.frame-wrap { position: relative; width: 100%; background: #0b1d2a }
+.frame-wrap iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block }
+.idle { position: absolute; inset: 0; display: grid; place-items: center; color: #8fb0ba; font: 400 18px var(--display); pointer-events: none }
+pre.log { margin: 0; flex: 1; min-height: 70px; max-height: 240px; overflow: auto; padding: 10px 14px; font: 12px/1.55 var(--mono); color: var(--ink); white-space: pre-wrap; word-break: break-word; border-top: 1px solid var(--line) }
+.log .err { color: #d4473a } .log .dim { color: var(--muted) }
+.ex { margin: 22px 0; padding: 16px 18px; border-radius: 14px; border: 2px dashed var(--brass); max-width: 860px }
+.ex-tag { font: 600 11px var(--mono); letter-spacing: .14em; color: var(--brass) }
+.ex > p { margin: 6px 0 10px }
+.ex-btns { display: flex; gap: 8px; flex-wrap: wrap }
+.hint { background: var(--brass-soft); border-radius: 8px; padding: 8px 12px; font-size: 15px }
+.ex .run, .ex pre.sol { margin: 12px 0 0 } .chap .ex .run { margin-right: 0 }
+footer { max-width: 860px; color: var(--muted); font-size: 14px; padding-top: 26px }
+@media (max-width: 1240px) { .chap .run { margin-right: 0 } }
+@media (max-width: 980px) {
+  .wrap { grid-template-columns: minmax(0, 1fr); gap: 0 }
+  .rail { display: none }
+  .mtoc { display: block; margin: 0 0 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper) }
+  .mtoc summary { padding: 10px 14px; font: 400 17px var(--display); cursor: pointer }
+  .mtoc ol { list-style: none; margin: 0; padding: 0 8px 10px; columns: 2; column-gap: 8px }
+  .mtoc a { display: block; padding: 4px 8px; font-size: 14px; text-decoration: none; color: var(--ink); break-inside: avoid }
+  .mtoc .n { font: 600 11px var(--mono); color: var(--muted); margin-right: 6px }
+}
+@media (max-width: 720px) {
+  .run-body, .run-body.noc { grid-template-columns: minmax(0, 1fr) }
+  textarea.ed { border-right: 0; border-bottom: 1px solid var(--line) }
+  .hero { grid-template-columns: minmax(0, 1fr) } .hero canvas { width: 100%; height: 120px }
+  .mtoc ol { columns: 1 }
+}
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important } }
+html { scroll-behavior: smooth }
+</style>
+<style>[hidden] { display: none !important }
+.xc.t figcaption::before { content: "테스트 코드" !important; background: var(--accent) !important }
+.part { font: 600 12px var(--mono); letter-spacing: .14em; color: var(--brass); margin: 46px 0 -18px; max-width: 860px; border-top: 2px solid var(--ink); padding-top: 14px }</style>
+<div class="wrap">
+  <nav class="rail" aria-label="장 목록"><h4>목차 · 20장</h4><ol><li><a href="#start"><span class="n">00</span>시작하기</a></li><li><a href="#iso"><span class="n">01</span>아이소메트릭 격자</a></li><li><a href="#depth"><span class="n">02</span>깊이 순서로 그리기</a></li><li><a href="#path"><span class="n">03</span>칸 차지와 길 찾기</a></li><li><a href="#time"><span class="n">04</span>하루·밤·계절·소나기</a></li><li><a href="#folk"><span class="n">05</span>주민의 머리</a></li><li><a href="#flow"><span class="n">06</span>재료가 흐르는 길</a></li><li><a href="#beast"><span class="n">07</span>짐승과 안전한 곳</a></li><li><a href="#pond"><span class="n">08</span>양어장: 이어 붙은 칸 묶기</a></li><li><a href="#auto"><span class="n">09</span>자동 진행</a></li><li><a href="#save"><span class="n">10</span>저장과 옛 저장 바꾸기</a></li><li><a href="#sound"><span class="n">11</span>소리</a></li><li><a href="#book"><span class="n">12</span>도감은 상수에서</a></li><li><a href="#tools"><span class="n">13</span>테스트 도구 준비</a></li><li><a href="#shape"><span class="n">14</span>테스트 파일의 모양</a></li><li><a href="#scenario"><span class="n">15</span>시나리오 테스트</a></li><li><a href="#spring"><span class="n">16</span>처음부터 봄까지</a></li><li><a href="#watch"><span class="n">17</span>관찰 장치와 숫자</a></li><li><a href="#ab"><span class="n">18</span>전후 비교와 사진</a></li><li><a href="#list"><span class="n">19</span>테스트 목록과 순서</a></li></ol></nav>
+  <main>
+    <header class="hero">
+      <div>
+        <div class="eyebrow">바닷가 섬 코드 읽기 · 테스트 교실</div>
+        <h1>바닷가 섬으로 배우는 <em>게임 만들기와 테스트</em></h1>
+        <p>아이소메트릭 격자, 깊이 정렬, 길 찾기, 주민의 머리, 양어장 묶기, 자동 진행, 옛 저장 바꾸기까지 바닷가 섬의 진짜 코드로 읽고, 후반부에서는 이 게임을 실제로 어떻게 테스트했는지 도구·과정·결과를 그대로 보여 줘요.</p>
+      </div>
+      <canvas id="heroc" width="440" height="300" aria-hidden="true"></canvas>
+    </header>
+    <details class="mtoc"><summary>목차 · 20장</summary><ol><li><a href="#start"><span class="n">00</span>시작하기</a></li><li><a href="#iso"><span class="n">01</span>아이소메트릭 격자</a></li><li><a href="#depth"><span class="n">02</span>깊이 순서로 그리기</a></li><li><a href="#path"><span class="n">03</span>칸 차지와 길 찾기</a></li><li><a href="#time"><span class="n">04</span>하루·밤·계절·소나기</a></li><li><a href="#folk"><span class="n">05</span>주민의 머리</a></li><li><a href="#flow"><span class="n">06</span>재료가 흐르는 길</a></li><li><a href="#beast"><span class="n">07</span>짐승과 안전한 곳</a></li><li><a href="#pond"><span class="n">08</span>양어장: 이어 붙은 칸 묶기</a></li><li><a href="#auto"><span class="n">09</span>자동 진행</a></li><li><a href="#save"><span class="n">10</span>저장과 옛 저장 바꾸기</a></li><li><a href="#sound"><span class="n">11</span>소리</a></li><li><a href="#book"><span class="n">12</span>도감은 상수에서</a></li><li><a href="#tools"><span class="n">13</span>테스트 도구 준비</a></li><li><a href="#shape"><span class="n">14</span>테스트 파일의 모양</a></li><li><a href="#scenario"><span class="n">15</span>시나리오 테스트</a></li><li><a href="#spring"><span class="n">16</span>처음부터 봄까지</a></li><li><a href="#watch"><span class="n">17</span>관찰 장치와 숫자</a></li><li><a href="#ab"><span class="n">18</span>전후 비교와 사진</a></li><li><a href="#list"><span class="n">19</span>테스트 목록과 순서</a></li></ol></details>
+    <div class="part">1부 · 게임 읽기</div>
+    <section class="chap" id="start"><div class="chap-no">00</div><h2>시작하기</h2><p class="lead">바닷가 섬이 어떤 파일들로 이루어지고, 어떤 순서로 만들어지는지.</p>
+<p>바닷가 섬은 휴대폰 세로 화면에서 도는 <b>아이소메트릭 도트 생존 게임</b>이에요. 무인도에 떨어진 첫 사람이 나무를 베고 불을 피우고, 주민들과 마을을 일구어 첫 겨울을 나요. 최종 결과물은 <code>island.html</code> 한 파일이지만, 만드는 동안에는 세 갈래로 나뉘어 있어요.</p>
+<div class="tw"><table><thead><tr><th>파일</th><th>하는 일</th><th>고칠 때</th></tr></thead><tbody><tr><td><code>ase/work/iso.lua</code></td><td>도트 그림 30종(땅·나무·오두막·사람·늑대·멧돼지·양어장…)을 코드로 찍는 스크립트</td><td>그림을 바꿀 때</td></tr><tr><td><code>iso_build.sh</code></td><td>Aseprite를 화면 없이 돌려 그림마다 가로 시트 PNG와 메타(크기·프레임·기준점)를 뽑음</td><td>그림을 바꾼 뒤</td></tr><tr><td><code>game.js</code></td><td>게임 코드 전부 (약 1,700줄)</td><td>규칙·화면·소리를 바꿀 때</td></tr><tr><td><code>gen.py</code></td><td>시트를 글자(base64)로 바꿔 <code>game.js</code>와 한 파일로 묶음</td><td>무엇이든 바꾼 뒤 매번</td></tr><tr><td><code>test*.js</code></td><td>Playwright 테스트 (13장부터)</td><td>고친 뒤 확인할 때</td></tr></tbody></table></div>
+<figure class="xc"><figcaption>그림 → 한 파일로</figcaption><pre class="hl"><code># 1) 그림: Aseprite를 화면 없이(-b) 돌려 그림 30종을 .aseprite로 만들고, 가로 시트 PNG로 뽑는다
+aseprite -b --script-param out=iso --script iso.lua
+cd iso &amp;&amp; for f in iso_*.aseprite; do aseprite -b $f --sheet ${f%.aseprite}.png --sheet-type horizontal --data /dev/null; done
+# 2) 묶기: 시트를 base64로 바꿔 game.js와 한 파일로
+python3 gen.py            # → island.html 235 KB</code></pre></figure>
+<p>그림을 왜 코드로 그릴까요? 손으로 찍은 PNG는 크기·프레임 수·기준점(발이 닿는 점)이 그림마다 제각각이 되기 쉬워요. 스크립트로 그리면 모든 그림이 같은 규칙(외곽선, 왼쪽 위에서 오는 빛)을 따르고, 메타도 한곳에서 나와요.</p>
+<figure class="xc"><figcaption>iso.lua: 나무 한 그루</figcaption><pre class="hl"><code>-- iso.lua: 그림마다 크기·프레임 수·기준점(ax, ay)을 적고 draw(f)로 픽셀을 찍는다
+A.tree = { W = 34, H = 50, n = 3, ax = 17, ay = 46, dur = 1 }
+function A.tree.draw(f)
+  local cv = canvas(34, 50); local sh = (f == 2) and 1 or 0           -- 프레임 2는 잎을 1px 흔든다
+  rect(cv, 15, 30, 19, 46, C("#7a4a2a")); rect(cv, 15, 30, 15, 46, C("#5a3420"))   -- 줄기 (왼쪽 면은 어둡게)
+  local G1, G2, G3 = C("#3f7a2e"), C("#57983a"), C("#7cbc4c")
+  for _, b in ipairs({ { 10, 26, 8 }, { 24, 25, 8 }, { 17, 17, 10 } }) do ell(cv, b[1] + sh, b[2], b[3], b[3] * 0.85, G2) end
+  for _, b in ipairs({ { 14, 12, 4 }, { 21, 10, 3 } }) do ell(cv, b[1] + sh, b[2], b[3], b[3] * 0.8, G3) end   -- 왼쪽 위에서 빛
+  outline(cv)                                                          -- 어두운 외곽선 한 번에
+  return cv.img
+end</code></pre></figure>
+<figure class="xc"><figcaption>gen.py: 그림을 코드 속에 넣기</figcaption><pre class="hl"><code># gen.py 핵심: 메타(크기·프레임·기준점)와 PNG를 글자로 바꿔 ISO 객체에 넣는다
+rows = ',\n'.join(f"  {k}: {{ w: {m['w']}, h: {m['h']}, n: {m['n']}, ax: {m['ax']}, ay: {m['ay']}, src: '{b64(png)}' }}" for k, m in meta.items())
+page = page.replace('%ROWS%', rows).replace('%CODE%', open('game.js').read())</code></pre></figure>
+<h3>game.js 지도</h3>
+<div class="tw"><table><thead><tr><th>찾을 이름</th><th>하는 일</th><th>장</th></tr></thead><tbody><tr><td><code>toW</code>, <code>toT</code>, <code>scr</code>, <code>wld</code></td><td>칸 ↔ 세계 ↔ 화면 좌표</td><td>01</td></tr><tr><td><code>draw</code>의 <code>list.sort</code></td><td>깊이 순서로 그리기</td><td>02</td></tr><tr><td><code>rebuildOcc</code>, <code>blocked</code>, <code>path</code></td><td>칸 차지, 길 찾기</td><td>03</td></tr><tr><td><code>DAY</code>, <code>N0</code>, <code>rollRain</code>, <code>rainTick</code></td><td>하루·밤·소나기</td><td>04</td></tr><tr><td><code>think</code>, <code>helpWork</code>, <code>updateFolk</code></td><td>주민의 머리와 손</td><td>05</td></tr><tr><td><code>deposit</code>, <code>eatFrom</code></td><td>재료가 흐르는 길</td><td>06</td></tr><tr><td><code>safeAt</code>, <code>wolfStep</code></td><td>짐승과 안전한 곳</td><td>07</td></tr><tr><td><code>pondGroups</code>, <code>setGroup</code></td><td>양어장 묶음</td><td>08</td></tr><tr><td><code>AUTO</code>, <code>autoGoal</code>, <code>autoTick</code></td><td>자동 진행</td><td>09</td></tr><tr><td><code>save</code>, <code>load</code>, <code>migratePond</code></td><td>저장과 옛 저장 바꾸기</td><td>10</td></tr><tr><td><code>noise</code>, <code>FX</code>, <code>SOUND_FILES</code></td><td>소리</td><td>11</td></tr><tr><td><code>bookData</code></td><td>도감</td><td>12</td></tr><tr><td><code>update</code>, <code>draw</code>, <code>frame</code></td><td>게임 루프</td><td>아래</td></tr><tr><td><code>window.__isl</code></td><td>테스트용 문</td><td>13</td></tr></tbody></table></div>
+<figure class="xc"><figcaption>game.js 맨 끝: 게임 루프</figcaption><pre class="hl"><code>let last = performance.now();
+function frame(now) {
+  const dt = Math.min(.05, (now - last) / 1000); last = now;           // 프레임이 늦어도 한 번에 0.05초까지만
+  for (let k = 0; k &lt; (AUTO.on ? AUTO.speed : 1); k++) {              // 자동 진행 ×8이면 update를 8번
+    if (g.book) break;                                                 // 도감을 보는 동안은 시간이 멈춘다
+    if (!g.card) update(dt); else if (AUTO.on) autoTick(dt);
+  }
+  draw(); requestAnimationFrame(frame);
+}</code></pre></figure>
+<aside class="note">이 튜토리얼은 "낚시로 배우는 자바스크립트"를 먼저 읽었다고 생각하고 써요. 변수·함수·배열·캔버스·게임 루프 같은 기초는 그쪽에 있어요. 여기서는 바닷가 섬에만 있는 것과, 테스트하는 방법을 자세히 다뤄요.</aside></section><section class="chap" id="iso"><div class="chap-no">01</div><h2>아이소메트릭 격자</h2><p class="lead">네모 칸 지도를 비스듬히 내려다본 마름모로 그리는 공식.</p>
+<p>섬은 36×36칸 지도예요. 저장할 때는 평범한 2차원 배열 <code>g.map[i][j]</code>이지만, 그릴 때는 45도 돌려서 위아래로 눌러 마름모로 보여요. 그 변환이 <code>toW</code> 한 줄이에요. i가 1 커지면 오른쪽 아래로 (32, 16), j가 1 커지면 왼쪽 아래로 (−32, 16) 가요. 그래서 마름모 한 칸은 가로 64px, 세로 32px이에요.</p>
+<figure class="xc"><figcaption>game.js: 칸 ↔ 세계 ↔ 화면</figcaption><pre class="hl"><code>// 칸 (i, j) ↔ 세계 좌표(px). +i는 오른쪽 아래로, +j는 왼쪽 아래로 간다
+const HW = 32, HH = 16;                                   // 마름모 한 칸의 반 너비, 반 높이 (도트 2배)
+const toW = (i, j) =&gt; [(i - j) * HW, (i + j) * HH];
+const toT = (x, y) =&gt; [(y / HH + x / HW) / 2, (y / HH - x / HW) / 2];
+
+// 세계 좌표 ↔ 화면 좌표: 카메라 위치와 확대(Z)를 반영
+const scr = (x, y) =&gt; [W / 2 + (x - g.camX) * Z, CY + (y - g.camY) * Z];
+const wld = (x, y) =&gt; [g.camX + (x - W / 2) / Z, g.camY + (y - CY) / Z];</code></pre></figure>
+<p>반대로 화면을 탭했을 때 몇 번째 칸인지는 <code>toT</code>로 거꾸로 풀어요. 두 식을 연립해서 i와 j에 대해 푼 거예요. 결과는 소수라서 가장 가까운 칸으로 반올림해요. 좌표는 세 겹이에요. <b>칸</b>(i, j) → <b>세계</b>(섬 전체 기준 px) → <b>화면</b>(카메라 위치와 확대를 반영). 탭은 반대로 화면 → 세계(<code>wld</code>) → 칸(<code>toT</code>)으로 돌아와요.</p>
+<div class="run" id="r1" data-h="240">
+  <div class="run-head"><span class="run-title">격자 그리기와 탭한 칸 찾기</span><span class="run-btns"><button class="b-run" type="button">실행</button><button class="b-reset" type="button">되돌리기</button></span></div>
+  <div class="run-body">
+    <textarea class="ed" id="r1-ed" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="격자 그리기와 탭한 칸 찾기 코드">// 아이소메트릭 격자: 칸 (i, j) → 화면, 화면을 누르면 → 칸
+const HW = 20, HH = 10, OX = canvas.width / 2, OY = 30;          // 반 너비, 반 높이, 화면 원점
+const toW = (i, j) =&gt; [OX + (i - j) * HW, OY + (i + j) * HH];
+const toT = (x, y) =&gt; { x -= OX; y -= OY; return [(y / HH + x / HW) / 2, (y / HH - x / HW) / 2]; };
+let pick = [3, 2];
+function draw() {
+  ctx.fillStyle = '#23597a'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  for (let i = 0; i &lt; 9; i++) for (let j = 0; j &lt; 9; j++) {
+    const [x, y] = toW(i, j), on = i === pick[0] &amp;&amp; j === pick[1];
+    ctx.fillStyle = on ? '#ffd84a' : (i + j) % 2 ? '#6fb04a' : '#62a242';
+    ctx.beginPath(); ctx.moveTo(x, y - HH); ctx.lineTo(x + HW, y); ctx.lineTo(x, y + HH); ctx.lineTo(x - HW, y); ctx.closePath(); ctx.fill();
+  }
+  ctx.fillStyle = '#fff'; ctx.font = '13px sans-serif'; ctx.fillText(`칸 (${pick[0]}, ${pick[1]})  — 그림을 눌러 보세요`, 10, 225);
+}
+canvas.addEventListener('pointerdown', e =&gt; {
+  const r = canvas.getBoundingClientRect(), x = (e.clientX - r.left) * canvas.width / r.width, y = (e.clientY - r.top) * canvas.height / r.height;
+  const [ti, tj] = toT(x, y), i = Math.round(ti), j = Math.round(tj);    // 가장 가까운 칸 중심으로 반올림
+  if (i &gt;= 0 &amp;&amp; j &gt;= 0 &amp;&amp; i &lt; 9 &amp;&amp; j &lt; 9) { pick = [i, j]; console.log('누른 곳', x | 0, y | 0, '→ 칸', i, j); draw(); }
+});
+draw();
+console.log('toW(0,0) =', toW(0, 0), '/ toW(1,0) =', toW(1, 0), '/ toW(0,1) =', toW(0, 1));</textarea>
+    <div class="out"><div class="frame-wrap" style="aspect-ratio:360/240"><iframe sandbox="allow-scripts" title="격자 그리기와 탭한 칸 찾기 실행 화면"></iframe><div class="idle">실행을 누르세요</div></div><pre class="log" aria-live="polite"><span class="dim">콘솔 출력이 여기에 나와요</span></pre></div>
+  </div>
+</div></section><section class="chap" id="depth"><div class="chap-no">02</div><h2>깊이 순서로 그리기</h2><p class="lead">앞에 있는 것이 뒤에 있는 것을 가리게 하는 단 한 줄, sort.</p>
+<p>2D 그림판에는 "앞뒤"가 없어요. 나중에 그린 것이 위에 덮일 뿐이에요. 그래서 아이소메트릭에서는 <b>화면에서 아래쪽(y가 큰 것)일수록 나중에</b> 그려요. 나무·사람·늑대·멧돼지를 한 목록에 모아 y로 정렬하면 끝이에요.</p>
+<figure class="xc"><figcaption>game.js draw(): 그릴 목록 만들고 정렬</figcaption><pre class="hl"><code>// draw(): 보이는 것만 모아서, 화면 아래쪽(y가 큰 것)일수록 나중에 그린다
+for (const o of g.obj) {
+  const w = o.w || 1, [x, y] = toW(o.i + w - 1, o.j + w - 1);         // 큰 건물은 가장 앞(아래) 칸 기준
+  if (vis(x, y, 140)) list.push({ o, y: o.kind === 'pond' ? y - 16                         // 양어장은 바닥에 깔림
+                                    : FLAT.has(o.kind) &amp;&amp; o.kind !== 'crop' ? y - 8 : y }); // 그루터기·돌멩이도 바닥 쪽
+}
+for (const bo of g.boars) { const [bx, by] = toW(bo.i, bo.j); if (vis(bx, by, 60)) list.push({ bo, y: by + .3 }); }
+list.sort((a, b) =&gt; a.y - b.y);</code></pre></figure>
+<p>두 가지 예외가 있어요. 오두막처럼 2×2칸을 차지하는 건물은 가장 앞쪽(아래쪽) 칸을 기준으로 정렬해요. 그래야 건물 앞을 지나는 사람이 건물에 가려지지 않아요. 그루터기·돌멩이·양어장처럼 바닥에 붙은 것은 y를 조금 줄여서 먼저 그려요. 그래야 그 위를 걷는 사람이 바닥에 묻히지 않아요.</p>
+<div class="run" id="r2" data-h="240">
+  <div class="run-head"><span class="run-title">정렬하면 / 안 하면</span><span class="run-btns"><button class="b-run" type="button">실행</button><button class="b-reset" type="button">되돌리기</button></span></div>
+  <div class="run-body">
+    <textarea class="ed" id="r2-ed" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="정렬하면 / 안 하면 코드">// 깊이 순서: 화면에서 아래(y가 큰 것)에 있는 걸 나중에 그려야 앞에 있는 것처럼 보여요
+const SORT = true;     // false로 바꾸고 다시 실행해 보세요
+const HW = 20, HH = 10, OX = 180, OY = 40, toW = (i, j) =&gt; [OX + (i - j) * HW, OY + (i + j) * HH];
+const things = [[4, 1, 'tree'], [2, 3, 'tree'], [3, 3, 'man'], [5, 5, 'tree'], [3, 2, 'tree'], [6, 3, 'man'], [1, 6, 'tree']];
+ctx.fillStyle = '#23597a'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+for (let i = 0; i &lt; 8; i++) for (let j = 0; j &lt; 8; j++) { const [x, y] = toW(i, j); ctx.fillStyle = (i + j) % 2 ? '#6fb04a' : '#62a242';
+  ctx.beginPath(); ctx.moveTo(x, y - HH); ctx.lineTo(x + HW, y); ctx.lineTo(x, y + HH); ctx.lineTo(x - HW, y); ctx.fill(); }
+const list = things.map(([i, j, k]) =&gt; ({ k, xy: toW(i, j) }));
+if (SORT) list.sort((a, b) =&gt; a.xy[1] - b.xy[1]);
+for (const { k, xy: [x, y] } of list) {
+  if (k === 'tree') { ctx.fillStyle = '#5a3420'; ctx.fillRect(x - 3, y - 18, 6, 18); ctx.fillStyle = '#3f7a2e'; ctx.beginPath(); ctx.arc(x, y - 30, 16, 0, 7); ctx.fill(); ctx.fillStyle = '#7cbc4c'; ctx.beginPath(); ctx.arc(x - 5, y - 35, 6, 0, 7); ctx.fill(); }
+  else { ctx.fillStyle = '#f2c46d'; ctx.beginPath(); ctx.arc(x, y - 26, 6, 0, 7); ctx.fill(); ctx.fillStyle = '#e5484d'; ctx.fillRect(x - 6, y - 20, 12, 18); }
+}
+console.log(SORT ? '정렬함: 나무 뒤의 사람은 가려지고, 앞의 사람은 나무를 가려요' : '정렬 안 함: 앞뒤가 뒤죽박죽이에요');</textarea>
+    <div class="out"><div class="frame-wrap" style="aspect-ratio:360/240"><iframe sandbox="allow-scripts" title="정렬하면 / 안 하면 실행 화면"></iframe><div class="idle">실행을 누르세요</div></div><pre class="log" aria-live="polite"><span class="dim">콘솔 출력이 여기에 나와요</span></pre></div>
+  </div>
+</div></section><section class="chap" id="path"><div class="chap-no">03</div><h2>칸 차지와 길 찾기</h2><p class="lead">어느 칸이 막혔는지 빨리 알고, 막힌 곳을 돌아가는 길을 찾기.</p>
+<p>"이 칸에 갈 수 있나?"는 한 프레임에도 수백 번 물어요. 그때마다 물건 100여 개를 다 뒤지면 느려요. 그래서 <b>칸 번호 → 물건</b> 사전(<code>g.occ</code>)을 만들어 두고, 물건이 생기거나 없어질 때만 <code>g.occ = null</code>로 버렸다가 다음에 필요할 때 다시 만들어요. 칸 번호는 <code>i * 64 + j</code>예요. 섬이 64칸보다 좁으니 겹칠 일이 없어요.</p>
+<figure class="xc"><figcaption>game.js: 칸 차지 지도</figcaption><pre class="hl"><code>const FLAT = new Set(['stump', 'pebble', 'crop', 'gate']);        // 밟고 지나갈 수 있는 것
+// 칸 차지 지도: 칸 번호(i * 64 + j) → 그 칸을 차지한 물건
+function rebuildOcc(g) {
+  g.occ = new Map();
+  for (const o of g.obj) if (!FLAT.has(o.kind))
+    for (let a = 0; a &lt; (o.w || 1); a++) for (let b = 0; b &lt; (o.w || 1); b++) g.occ.set((o.i + a) * 64 + o.j + b, o);
+}
+const objAt  = (g, i, j) =&gt; (g.occ || rebuildOcc(g) || g.occ).get(i * 64 + j);
+const blocked = (g, i, j) =&gt; isWater(g, i, j) || !!objAt(g, i, j);      // 걸어갈 수 없나
+const taken  = (g, i, j) =&gt; blocked(g, i, j) || g.obj.some(o =&gt; covers(o, i, j));   // 무언가 놓을 수 없나
+// 물건이 생기거나 없어질 때마다 g.occ = null → 다음에 필요할 때 다시 만든다</code></pre></figure>
+<p>길 찾기는 A*예요. "지금까지 걸은 거리 + 남은 거리 짐작"이 가장 작은 칸부터 살펴요. 8방향이라 짐작은 가로·세로 차이 중 큰 쪽이고, 대각선 한 걸음은 1.41로 쳐요. 한 가지 규칙을 더 둬요. 대각선으로 갈 때 양옆 두 칸 중 하나라도 막혔으면 못 가요. 이게 없으면 나무 두 그루 사이 틈을 비스듬히 빠져나가서 그림이 나무를 뚫고 지나가요.</p>
+<figure class="xc"><figcaption>game.js: A* 길 찾기</figcaption><pre class="hl"><code>// A* — 8방향, 모서리는 가로지르지 않는다
+function path(g, si, sj, ti, tj) {
+  const key = (i, j) =&gt; i * 64 + j, open = [[si, sj]], came = new Map(), gs = new Map([[key(si, sj), 0]]);
+  const h = (i, j) =&gt; Math.max(Math.abs(i - ti), Math.abs(j - tj));      // 남은 거리 짐작 (8방향이라 큰 쪽)
+  const fs = new Map([[key(si, sj), h(si, sj)]]);
+  for (let guard = 0; open.length &amp;&amp; guard &lt; 9000; guard++) {
+    open.sort((a, b) =&gt; fs.get(key(...a)) - fs.get(key(...b)));         // 가장 유망한 칸부터
+    const [i, j] = open.shift();
+    if (i === ti &amp;&amp; j === tj) { /* came을 거슬러 올라가 길을 만든다 */ }
+    for (let di = -1; di &lt;= 1; di++) for (let dj = -1; dj &lt;= 1; dj++) {
+      if (!di &amp;&amp; !dj) continue; const ni = i + di, nj = j + dj;
+      if (blocked(g, ni, nj) &amp;&amp; !(ni === ti &amp;&amp; nj === tj)) continue;
+      if (di &amp;&amp; dj &amp;&amp; (blocked(g, i + di, j) || blocked(g, i, j + dj))) continue;   // 모서리 끼어 지나가기 금지
+      const ng = gs.get(key(i, j)) + (di &amp;&amp; dj ? 1.41 : 1);
+      if (ng &lt; (gs.get(key(ni, nj)) ?? 1e9)) { came.set(key(ni, nj), [i, j]); gs.set(key(ni, nj), ng); fs.set(key(ni, nj), ng + h(ni, nj)); if (!open.some(p =&gt; p[0] === ni &amp;&amp; p[1] === nj)) open.push([ni, nj]); }
+    }
+  }
+  return null;                                                          // 길이 없다
+}</code></pre></figure>
+<div class="run" id="r3" data-h="240">
+  <div class="run-head"><span class="run-title">A* 길 찾기</span><span class="run-btns"><button class="b-run" type="button">실행</button><button class="b-reset" type="button">되돌리기</button></span></div>
+  <div class="run-body">
+    <textarea class="ed" id="r3-ed" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="A* 길 찾기 코드">// A* 길 찾기: 8방향, 모서리 끼어 지나가기 금지
+const N = 12, S = 18, OX = 72, OY = 12;
+const wall = new Set(['3,1','3,2','3,3','3,4','3,5','3,6','3,7','7,4','7,5','7,6','7,7','7,8','7,9','7,10','5,9','6,9']);
+const blocked = (i, j) =&gt; i &lt; 0 || j &lt; 0 || i &gt;= N || j &gt;= N || wall.has(i + ',' + j);
+function path(si, sj, ti, tj) {
+  const key = (i, j) =&gt; i * 64 + j, open = [[si, sj]], came = new Map(), gs = new Map([[key(si, sj), 0]]);
+  const h = (i, j) =&gt; Math.max(Math.abs(i - ti), Math.abs(j - tj)), fs = new Map([[key(si, sj), h(si, sj)]]);
+  let looked = 0;
+  while (open.length) {
+    open.sort((a, b) =&gt; fs.get(key(...a)) - fs.get(key(...b))); const [i, j] = open.shift(); looked++;
+    if (i === ti &amp;&amp; j === tj) { const out = [[i, j]]; let k = key(i, j); while (came.has(k)) { const p = came.get(k); out.unshift(p); k = key(...p); } console.log('살펴본 칸', looked, '/ 길이', out.length - 1); return out; }
+    for (let di = -1; di &lt;= 1; di++) for (let dj = -1; dj &lt;= 1; dj++) {
+      if (!di &amp;&amp; !dj) continue; const ni = i + di, nj = j + dj;
+      if (blocked(ni, nj)) continue;
+      if (di &amp;&amp; dj &amp;&amp; (blocked(i + di, j) || blocked(i, j + dj))) continue;      // ← 이 줄을 지우면 벽 모서리를 비스듬히 뚫고 지나가요
+      const ng = gs.get(key(i, j)) + (di &amp;&amp; dj ? 1.41 : 1);
+      if (ng &lt; (gs.get(key(ni, nj)) ?? 1e9)) { came.set(key(ni, nj), [i, j]); gs.set(key(ni, nj), ng); fs.set(key(ni, nj), ng + h(ni, nj)); if (!open.some(p =&gt; p[0] === ni &amp;&amp; p[1] === nj)) open.push([ni, nj]); }
+    }
+  }
+  console.log('길이 없어요'); return null;
+}
+const P = path(1, 1, 10, 10) || [];
+ctx.fillStyle = '#0e222c'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+for (let i = 0; i &lt; N; i++) for (let j = 0; j &lt; N; j++) { ctx.fillStyle = blocked(i, j) ? '#55707a' : '#1d3a46'; ctx.fillRect(OX + i * S, OY + j * S, S - 1, S - 1); }
+ctx.fillStyle = '#7fd3dc'; for (const [i, j] of P) ctx.fillRect(OX + i * S + 4, OY + j * S + 4, S - 9, S - 9);
+ctx.fillStyle = '#a8e28a'; ctx.fillRect(OX + 1 * S, OY + 1 * S, S - 1, S - 1); ctx.fillStyle = '#f59d84'; ctx.fillRect(OX + 10 * S, OY + 10 * S, S - 1, S - 1);</textarea>
+    <div class="out"><div class="frame-wrap" style="aspect-ratio:360/240"><iframe sandbox="allow-scripts" title="A* 길 찾기 실행 화면"></iframe><div class="idle">실행을 누르세요</div></div><pre class="log" aria-live="polite"><span class="dim">콘솔 출력이 여기에 나와요</span></pre></div>
+  </div>
+</div></section><section class="chap" id="time"><div class="chap-no">04</div><h2>하루·밤·계절·소나기</h2><p class="lead">시각 하나로 밤과 비와 계절을 모두 정하기.</p>
+<p>게임 안의 시간은 <code>g.t</code>(초) 하나예요. 하루는 300초, 하루 안의 시각은 <code>g.t % 300</code>이에요. 밤은 230초부터(겨울엔 170초부터) 292초까지예요. 시각이 299에서 0으로 되감기는 순간 날이 바뀌고, 그때 아침 일을 해요. 바닷가에 돌멩이가 밀려오고, 계절이 넘어가고, 오늘 소나기가 올지 정해요.</p>
+<p>소나기는 아침에 "몇 초부터 몇 초까지"라는 <b>창</b>으로 미리 정해 둬요. 그러면 비가 오기 20초 전에 "먹구름이 몰려와요"라고 예고할 수 있고, 오두막에서 "비 그칠 때까지" 쉴 때 정확히 그 시각으로 건너뛸 수 있어요.</p>
+<figure class="xc"><figcaption>game.js: 날 바뀜과 소나기</figcaption><pre class="hl"><code>const DAY = 300, NIGHT1 = 292;                       // 하루 5분. 밤은 3:50(겨울 2:50)부터 4:52까지
+const N0 = () =&gt; g &amp;&amp; g.season === 'winter' ? 170 : 230;
+// update(): 시각 tod가 되감기면(299 → 0) 날이 바뀐다
+const tod = g.t % DAY, night = tod &gt; N0() &amp;&amp; tod &lt; NIGHT1;
+if (g.lastTod !== undefined &amp;&amp; tod &lt; g.lastTod) { g.day++; say(`${g.day}일째 아침`); washUp(3); seasonMorning(); rollRain(); /* … */ }
+
+function rollRain() {            // 아침마다: 오늘 낮에 소나기가 올까 (겨울엔 없음)
+  g.rainDay = !winter() &amp;&amp; Math.random() &lt; RAIN.chance
+    ? (() =&gt; { const s = 50 + Math.random() * 90; return { s, e: s + RAIN.len[0] + Math.random() * (RAIN.len[1] - RAIN.len[0]) }; })()
+    : null;
+}
+function rainTick(dt) {
+  const tod = g.t % DAY, R = g.rainDay, was = g.rain;
+  g.rain = !!R &amp;&amp; !winter() &amp;&amp; tod &gt; R.s &amp;&amp; tod &lt; R.e;                // 지금 비가 오나: 시각이 창 안에 있나
+  if (R &amp;&amp; !g.rain &amp;&amp; tod &gt; R.s - RAIN.warn &amp;&amp; tod &lt; R.s &amp;&amp; !g.rainWarned) { g.rainWarned = true; say('먹구름이 몰려와요…'); }
+  if (g.rain) for (const o of g.obj) if (o.kind === 'crop') o.wet = WATER.wet;   // 밭이 저절로 젖는다
+}</code></pre></figure>
+<div class="run" id="r4" data-h="120">
+  <div class="run-head"><span class="run-title">사흘 동안의 낮·밤·소나기</span><span class="run-btns"><button class="b-run" type="button">실행</button><button class="b-reset" type="button">되돌리기</button></span></div>
+  <div class="run-body">
+    <textarea class="ed" id="r4-ed" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="사흘 동안의 낮·밤·소나기 코드">// 사흘 동안의 하루 막대: 밤(남색), 소나기(파랑), 겨울이면 밤이 더 일찍
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a &gt;&gt;&gt; 15, 1 | a); t = t + Math.imul(t ^ t &gt;&gt;&gt; 7, 61 | t) ^ t; return ((t ^ t &gt;&gt;&gt; 14) &gt;&gt;&gt; 0) / 4294967296; }; }
+const DAY = 300, NIGHT1 = 292, RAIN = { chance: .25, len: [70, 120] };
+const R = mulberry32(7);            // 시드를 바꿔 보세요
+const days = [['가을', false], ['가을', false], ['겨울', true]].map(([name, winter]) =&gt; {
+  const N0 = winter ? 170 : 230;
+  const rain = !winter &amp;&amp; R() &lt; RAIN.chance * 2 ? (() =&gt; { const s = 50 + R() * 90; return { s, e: s + RAIN.len[0] + R() * (RAIN.len[1] - RAIN.len[0]) }; })() : null;
+  return { name, N0, rain };
+});
+const W = canvas.width, X = t =&gt; 50 + t / DAY * (W - 60);
+ctx.fillStyle = '#0e222c'; ctx.fillRect(0, 0, W, canvas.height); ctx.font = '12px sans-serif';
+days.forEach((d, k) =&gt; { const y = 14 + k * 34;
+  ctx.fillStyle = '#d6e9ec'; ctx.fillText(`${k + 1}일 ${d.name}`, 4, y + 14);
+  ctx.fillStyle = '#f2c46d'; ctx.fillRect(X(0), y, X(DAY) - X(0), 20);
+  ctx.fillStyle = '#26315a'; ctx.fillRect(X(d.N0), y, X(NIGHT1) - X(d.N0), 20);
+  if (d.rain) { ctx.fillStyle = '#5aa8e0'; ctx.fillRect(X(d.rain.s), y + 5, X(d.rain.e) - X(d.rain.s), 10); }
+  console.log(`${k + 1}일: 밤 ${d.N0}~${NIGHT1}초`, d.rain ? `소나기 ${d.rain.s | 0}~${d.rain.e | 0}초` : '비 없음');
+});</textarea>
+    <div class="out"><div class="frame-wrap" style="aspect-ratio:360/120"><iframe sandbox="allow-scripts" title="사흘 동안의 낮·밤·소나기 실행 화면"></iframe><div class="idle">실행을 누르세요</div></div><pre class="log" aria-live="polite"><span class="dim">콘솔 출력이 여기에 나와요</span></pre></div>
+  </div>
+</div></section><section class="chap" id="folk"><div class="chap-no">05</div><h2>주민의 머리</h2><p class="lead">위에서부터 차례로 보고 처음 맞는 걸 한다: 우선순위 사다리.</p>
+<p>주민은 손이 비면 <code>think(f)</code>를 불러 다음에 할 일을 정해요. 복잡한 인공지능이 아니라 <b>위에서부터 차례로 검사하다가 처음 맞는 걸 하는</b> 사다리예요. 순서가 곧 성격이에요. 비가 오면 배고파도 먼저 피하고, 목마름이 배고픔보다 먼저예요.</p>
+<figure class="xc"><figcaption>game.js: think의 뼈대</figcaption><pre class="hl"><code>function think(f) {          // 할 일이 없을 때 다음에 무엇을 할까 — 위에서부터 차례로
+  if ((g.recall &amp;&amp; !(f.job &amp;&amp; f.job.kind === 'hunt') || g.rain) &amp;&amp; !g.gather) return shelter(f);   // ① 종소리·비 → 피하기
+  if (f.running || folkHiding(f)) return;                                                         // ② 도망 중
+  if (g.gather) return seat(f);                                                                   // ③ 저녁 모임 → 식탁에 앉기
+  if (f.thirst &lt; WATER.folkBelow &amp;&amp; !f.drankT) { f.drankT = 15; if (drinkTrip(f)) return; }        // ④ 목마르면 마시러
+  if (f.hunger &lt; HUNGER.folkEatBelow &amp;&amp; !f.ateT) { if (eatFrom(f)) { f.ateT = 20; return; } }       // ⑤ 배고프면 먹으러
+  if (!f.job) { f.why = '일 없음 · 탭해서 맡겨요'; return; }                                       // ⑥ 맡은 일이 없으면 쉰다
+  // ⑦ 맡은 일: 나무·돌·열매·낚시·농사·장작·사냥꾼·양어장·요리사 … 각자 할 거리(o)와 동작(act)을 고른다
+  // ⑧ 할 거리가 없으면 세 번(약 9초) 기다린 뒤 helpWork(f)로 거들기
+  // ⑨ 고른 것 옆으로 걸어가서(fGo) 동작을 시작한다
+}</code></pre></figure>
+<p>각 단계는 "할 거리(<code>o</code>)와 동작(<code>act</code>)"을 고르기만 해요. 걸어가기(<code>fGo</code>)와 동작 진행(<code>updateFolk</code>)은 따로 있어서, 동작이 끝나면 다시 <code>think</code>로 돌아와요. 머리 위의 말(<code>f.why</code>)은 사람이 "왜 저러고 있지?"를 알 수 있게 늘 채워 둬요. 실제로 "주민이 계속 쉬어요"라는 지적을 받고 이 말을 따라가 원인을 찾았어요(17장).</p>
+<figure class="xc"><figcaption>game.js: 기다리는 동안 거들기</figcaption><pre class="hl"><code>function helpWork(f) {    // 맡은 일이 기다리는 동안: 통나무가 쌓였으면 장작 패기, 아니면 마을 가까운 나무 베기
+  const c = camp(), blk = g.obj.find(q =&gt; q.kind === 'block');
+  if (blk &amp;&amp; g.inv.wood &gt;= 10 &amp;&amp; g.inv.split &lt; 40 &amp;&amp; !g.folk.some(q =&gt; q !== f &amp;&amp; q.act &amp;&amp; q.act.kind === 'split')) return [blk, 'split'];
+  let best = null, bd = 1e9;
+  for (const o of g.obj) if ((o.kind === 'tree' || o.kind === 'pine') &amp;&amp; Math.hypot(o.i - c.i, o.j - c.j) &lt; 12
+                            &amp;&amp; !g.folk.some(q =&gt; q !== f &amp;&amp; q.act &amp;&amp; q.act.target === o)) {      // 다른 주민이 베는 나무는 피한다
+    const d = Math.hypot(o.i - f.i, o.j - f.j); if (d &lt; bd) { bd = d; best = o; } }
+  return best ? [best, 'chop'] : null;
+}</code></pre></figure>
+<div class="run" id="r5" data-h="0">
+  <div class="run-head"><span class="run-title">우선순위 사다리 시험</span><span class="run-btns"><button class="b-run" type="button">실행</button><button class="b-reset" type="button">되돌리기</button></span></div>
+  <div class="run-body noc">
+    <textarea class="ed" id="r5-ed" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="우선순위 사다리 시험 코드">// 주민의 머리를 아주 작게: 위에서부터 차례로 보고, 처음 맞는 걸 한다
+const RULE = { thirstBelow: 35, hungerBelow: 40 };
+function think(f, world) {
+  if (world.bell || world.rain) return '지붕 밑이나 불 곁으로 피해요';
+  if (world.dinner) return '식탁에 앉아요';
+  if (f.thirst &lt; RULE.thirstBelow) return '샘으로 마시러 가요';
+  if (f.hunger &lt; RULE.hungerBelow) return world.food &gt; 0 ? '창고로 먹으러 가요' : '먹을 게 없다고 말해요';
+  if (!f.job) return '쉬어요 (일 없음)';
+  if (f.job === 'farm' &amp;&amp; !world.ripe) return f.waited &gt;= 3 ? '기다리는 동안 나무를 해요' : '당근이 자라길 기다려요';
+  return f.job + ' 일을 해요';
+}
+const cases = [
+  [{ thirst: 80, hunger: 80, job: 'wood' }, { food: 9 }],
+  [{ thirst: 20, hunger: 10, job: 'wood' }, { food: 9 }],          // 둘 다 낮으면? 목이 먼저
+  [{ thirst: 80, hunger: 30, job: 'wood' }, { food: 0 }],
+  [{ thirst: 80, hunger: 30, job: 'wood' }, { food: 5, rain: true }], // 비가 오면 배고파도 먼저 피한다
+  [{ thirst: 80, hunger: 80, job: 'farm', waited: 1 }, { food: 5 }],
+  [{ thirst: 80, hunger: 80, job: 'farm', waited: 3 }, { food: 5 }],
+  [{ thirst: 80, hunger: 80, job: null }, { food: 5 }],
+];
+for (const [f, w] of cases) console.log(JSON.stringify(f), JSON.stringify(w), '→', think(f, w));</textarea>
+    <div class="out"><pre class="log" aria-live="polite"><span class="dim">콘솔 출력이 여기에 나와요</span></pre></div>
+  </div>
+</div></section><section class="chap" id="flow"><div class="chap-no">06</div><h2>재료가 흐르는 길</h2><p class="lead">들고, 날라서, 창고에 쌓고, 꺼내 먹는다.</p>
+<p>주민이 캔 것은 바로 재료 칸에 들어가지 않아요. 손에 들고 있다가(최대 4개) 창고까지 걸어가 내려놓는 순간 들어가요. 그래서 창고가 멀면 일이 느리고, 창고를 일터 가까이 옮기면 빨라져요. 짓기에서 건물을 다시 옮길 수 있게 한 까닭이에요.</p>
+<figure class="xc"><figcaption>game.js: 내려놓기와 먹기</figcaption><pre class="hl"><code>// 주민은 4개까지 들고 다니다가(CAP), 꽉 차면 창고에 갖다 놓는다
+function deposit(f) {
+  const s = g.store || g.hut;                                               // 창고가 없으면 오두막
+  const go = () =&gt; { for (const k in f.carry) if (f.carry[k] &gt; 0) gain(k, f.carry[k], ...popAt(s)); f.carry = {}; };
+  if (!s) return go();
+  const b = besideTile2(f, s); if (b) fGo(f, b[0], b[1], go); else go();   // 창고 옆까지 걸어가서 내려놓기
+}
+// 배고픈 주민은 창고로 가서 먹는다: 식량 → 고기 → 날생선 순서로, 배가 70을 넘을 때까지 1~2개
+function eatFrom(f) {
+  const k = g.inv.food &gt; 0 ? 'food' : g.inv.meat &gt; 0 ? 'meat' : g.inv.fish &gt; 0 ? 'fish' : null; if (!k) return false;
+  const go = () =&gt; { for (let n = 0; n &lt; 2 &amp;&amp; g.inv[k] &gt; 0 &amp;&amp; (n === 0 || f.hunger &lt; 70); n++) { g.inv[k]--; f.hunger = Math.min(100, f.hunger + (k === 'meat' ? 100 : k === 'fish' ? YIELD.folkEat / 2 : YIELD.folkEat)); } };
+  const s = g.store || g.hut, b = s &amp;&amp; besideTile2(f, s); if (b) fGo(f, b[0], b[1], go); else go(); return true;
+}</code></pre></figure>
+<p>재료의 흐름을 한눈에 보면 이래요. 나무 → 통나무 → (모탕) → 장작 → 모닥불. 물고기 → 생선 → (모닥불) → 식량 → 사람의 배. 바위 → 돌 → (작업대) → 곡괭이·괭이·그물. 백과 문서의 "재료가 흘러가는 길" 그림이 이것을 그린 거예요.</p></section><section class="chap" id="beast"><div class="chap-no">07</div><h2>짐승과 안전한 곳</h2><p class="lead">안전 지대는 함수 하나, 늑대는 한 칸씩 욕심껏.</p>
+<p>늑대는 밤에만 나오고, 타는 모닥불 곁과 다 지은 오두막 곁에는 못 와요. 이 "안전한 곳"은 <code>safeAt(i, j)</code> 하나로 정해요. 늑대가 길을 고를 때도, 자동 진행이 도망칠 곳을 찾을 때도, 주민이 종소리에 모일 때도 모두 이 함수를 써요. 규칙이 한곳에 있으면 고칠 때도 한곳만 고치면 돼요.</p>
+<figure class="xc"><figcaption>game.js: 안전한 곳과 늑대가 못 가는 칸</figcaption><pre class="hl"><code>function safeAt(i, j) {                        // 늑대가 못 오는 곳: 타는 모닥불 곁, 다 지은 오두막 곁
+  for (const o of g.obj) {
+    if (o.kind === 'fire' &amp;&amp; o.fuel &gt; 0 &amp;&amp; Math.hypot(o.i - i, o.j - j) &lt; 2.9) return true;
+    if (o.kind === 'hut' &amp;&amp; o.prog &gt;= HUT_WORK &amp;&amp; Math.hypot(o.i + .5 - i, o.j + .5 - j) &lt; 2.6) return true;
+  }
+  return false;
+}
+// 늑대가 들어갈 수 없는 칸: 막힌 칸, 문(울타리 문), 안전한 곳
+const wolfBlocked = (i, j) =&gt; blocked(g, i, j) || g.obj.some(o =&gt; o.kind === 'gate' &amp;&amp; o.i === i &amp;&amp; o.j === j) || safeAt(i, j);
+// wolfStep: 한 칸씩, 목표에 가까워지는 쪽으로 욕심껏(greedy). 막히면 옆으로 서성인다</code></pre></figure>
+<p>늑대는 A*를 쓰지 않아요. 매번 "목표에 가까워지는 이웃 칸"으로 한 칸씩 가요. 수가 많고 자주 움직이니 가벼워야 하고, 울타리 앞에서 헤매는 모습이 오히려 짐승답거든요. 처음에는 울타리 앞에서 아예 얼어붙었어요. 그래서 "더 가까워질 수 없으면 옆으로 서성이기"를 넣었어요. 멧돼지는 늑대보다 세고 낮에도 밭을 노려요. 오직 울타리로만 막혀요(15장 test29).</p></section><section class="chap" id="pond"><div class="chap-no">08</div><h2>양어장: 이어 붙은 칸 묶기</h2><p class="lead">밭처럼 한 칸씩 놓아도, 붙어 있으면 한 못으로.</p>
+<p>양어장은 한 칸씩 파요. 변을 맞댄 칸끼리는 한 못이 되어 물과 물고기를 함께 써요. "어디까지가 한 못인가"는 <b>번져 나가기(flood fill)</b>로 찾아요. 아무 칸에서 시작해 붙은 칸을 스택에 넣고, 다시 그 칸에 붙은 칸을 넣고… 더 넣을 게 없으면 한 못이 끝나요.</p>
+<figure class="xc"><figcaption>game.js: 못 묶기와 고르게 나누기</figcaption><pre class="hl"><code>function pondGroups() {     // 다 판 칸 중 변을 맞댄 것끼리는 한 못: 물과 물고기를 함께 쓴다
+  const done = g.obj.filter(o =&gt; o.kind === 'pond' &amp;&amp; o.prog &gt;= POND.work),
+        at = new Map(done.map(o =&gt; [o.i * 64 + o.j, o])), seen = new Set(), out = [];
+  for (const o of done) { if (seen.has(o)) continue; seen.add(o); const tiles = [], st = [o];
+    while (st.length) { const t = st.pop(); tiles.push(t);                               // 스택으로 번져 나가기 (flood fill)
+      for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const q = at.get((t.i + a) * 64 + t.j + b); if (q &amp;&amp; !seen.has(q)) { seen.add(q); st.push(q); } } }
+    const n = tiles.length;
+    out.push({ tiles, n, water: tiles.reduce((s, t) =&gt; s + (t.water || 0), 0), fish: tiles.reduce((s, t) =&gt; s + (t.fish || 0), 0),
+               capW: n * POND.waterT, capF: n * POND.perT }); }                         // 한 칸에 물 4, 물고기 3
+  return out;
+}
+function setGroup(P, water, fish) {     // 못 전체의 물과 물고기를 칸마다 고르게 나눠 담는다
+  water = clamp(Math.round(water), 0, P.capW); fish = clamp(Math.round(fish), 0, P.capF); P.water = water; P.fish = fish;
+  P.tiles.forEach((t, k) =&gt; { t.water = Math.floor(water / P.n) + (k &lt; water % P.n ? 1 : 0);
+                              t.fish  = Math.floor(fish / P.n)  + (k &lt; fish % P.n ? 1 : 0); });
+}</code></pre></figure>
+<p>못의 물과 물고기는 칸마다 나눠 저장하지만, 계산은 못 전체로 해요. 물을 부으면 못 전체의 물을 늘린 뒤 <code>setGroup</code>으로 칸마다 고르게 다시 나눠요. 이렇게 하면 저장 형식은 단순하고(칸마다 숫자 두 개), 칸을 하나 더 이어 붙이면 그 칸도 다음 계산부터 저절로 같은 못이 돼요.</p>
+<div class="run" id="r6" data-h="200">
+  <div class="run-head"><span class="run-title">붙은 칸끼리 한 못</span><span class="run-btns"><button class="b-run" type="button">실행</button><button class="b-reset" type="button">되돌리기</button></span></div>
+  <div class="run-body">
+    <textarea class="ed" id="r6-ed" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="붙은 칸끼리 한 못 코드">// 양어장 칸 묶기: 변을 맞댄 칸끼리 한 못 (flood fill)
+const tiles = [[1,1],[2,1],[1,2],[2,2], [5,1],[6,1],[7,1],[7,2], [3,5], [6,4],[6,5],[5,5],[4,5]];
+const PER = 3;                                         // 한 칸에 물고기 3마리
+function groups(list) {
+  const at = new Map(list.map(t =&gt; [t[0] * 64 + t[1], t])), seen = new Set(), out = [];
+  for (const t0 of list) { if (seen.has(t0)) continue; seen.add(t0); const g = [], st = [t0];
+    while (st.length) { const t = st.pop(); g.push(t);
+      for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const q = at.get((t[0] + a) * 64 + t[1] + b); if (q &amp;&amp; !seen.has(q)) { seen.add(q); st.push(q); } } }
+    out.push(g); }
+  return out;
+}
+const G = groups(tiles), col = ['#7fd3dc', '#f2c46d', '#f59d84', '#a8e28a', '#c9a0ff'];
+ctx.fillStyle = '#0e222c'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+const S = 26, OX = 60, OY = 8; ctx.font = '11px sans-serif';
+for (let i = 0; i &lt; 9; i++) for (let j = 0; j &lt; 7; j++) { ctx.fillStyle = '#1d3a46'; ctx.fillRect(OX + i * S, OY + j * S, S - 2, S - 2); }
+G.forEach((g, k) =&gt; { for (const [i, j] of g) { ctx.fillStyle = col[k % col.length]; ctx.fillRect(OX + i * S, OY + j * S, S - 2, S - 2); }
+  console.log(`못 ${k + 1}: ${g.length}칸 → 물고기 ${g.length * PER}마리까지`); });
+// 시험해 보기: (3,5)와 (4,5)는 붙어 있어서 한 못이 돼요. (3,4)를 tiles에 넣으면 어떻게 될까요?</textarea>
+    <div class="out"><div class="frame-wrap" style="aspect-ratio:360/200"><iframe sandbox="allow-scripts" title="붙은 칸끼리 한 못 실행 화면"></iframe><div class="idle">실행을 누르세요</div></div><pre class="log" aria-live="polite"><span class="dim">콘솔 출력이 여기에 나와요</span></pre></div>
+  </div>
+</div></section><section class="chap" id="auto"><div class="chap-no">09</div><h2>자동 진행</h2><p class="lead">게임이 스스로 노는 모드: 지금 할 일 하나를 고르는 함수.</p>
+<p>▶ 자동을 누르면 첫 사람이 혼자 움직여요. 구조는 주민의 머리와 같아요. 손이 비면 <code>autoTick</code>이 위험(늑대·멧돼지)부터 보고, 저녁 모임과 밤잠을 챙기고, 그다음 <code>autoGoal</code>로 지금 단계의 목표를 하나씩 해요. 화면을 탭하는 것과 같은 함수(<code>interact</code>, <code>placeAt</code>, <code>craft</code>)를 부르기 때문에, 자동 진행이 잘 돌면 사람의 조작도 같은 길로 잘 돌아요.</p>
+<figure class="xc"><figcaption>game.js: autoGoal의 뼈대</figcaption><pre class="hl"><code>function autoGoal() {      // 자동 진행: 지금 할 일 하나를 골라 시작하면 true
+  const s = g.stage, G = g.got, I = g.inv;
+  if (g.got.fire &amp;&amp; I.split &lt; 4 &amp;&amp; I.wood &gt; 0 &amp;&amp; g.fire.fuel &lt; 90 &amp;&amp; split('불 땔 장작을 패요')) return true;   // 언제나 먼저: 불 지키기
+  if (I.fish &gt;= 2 &amp;&amp; g.fire.fuel &gt; 0 &amp;&amp; !g.folk.some(f =&gt; f.job &amp;&amp; f.job.kind === 'cook')) return goNear(g.fire, () =&gt; useFire(g.fire), '생선을 모닥불에 구워요');
+  if (s === 1) {                                                         // 단계마다 목표 순서대로
+    if (!G.felled) { const b = nearestTo(o =&gt; o.kind === 'big'); if (b) return act(b, '큰 소나무를 베러 가요'); }
+    if (!G.hut) { /* 통나무가 모이면 오두막 자리, 아니면 나무하기 */ }
+    if (!G.fish || !G.grilled) return gatherFood();
+    if (!G.ate &amp;&amp; I.food &gt; 0) return goNear(g.fire, () =&gt; eat('food'), '구운 생선을 먹어요');
+    if (!G.drank) return goDrink('옹달샘에서 물을 마셔요');
+  }
+  // … 단계 2~4 …
+  // 할 수도, 안 할 수도 있는 일은 실패해도 다음으로 넘어가게:
+  //   if (x()) return true;      ← 이렇게
+  //   return x();                ← 이렇게 쓰면 x가 실패할 때 뒤의 일을 영영 안 한다
+}</code></pre></figure>
+<div class="run" id="r7" data-h="0">
+  <div class="run-head"><span class="run-title">return x() 와 if (x()) return true</span><span class="run-btns"><button class="b-run" type="button">실행</button><button class="b-reset" type="button">되돌리기</button></span></div>
+  <div class="run-body noc">
+    <textarea class="ed" id="r7-ed" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="return x() 와 if (x()) return true 코드">// "할 수도 안 할 수도 있는 일" 잇기: return x() vs if (x()) return true
+const tryWater = w =&gt; { console.log('  물 주기 시도:', w ? '했어요' : '물이 없어 못 해요'); return w; };
+const tryHarvest = r =&gt; { console.log('  거두기 시도:', r ? '했어요' : '익은 게 없어요'); return r; };
+const gatherWood = () =&gt; { console.log('  나무하기'); return true; };
+
+function goalBad(s) {          // 잘못: 첫 번째가 실패하면 거기서 끝
+  if (s.dry) return tryWater(s.water);
+  if (s.ripe) return tryHarvest(true);
+  return gatherWood();
+}
+function goalGood(s) {         // 바르게: 실패하면 다음으로 넘어간다
+  if (s.dry &amp;&amp; tryWater(s.water)) return true;
+  if (s.ripe &amp;&amp; tryHarvest(true)) return true;
+  return gatherWood();
+}
+const s = { dry: true, water: 0, ripe: true };       // 밭은 말랐는데 물이 없고, 익은 당근은 있다
+console.log('잘못 쓴 쪽:'); console.log('→ 이번 차례에 한 일:', goalBad(s));
+console.log('바르게 쓴 쪽:'); console.log('→ 이번 차례에 한 일:', goalGood(s));
+console.log('잘못 쓴 쪽은 물이 생길 때까지 영영 아무것도 안 해요. 자동 진행이 "멈춘 것처럼" 보이는 흔한 원인이에요.');</textarea>
+    <div class="out"><pre class="log" aria-live="polite"><span class="dim">콘솔 출력이 여기에 나와요</span></pre></div>
+  </div>
+</div>
+<p>자동 진행은 그 자체로 큰 테스트이기도 해요. 처음부터 봄까지 혼자 가지 못하면 어딘가에 사람도 막힐 곳이 있다는 뜻이에요(16장).</p></section><section class="chap" id="save"><div class="chap-no">10</div><h2>저장과 옛 저장 바꾸기</h2><p class="lead">업데이트해도 며칠 키운 섬이 사라지지 않게.</p>
+<p>저장은 필요한 칸만 골라 JSON으로 <code>localStorage</code>에 넣어요. 길 찾기 결과나 화면 효과처럼 다시 만들 수 있는 건 넣지 않아요. 어려운 쪽은 불러오기예요. 게임이 바뀌면 저장 모양도 바뀌는데, 사람의 휴대폰에는 옛 모양 저장이 남아 있거든요.</p>
+<figure class="xc"><figcaption>game.js: 저장, 불러오기, 옛 저장 바꾸기</figcaption><pre class="hl"><code>function save() {
+  if (g.sleep || g.obj.some(o =&gt; o.kind === 'falling')) return;              // 장면이 바뀌는 중엔 저장하지 않는다
+  const keep = ['map', 'obj', 't', 'day', 'hunger', 'thirst', 'energy', 'inv', 'got', 'tools', 'stage', 'season', 'rainDay', 'buff', /* … */];
+  const d = { v: 1, pi: Math.round(g.pi), pj: Math.round(g.pj) };
+  for (const k of keep) d[k] = g[k];
+  d.folk = g.folk.map(f =&gt; ({ name: f.name, i: Math.round(f.i), j: Math.round(f.j), job: f.job, carry: f.carry, hunger: f.hunger, thirst: f.thirst }));
+  try { localStorage.setItem(SAVE, JSON.stringify(d)); } catch (e) {}      // 저장소가 막힌 브라우저에서도 게임은 계속
+}
+function load() {
+  let d = null; try { d = JSON.parse(localStorage.getItem(SAVE) || 'null'); } catch (e) {}
+  if (!d || d.v !== 1) return false;
+  // 옛 저장 바꾸기 ①: 열매·날생선·구운 생선·당근·씨앗 → 식량 하나로
+  if (d.inv &amp;&amp; d.inv.food === undefined) { const I = d.inv; I.food = (I.berry || 0) + (I.raw || 0) * 2 + (I.cooked || 0) * 2 + (I.carrot || 0) * 2 + (I.seed || 0); /* 옛 칸 지우기 */ }
+  newGame(); const base = { inv: g.inv, got: g.got, tools: g.tools };
+  Object.assign(g, d); for (const k in base) g[k] = { ...base[k], ...d[k] };   // 새로 생긴 칸(생선, 그물…)은 기본값이 남는다
+  if (!g.obj.some(o =&gt; o.kind === 'spring')) placeSpring();                   // ②: 옹달샘이 없던 시절의 섬
+  if (!g.buff) g.buff = {}; if (g.stage &gt; 1) g.got.grilled = true; migratePond();   // ③: 2×2 양어장 → 네 칸
+  return true;
+}
+function migratePond() {          // 예전 2×2 양어장을 이어 붙은 네 칸으로
+  for (const o of [...g.obj]) { if (o.kind !== 'pond' || o.w !== 2) continue; g.obj.splice(g.obj.indexOf(o), 1); const done = o.prog &gt;= 24;
+    for (let a = 0; a &lt; 2; a++) for (let b = 0; b &lt; 2; b++) g.obj.push({ kind: 'pond', i: o.i + a, j: o.j + b, prog: done ? POND.work : Math.round(o.prog / 24 * POND.work), water: 0, fish: 0 });
+    const P = pondGroups().find(G =&gt; G.tiles.some(t =&gt; t.i === o.i &amp;&amp; t.j === o.j)); if (P) setGroup(P, o.water * 2, o.fish); }
+}</code></pre></figure>
+<p>요령은 세 가지예요. ① 새 게임(<code>newGame</code>)을 먼저 만들고 그 위에 저장을 덮어요. 저장에 없는 새 칸(생선, 그물…)은 기본값이 남아요. ② 옛 모양을 알아보는 표시(<code>food</code>가 없다, 양어장 <code>w</code>가 2다)를 찾아 새 모양으로 바꿔요. ③ 바꾼 뒤에도 잃는 게 없는지 확인해요. 양어장 물고기 수가 그대로인지 같은 것들이요.</p>
+<div class="run" id="r8" data-h="0">
+  <div class="run-head"><span class="run-title">옛 저장 바꾸기</span><span class="run-btns"><button class="b-run" type="button">실행</button><button class="b-reset" type="button">되돌리기</button></span></div>
+  <div class="run-body noc">
+    <textarea class="ed" id="r8-ed" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="옛 저장 바꾸기 코드">// 옛 저장 바꾸기: 저장에는 버전이 있고, 옛 모양이면 새 모양으로 고쳐서 읽는다
+const oldSave = { v: 1, inv: { wood: 12, berry: 5, raw: 2, cooked: 1, carrot: 3, seed: 4 }, obj: [{ kind: 'pond', i: 4, j: 7, w: 2, prog: 24, water: 6, fish: 5 }] };
+function load(d) {
+  d = JSON.parse(JSON.stringify(d));                 // 원본은 건드리지 않는다
+  if (d.inv.food === undefined) {                    // ① 여러 음식 → 식량 하나로
+    const I = d.inv; I.food = (I.berry || 0) + (I.raw || 0) * 2 + (I.cooked || 0) * 2 + (I.carrot || 0) * 2 + (I.seed || 0);
+    for (const k of ['berry', 'raw', 'cooked', 'carrot', 'seed']) delete I[k];
+  }
+  const base = { wood: 0, split: 0, stone: 0, fish: 0, food: 0, water: 0 };   // ② 새로 생긴 칸은 기본값
+  d.inv = { ...base, ...d.inv };
+  const out = [];                                     // ③ 2×2 양어장 → 한 칸짜리 넷
+  for (const o of d.obj) { if (o.kind !== 'pond' || o.w !== 2) { out.push(o); continue; }
+    for (let a = 0; a &lt; 2; a++) for (let b = 0; b &lt; 2; b++) out.push({ kind: 'pond', i: o.i + a, j: o.j + b, prog: 10, water: Math.round(o.water * 2 / 4), fish: Math.floor(o.fish / 4) + (a + b * 2 &lt; o.fish % 4 ? 1 : 0) }); }
+  d.obj = out; return d;
+}
+const d = load(oldSave);
+console.log('재료:', JSON.stringify(d.inv));
+console.log('양어장:', d.obj.map(o =&gt; `(${o.i},${o.j}) 물${o.water} 물고기${o.fish}`).join(' '));
+console.log('물고기 합계', d.obj.reduce((s, o) =&gt; s + o.fish, 0), '(옛 못: 5마리) — 한 마리도 잃지 않았나요?');</textarea>
+    <div class="out"><pre class="log" aria-live="polite"><span class="dim">콘솔 출력이 여기에 나와요</span></pre></div>
+  </div>
+</div></section><section class="chap" id="sound"><div class="chap-no">11</div><h2>소리</h2><p class="lead">파일 없이 만드는 부드러운 효과음, 그리고 나중에 파일로 바꾸는 자리.</p>
+<p>효과음은 소리 파일 없이 WebAudio로 그때그때 만들어요. 물·불·바람 같은 소리는 <b>잡음 + 필터</b>예요. 처음엔 물 붓는 소리가 "총소리 같다"는 말을 들었는데, 원인은 소리가 0에서 갑자기 최대로 시작해서였어요. 그래서 모든 잡음에 아주 짧은 <b>시작 램프</b>(0.012초)를 넣었어요. 줍는 소리는 너무 자주, 너무 크게 나서 작게 하고 0.09초에 한 번만 나게 막았어요.</p>
+<figure class="xc"><figcaption>game.js: 잡음 소리와 파일로 바꾸는 자리</figcaption><pre class="hl"><code>// 잡음 소리: 짧은 잡음 + 필터 + 시작 램프(att). 램프가 없으면 "탁!" 하고 총소리처럼 들린다
+function noise(len, type, freq, v, when = 0, att = .012) {
+  const b = AC.createBuffer(1, Math.ceil(AC.sampleRate * len), AC.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i &lt; d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 2);   // 점점 작아지는 잡음
+  const s = AC.createBufferSource(); s.buffer = b;
+  const f = AC.createBiquadFilter(); f.type = type; f.frequency.value = freq;                         // 물은 lowpass, 바람은 bandpass…
+  const a = AC.createGain(), t = AC.currentTime + when;
+  a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(v, t + att);                            // 0에서 v까지 부드럽게
+  s.connect(f); f.connect(a); a.connect(MASTER()); s.start(t);
+}
+// 나중에 바깥 소리 파일로 바꾸는 자리
+const SOUND_FILES = {   // 예: got: 'sounds/got.mp3', pour: 'sounds/water.ogg', fire: 'sounds/fire.mp3'
+};
+for (const k of Object.keys(FX)) { const synth = FX[k];
+  FX[k] = (...a) =&gt; { if (!AC) return;
+    if (k === 'got') { const n = performance.now(); if (n - (lastFx.got || 0) &lt; 90) return; lastFx.got = n; }   // 줍는 소리는 0.09초에 한 번만
+    if (SBUF[k]) playFile(k, a[0] ?? 1); else synth(...a); };                                         // 파일이 있으면 파일, 없으면 만든 소리
+}</code></pre></figure>
+<p><code>SOUND_FILES</code>에 <code>pour: 'sounds/water.ogg'</code>처럼 적어 두면, 그 소리는 만든 소리 대신 파일로 나요. 효과음을 따로 만들었을 때 코드를 거의 안 고치고 바꿀 수 있어요.</p></section><section class="chap" id="book"><div class="chap-no">12</div><h2>도감은 상수에서</h2><p class="lead">문장 속 숫자를 직접 쓰지 않기.</p>
+<p>📖 도감은 게임 안의 모든 것을 설명해요. 이때 "한 칸에 물고기 3마리"를 글자로 쓰지 않고 <code>${POND.perT}</code>처럼 상수를 끼워 넣어요. 그러면 밸런스를 맞추느라 숫자를 바꿔도 도감이 저절로 맞춰져요. 도감이 실제 게임과 다른 말을 하는 일이 없어요.</p>
+<figure class="xc"><figcaption>game.js: 도감 데이터</figcaption><pre class="hl"><code>function bookData() {     // 도감: 문장 속 숫자는 모두 맨 위 상수에서 읽는다
+  const sp = (s, f = 0) =&gt; [s, f], it = f =&gt; ['items', f];
+  return [
+    { name: '나', items: [
+      { ic: it(16), name: '목', lines: [`1초에 ${WATER.thirst}씩 줄어요. 샘이나 우물을 탭하면 실컷 마시고 물을 ${WATER.fill}씩 길어요(최대 ${WATER.cap}).`] },
+      // …
+    ] },
+    { name: '양어장', items: [
+      { ic: sp('pondt', 2), name: '양어장', lines: [`한 칸에 물고기 ${POND.perT}마리, 물 ${POND.waterT}까지. 생선 ${POND.stock}마리를 풀면 ${POND.grow}초마다 늘어요.`] },
+    ] },
+  ];
+}</code></pre></figure>
+<p>그래서 수치는 모두 파일 맨 위 상수 묶음(<code>WATER</code>, <code>RAIN</code>, <code>POND</code>, <code>HUNGER</code>, <code>YIELD</code>, <code>BOAR</code>…)에 모여 있어요. 무언가 바꾸고 싶으면 맨 위만 보면 돼요.</p></section>
+    <div class="part">2부 · 테스트하기</div>
+    <section class="chap" id="tools"><div class="chap-no">13</div><h2>테스트 도구 준비</h2><p class="lead">사람 대신 컴퓨터가 게임을 하게 하는 도구들.</p>
+<p>바닷가 섬은 하루가 5분, 봄이 오려면 열사흘쯤 걸려요. 고칠 때마다 한 시간씩 해 볼 수는 없어요. 그래서 테스트는 모두 <b>컴퓨터가 게임을 대신 하게</b> 해서 했어요. 핵심은 게임 루프의 구조예요. <code>update(dt)</code>는 숫자만 바꾸고 <code>draw()</code>는 그리기만 하니, 화면 없이 <code>update(1/30)</code>만 수천 번 부르면 게임 시간 몇 분이 1초 안에 지나가요.</p>
+<div class="tw"><table><thead><tr><th>도구</th><th>하는 일</th><th>왜 이걸</th></tr></thead><tbody><tr><td>Node.js</td><td>브라우저 밖에서 자바스크립트 실행</td><td>테스트 파일(<code>test34.js</code>)을 돌리는 엔진</td></tr><tr><td>Playwright</td><td>브라우저를 코드로 조종 (열기, 클릭, 페이지 안에서 코드 실행, 사진)</td><td>게임이 실제 브라우저에서 도는 그대로 시험하려고</td></tr><tr><td>Chromium (headless)</td><td>화면 없이 도는 크롬</td><td>서버나 터미널에서도 돌고, 빠름</td></tr><tr><td><code>window.__isl</code></td><td>게임이 테스트에게 열어 둔 문</td><td>게임 코드는 바깥에서 안 보이니까(스코프)</td></tr><tr><td><code>gen.py</code></td><td><code>island.html</code> 다시 묶기</td><td>테스트는 늘 최종 파일로 한다</td></tr><tr><td>Aseprite (화면 없이)</td><td>그림 다시 뽑기</td><td>그림을 바꾼 테스트는 그림부터</td></tr></tbody></table></div>
+<figure class="xc"><figcaption>설치와 실행</figcaption><pre class="hl"><code># 한 번만: Node.js 설치 뒤
+npm install -g playwright
+npx playwright install chromium          # 화면 없이 돌릴 크롬
+# 매번: 고치고 → 묶고 → 테스트
+python3 gen.py                           # game.js + 그림 → island.html
+NODE_PATH=$(npm root -g) node test34.js  # 전역에 설치한 playwright를 찾게 NODE_PATH를 알려 준다</code></pre></figure>
+<figure class="xc"><figcaption>game.js 맨 끝: 테스트용 문</figcaption><pre class="hl"><code>// game.js 맨 끝: 테스트가 게임 속을 들여다보고 조종할 수 있게 문을 열어 둔다
+window.__isl = {
+  get g() { return g; },          // 게임 상태 전체 (읽기 전용 통로)
+  update,                         // 한 프레임 진행: update(1 / 30)
+  tapWorld, interact, fishAt,     // 화면을 탭한 것과 똑같이 행동시키기
+  toW, freeSpot, besideTile,      // 칸 ↔ 화면 좌표, 빈 땅 찾기
+  skipTo3, skipTo4,               // 3단계·첫 겨울부터 시작하기
+  AUTO, pondGroups, menuCards,    // 자동 진행, 양어장 묶음, 메뉴 카드
+  save, load,
+};</code></pre></figure>
+<p><code>get g()</code>로 둔 까닭은 새 판을 시작하면 <code>g</code>가 새 객체로 바뀌기 때문이에요. 늘 지금의 <code>g</code>를 돌려받아요. <code>skipTo3</code>, <code>skipTo4</code>는 테스트를 위해 만든 함수예요. 오두막·작업대·밭·주민을 갖춘 3단계나 첫 겨울로 바로 가요. 매번 처음부터 키우면 테스트 하나에 몇 분씩 걸려요.</p></section><section class="chap" id="shape"><div class="chap-no">14</div><h2>테스트 파일의 모양</h2><p class="lead">모든 테스트가 쓰는 뼈대와 도우미 셋.</p>
+<figure class="xc t"><figcaption>테스트 하나의 기본 모양</figcaption><pre class="hl"><code>// test34.js — 터미널에서: NODE_PATH=$(npm root -g) node test34.js
+const { chromium } = require('playwright');
+(async () =&gt; {
+  const b = await chromium.launch();                       // 화면 없는 크롬을 띄운다
+  const p = await b.newPage(); const errs = [];
+  p.on('pageerror', e =&gt; errs.push(e.message));            // 게임 안에서 난 오류를 모아 둔다
+  await p.goto('file://' + process.cwd() + '/island.html');
+  const out = await p.evaluate(() =&gt; {                     // ← 이 중괄호 안은 '게임 페이지 속'에서 실행된다
+    const I = __isl, g = I.g; g.card = null; I.skipTo3();
+    const U = n =&gt; { for (let q = 0; q &lt; n; q++) I.update(1 / 30); };          // n프레임 빨리 감기
+    const wait = () =&gt; { for (let q = 0; q &lt; 3000 &amp;&amp; (g.path.length || g.then || g.act); q++) U(1); };   // 걸어가서 일을 마칠 때까지
+    const tapT = (i, j) =&gt; I.tapWorld(...I.toW(i, j));     // (i, j) 칸을 손가락으로 탭한 것처럼
+    U(30 * 60);                                            // 게임 시간 1분
+    return { day: g.day, food: g.inv.food };               // 결과는 JSON으로 들고 나온다
+  });
+  console.log(JSON.stringify(out, null, 1), errs);         // 오류가 하나도 없으면 [] 가 찍힌다
+  await b.close();
+})();</code></pre></figure>
+<p>읽는 법: 바깥은 Node에서 돌고, <code>p.evaluate(() =&gt; { … })</code> 중괄호 안만 게임 페이지 속에서 돌아요. 둘은 서로의 변수를 못 보니, 결과는 <code>return</code>으로 JSON 값만 들고 나와요. 이름이 같아 생긴 사고도 있었어요. 테스트 안에서 <code>near</code>라는 변수를 만들었는데, 게임에도 같은 이름의 함수가 있어서 게임이 망가졌어요. 페이지 안에서 쓰는 이름은 게임과 겹치지 않게 지어요.</p>
+<div class="tw"><table><thead><tr><th>도우미</th><th>뜻</th><th>왜 필요한가</th></tr></thead><tbody><tr><td><code>U(n)</code></td><td>n프레임 빨리 감기 (30프레임 = 게임 1초)</td><td>자라기·마르기·배고파지기처럼 시간이 지나야 보이는 것</td></tr><tr><td><code>wait()</code></td><td>걸어가서 하던 일을 끝낼 때까지 감기 (최대 3,000프레임)</td><td>탭하면 바로 끝나지 않고, 걸어가서 망치질하고…</td></tr><tr><td><code>tapT(i, j)</code></td><td>그 칸을 손가락으로 탭한 것처럼</td><td>사람이 하는 입력과 똑같은 길로 시험하려고</td></tr></tbody></table></div>
+<p><code>wait()</code>에 3,000이라는 상한을 둔 까닭: 길이 막혀 영영 못 끝나는 일이 생기면 테스트가 무한히 돌거든요. 실제로 상한 없는 <code>while</code>을 썼다가 테스트가 끝나지 않은 적이 있어요. 반복에는 늘 끝을 둬요.</p>
+<p>마지막 줄의 <code>errs</code>는 게임 안에서 난 오류 목록이에요(<code>p.on('pageerror')</code>). 모든 테스트 끝에서 이게 <code>[]</code>인지 봐요. 값이 맞아도 오류가 났다면 다른 데가 망가진 거예요.</p></section><section class="chap" id="scenario"><div class="chap-no">15</div><h2>시나리오 테스트</h2><p class="lead">기능 하나를 준비 → 행동 → 확인으로. 실제로 돌린 결과와 함께.</p>
+<p>새 기능을 넣으면 그 기능 하나만 보는 테스트를 만들어요. 순서는 늘 같아요. <b>준비</b>(그 장면으로 건너뛰고, 재료를 주고, 날씨를 정함) → <b>행동</b>(탭하거나 시간을 감음) → <b>확인</b>(숫자와 말풍선을 들고 나와 기대와 비교).</p>
+<h3>물: test26</h3>
+<figure class="xc t"><figcaption>test26.js</figcaption><pre class="hl"><code>// test26.js — 물: 옹달샘, 밭 물 주기, 목마른 주민
+const sp = g.obj.find(o =&gt; o.kind === 'spring');
+out.spring = [sp.i, sp.j, Math.hypot(sp.i - 17.5, sp.j - 17.5).toFixed(1)];      // 섬 가운데서 얼마나 먼가
+g.thirst = 20; tapT(sp.i, sp.j); wait();  out.drink = [g.thirst | 0, g.inv.water, g.msg.txt];   // 마시고 물 긷기
+I.skipTo3(); const c = g.obj.find(o =&gt; o.kind === 'crop' &amp;&amp; o.st &lt; 3); c.wet = 0; g.rain = false;
+const st0 = c.st, gr0 = c.grow; U(30 * 20); out.dry = c.st === st0 &amp;&amp; c.grow === gr0;          // 마른 밭은 안 자라나
+g.inv.water = 2; tapT(c.i, c.j); wait(); out.watered = [c.wet | 0, g.inv.water];                 // 물 주기
+U(30 * 10); out.grows = c.grow &gt; 0 || c.st &gt; st0;                                               // 이제 자라나
+I.callFolk(); I.callFolk(); const [f1, f2] = g.folk; f1.thirst = 20; g.sel = f2; tapT(c.i, c.j); c.wet = 0;   // 한 명은 목마르게, 한 명은 농사꾼
+let maxWet = 0;
+for (let q = 0; q &lt; 30 * 120; q++) { I.update(1 / 30); g.boars = []; maxWet = Math.max(maxWet, c.wet || 0); }  // 멧돼지는 막는다
+out.folk = [f1.thirst | 0, f2.job.kind, Math.round(maxWet), g.obj.includes(c)];</code></pre></figure>
+<div class="tw"><table><thead><tr><th>확인한 것</th><th>나온 값</th><th>판정</th></tr></thead><tbody><tr><td>옹달샘 위치</td><td>섬 가운데서 8~9칸</td><td>✓ 마을에서 조금 떨어져 있음 (우물을 팔 이유)</td></tr><tr><td>목 20에서 마시기</td><td>목 100, 물통 4, "시원하다! 물을 길었어요 (물 4/8)"</td><td>✓</td></tr><tr><td>마른 밭 20초</td><td>자라지 않음</td><td>✓</td></tr><tr><td>물 주기</td><td>젖음 79, 물통 1 남음</td><td>✓ 그리고 자라기 시작</td></tr><tr><td>목마른 주민</td><td>목 91</td><td>✓ 혼자 샘에 다녀옴</td></tr><tr><td>농사 주민의 물 주기</td><td>처음: 젖음 0 ✗ → 고친 뒤: 젖음 80, 밭 그대로 ✓</td><td>아래 이야기</td></tr></tbody></table></div>
+<p>마지막 줄이 이 장의 핵심이에요. 처음 결과는 "농사 주민이 물을 안 준다"였어요. 바로 게임을 고치지 않고 <b>기록 장치</b>(17장)를 달아 농사 주민을 0.5초마다 따라가 봤어요. 그랬더니 19초에 물을 줬어요(젖음 79). 그런데 2분 사이에 멧돼지가 무작위로 나와 밭을 통째로 먹어 버렸어요. 마지막에 잰 건 없어진 밭이었던 거예요. 게임은 맞았고 테스트가 무작위 사건에 흔들린 거라, 이 장면에서는 멧돼지를 막고 2분 중 <b>가장 높았던 젖음</b>을 재도록 테스트를 고쳤어요. 세 번 돌려 세 번 다 같은 결과가 나왔어요.</p>
+<aside class="note">교훈: 테스트가 실패하면 먼저 "게임이 틀렸나, 테스트가 틀렸나"를 가려요. 무작위가 섞인 장면은 보고 싶은 것 말고는 무작위를 꺼 두고, 마지막 한 순간보다는 기간 동안의 최댓값·최솟값을 재요.</aside>
+<h3>울타리와 멧돼지: test29</h3>
+<figure class="xc t"><figcaption>test29.js 핵심</figcaption><pre class="hl"><code>// test29.js — 울타리로 두른 밭에 멧돼지가 들어오나
+I.skipTo3(); g.t = Math.floor(g.t / 300) * 300 + 80; g.fire.fuel = 0;        // 낮, 불은 꺼 둔다(불 곁은 안전 지대라 결과가 흐려짐)
+const crops = g.obj.filter(o =&gt; o.kind === 'crop');
+const i0 = Math.min(...crops.map(c =&gt; c.i)) - 1, i1 = Math.max(...crops.map(c =&gt; c.i)) + 1,
+      j0 = Math.min(...crops.map(c =&gt; c.j)) - 1, j1 = Math.max(...crops.map(c =&gt; c.j)) + 1;
+for (let i = i0; i &lt;= i1; i++) for (let j = j0; j &lt;= j1; j++)
+  if (i === i0 || i === i1 || j === j0 || j === j1) { g.obj = g.obj.filter(o =&gt; !(o.i === i &amp;&amp; o.j === j)); g.obj.push({ kind: 'fence', i, j }); }   // 밭 둘레에 울타리
+g.occ = null; I.spawnBoar(); const bo = g.boars[0]; bo.i = bo.ti = i1 + 3; bo.j = bo.tj = j0 + 1;   // 멧돼지를 울타리 바로 바깥에
+U(30 * 40);                                                                      // 40초
+return { crops: g.obj.filter(o =&gt; o.kind === 'crop').length, of: crops.length, boarDist: Math.hypot(bo.i - i1, bo.j - j1).toFixed(1) };</code></pre></figure>
+<p>결과 <code>{ crops: 3, of: 3, boarDist: '1.4' }</code>: 멧돼지는 울타리 모서리 1.4칸 앞까지 와서 서성였고, 당근 3포기는 그대로였어요. 불을 꺼 둔 까닭이 있어요. 불 곁은 안전 지대(7장)라 짐승이 원래 못 와요. 불이 켜져 있으면 "울타리 덕분인지 불 덕분인지" 알 수 없어요. 확인하고 싶은 것 말고 다른 이유가 끼어들 틈을 막는 게 테스트 설계예요.</p>
+<h3>소나기: test33</h3>
+<figure class="xc t"><figcaption>test33.js</figcaption><pre class="hl"><code>// test33.js — 소나기
+I.skipTo4(); g.season = 'autumn'; g.t = Math.floor(g.t / 300) * 300 + 30;
+g.rainDay = { s: 50, e: 150 };                                     // 오늘 50~150초에 비가 오게 정해 둔다
+g.folk.forEach(f =&gt; { f.job = { kind: 'wood', ai: f.i, aj: f.j }; });
+g.pi = g.hut.i + 7; g.pj = g.hut.j; g.path = [];                    // 나는 지붕 없는 곳에
+U(30 * 25); r.rainOn = [g.rain, g.msg.txt];                         // 비가 시작됐나
+U(30 * 40); r.wet = Math.round(g.wet); r.folk = g.folk.map(f =&gt; !!f.roofAt);   // 나는 젖고, 주민은 지붕 밑으로 갔나
+U(30 * 40); r.sick = [g.sick, Math.round(g.energy)];                // 오래 젖으면 감기
+I.trySleepX(g.hut); const tb = g.t % 300 | 0;                        // 오두막에서 비 피해 쉬기
+for (let q = 0; q &lt; 30 * 4 &amp;&amp; g.sleep; q++) U(1);
+r.rest = [tb, g.t % 300 | 0, g.rain, g.msg.txt];                    // 시간이 비 그친 뒤로 넘어갔나
+r.cropsWet = g.obj.filter(o =&gt; o.kind === 'crop').every(o =&gt; o.wet &gt; 0);</code></pre></figure>
+<div class="tw"><table><thead><tr><th>확인한 것</th><th>나온 값</th></tr></thead><tbody><tr><td>비가 시작됐나</td><td><code>true</code>, "비가 와요! 밖에 있으면 몸이 젖어요…"</td></tr><tr><td>나는 젖었나</td><td>젖음 63%</td></tr><tr><td>주민은 지붕 밑으로 갔나</td><td>세 명 모두 <code>true</code></td></tr><tr><td>오래 젖으면</td><td>감기 <code>true</code>, 기력 58</td></tr><tr><td>오두막에서 쉬기</td><td>134초 → 153초로 건너뜀, 비 그침, "비가 그쳤어요. 개운해요 · 빗물 8 받았어요"</td></tr><tr><td>밭</td><td>모두 젖음</td></tr></tbody></table></div>
+<p>비는 원래 무작위(아침에 25%)라서, 테스트에서는 <code>g.rainDay = { s: 50, e: 150 }</code>로 비 오는 시각을 직접 정해 두고 시작해요. 무작위를 테스트가 정하는 값으로 바꾸는 것, 이것도 시나리오 테스트의 기본이에요.</p>
+<h3>생선·양어장·비 오는 날 일: test34</h3>
+<figure class="xc t"><figcaption>test34.js 일부: 세 칸을 이어 놓고, 물 붓고, 풀고, 키우고, 건지기</figcaption><pre class="hl"><code>// 준비: 재료를 넉넉히 주고, '양어장 놓기' 상태로 만든다
+g.inv.stone = 20; g.inv.wood = 20; g.inv.water = 8; g.inv.fish = 6; g.place = 'pond';
+const s = I.freeSpot(2, g.hut.i + 1, g.hut.j + 4);        // 오두막 근처의 빈 2×2 땅
+tapT(s[0], s[1]); tapT(s[0] + 1, s[1]); tapT(s[0], s[1] + 1);   // 세 칸을 이어서 탭
+out.placeMode = g.place;                                  // 기대: 'pond' (계속 놓는 중)
+g.place = false; wait(); wait(); wait();
+const T = g.obj.filter(o =&gt; o.kind === 'pond');
+out.tiles = T.map(t =&gt; t.prog);                           // 기대: [10, 10, 10] 세 칸 다 팠다
+I.interact(T[0]); wait(); out.fill = T.map(t =&gt; t.water); // 물 붓기 → 세 칸에 고르게 나뉘었나
+I.interact(T[0]); wait(); out.stock = [T.map(t =&gt; t.fish), g.msg.txt];
+U(30 * 200);                         out.grown = T.map(t =&gt; t.fish);   // 200초 빨리 감기
+const f1 = g.inv.fish; I.interact(T[2]); wait();
+out.harvest = [g.inv.fish - f1, g.msg.txt];               // 기대: 2마리만 남기고 건졌다</code></pre></figure>
+<div class="tw"><table><thead><tr><th>확인한 것</th><th>나온 값</th><th>판정</th></tr></thead><tbody><tr><td>그물 던지기</td><td>"그물에 2마리! (생선 +2)"</td><td>✓ 식량이 아니라 생선으로</td></tr><tr><td>모닥불에 굽기 (생선 3)</td><td>생선 0, 식량 +9</td><td>✓ 한 마리 = 식량 3</td></tr><tr><td>세 칸 이어 파기</td><td><code>[10, 10, 10]</code></td><td>✓ 한 칸을 다 파면 다음 칸으로</td></tr><tr><td>물 붓기 두 번</td><td><code>[4, 4, 4]</code>, "물 12/12"</td><td>✓ 세 칸에 고르게</td></tr><tr><td>풀어 넣기</td><td><code>[1, 0, 1]</code></td><td>✓ 생선 2마리, "이 못엔 9마리까지"</td></tr><tr><td>200초 뒤</td><td><code>[3, 3, 3]</code></td><td>✓ 칸마다 3마리에서 멈춤</td></tr><tr><td>건지기 (처음 만들었을 때)</td><td>"양어장에 물을 부었어요"</td><td>✗ 꽉 찼는데 물부터 부음</td></tr><tr><td>건지기 (고친 뒤)</td><td>"생선 7마리를 건졌어요!"</td><td>✓ 2마리 남기고</td></tr><tr><td>비 오는 날 오두막 메뉴</td><td><code>call, gather, weave, tools, sleep</code></td><td>✓ 엮기·연장 손질이 보임</td></tr><tr><td>연장 손질 뒤</td><td>물통 8, "연장이 반짝! …"</td><td>✓ 빗물도 받음</td></tr><tr><td>옛 2×2 양어장</td><td><code>[[4, 12, 5]]</code> (4칸, 물 12, 물고기 5)</td><td>✓ 한 마리도 안 잃음</td></tr></tbody></table></div>
+<p>"건지기"의 ✗는 손으로 했으면 그냥 한 번 더 탭하고 넘어갔을 일이에요. 물통에 물이 남아 있으니 탭이 물 붓기를 먼저 해 버렸어요. "못이 꽉 차면 건지기가 먼저"로 순서를 바꾸고 같은 테스트를 다시 돌렸어요.</p></section><section class="chap" id="spring"><div class="chap-no">16</div><h2>처음부터 봄까지</h2><p class="lead">자동 진행으로 세 판, 갇히면 잡아내기.</p>
+<p>기능 하나를 고치면 다른 데가 망가질 수 있어요. 그래서 큰 변경마다 <b>자동 진행으로 처음부터 봄까지</b> 세 판을 돌렸어요. 판마다 무작위(소나기, 금맥, 늑대 수…)가 달라서 한 판만으로는 운일 수 있어요.</p>
+<figure class="xc t"><figcaption>test31.js: 봄에 닿았나, 어딘가에 갇혔나</figcaption><pre class="hl"><code>// test31.js — 자동 진행으로 처음부터 봄까지, 세 판
+for (let chunk = 0; chunk &lt; 40; chunk++) {                // 한 번에 게임 시간 1분씩
+  const r = await p.evaluate(() =&gt; {
+    const I = __isl, g = I.g;
+    for (let q = 0; q &lt; 30 * 60; q++) { I.update(1 / 30); if (g.sleep) for (let k = 0; k &lt; 120 &amp;&amp; g.sleep; k++) I.update(1 / 30); }
+    return { stage: g.stage, day: g.day, note: I.AUTO.note, inv: JSON.stringify(g.inv) };
+  });
+  const key = r.stage + r.note + r.inv;                   // 단계 + 하는 일 + 가진 것
+  if (key === prev) same++; else same = 0; prev = key;
+  if (r.stage &gt;= 5) { out = 'SPRING day ' + r.day; break; }          // 봄을 맞았다 = 성공
+  if (same &gt;= 3) { out = 'STUCK ' + JSON.stringify(r); break; }      // 3분 동안 아무것도 안 변했다 = 갇혔다
+}</code></pre></figure>
+<p>"갇힘"은 이렇게 알아요. 1분마다 <b>단계 + 하는 일 + 가진 것</b>을 한 줄 글자로 이어 붙여 지난번과 비교해요. 3분 내내 똑같으면 아무 일도 안 일어난 거예요. 지금 결과는 <code>0 SPRING day 13 / 1 SPRING day 13 / 2 SPRING day 14</code>예요.</p>
+<p>이 테스트로 실제로 찾아 고친 것들:</p>
+<div class="tw"><table><thead><tr><th>갇힌 모습</th><th>원인</th><th>고친 것</th></tr></thead><tbody><tr><td>식탁을 만든 뒤 멈춤</td><td>"놓기" 상태가 켜진 채 남음</td><td>자동 진행이 놓기 상태를 처리(식탁은 놓고, 아니면 취소)</td></tr><tr><td>2단계에서 당근을 안 거둠</td><td>거두기가 목표 목록 뒤쪽에 있어 차례가 안 옴</td><td>익은 당근 거두기를 맨 앞으로</td></tr><tr><td>저녁 모임이 안 열림</td><td>모임 조건 검사가 다른 일에 밀림</td><td>저녁 준비가 되면 하던 일을 끊고 모임</td></tr><tr><td>모닥불이 꺼져 저녁을 못 먹음</td><td>장작이 0인데 불 넣기만 시도</td><td>장작 패기를 불 넣기보다 먼저</td></tr><tr><td>밭을 79칸 일굼</td><td>"마른 밭에 물 주기 → 새 밭 갈기"가 끝없이 반복</td><td>일군 칸 6개 상한, 물 주기는 마을 목표 뒤로</td></tr><tr><td>선택 행동이 실패하면 목표 전체가 멈춤</td><td><code>return x()</code> 모양</td><td><code>if (x()) return true;</code> 모양으로 (9장)</td></tr></tbody></table></div>
+<div class="run" id="r9" data-h="0">
+  <div class="run-head"><span class="run-title">연습: 갇힘 판정기</span><span class="run-btns"><button class="b-run" type="button">실행</button><button class="b-reset" type="button">되돌리기</button></span></div>
+  <div class="run-body noc">
+    <textarea class="ed" id="r9-ed" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="연습: 갇힘 판정기 코드">// 1분마다 찍은 기록(단계, 하는 일, 가진 것)이 있어요.
+// 같은 기록이 3번 연달아 나오면 'STUCK 몇 번째', 단계 5에 닿으면 'SPRING 몇 번째'를 돌려주는 check(snaps)를 만들어 보세요.
+const snaps = [
+  { stage: 1, note: '나무를 하러 가요', inv: 'w3' }, { stage: 1, note: '오두막을 지어요', inv: 'w0' },
+  { stage: 2, note: '돌을 캐요', inv: 's4' }, { stage: 2, note: '돌을 캐요', inv: 's4' },
+  { stage: 2, note: '돌을 캐요', inv: 's4' }, { stage: 2, note: '돌을 캐요', inv: 's4' },
+];
+function check(snaps) {
+  // 여기를 채우세요
+  return 'END';
+}
+console.log(check(snaps));</textarea>
+    <div class="out"><pre class="log" aria-live="polite"><span class="dim">콘솔 출력이 여기에 나와요</span></pre></div>
+  </div>
+</div>
+<div class="ex" id="x9"><div class="ex-tag">연습</div><p>"갇힘 판정기"를 직접 만들어 보세요. 1분마다 찍은 기록 배열을 받아, 같은 기록이 3번 연달아 나오면 <code>'STUCK 번호'</code>, 단계가 5에 닿으면 <code>'SPRING 번호'</code>, 둘 다 아니면 <code>'END'</code>를 돌려줘요.</p>
+  <div class="ex-btns"><button type="button" class="b-hint">힌트</button><button type="button" class="b-sol">정답 보기</button></div>
+  <p class="hint" hidden>세 칸을 이어 붙인 글자 <code>key</code>를 만들어 바로 전 것(<code>prev</code>)과 비교하고, 같으면 <code>same++</code>, 다르면 <code>same = 0</code>.</p><div class="run" id="r10" data-h="0" hidden>
+  <div class="run-head"><span class="run-title">정답 예시</span><span class="run-btns"><button class="b-run" type="button">실행</button><button class="b-reset" type="button">되돌리기</button></span></div>
+  <div class="run-body noc">
+    <textarea class="ed" id="r10-ed" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="정답 예시 코드">const snaps = [
+  { stage: 1, note: '나무를 하러 가요', inv: 'w3' }, { stage: 1, note: '오두막을 지어요', inv: 'w0' },
+  { stage: 2, note: '돌을 캐요', inv: 's4' }, { stage: 2, note: '돌을 캐요', inv: 's4' },
+  { stage: 2, note: '돌을 캐요', inv: 's4' }, { stage: 2, note: '돌을 캐요', inv: 's4' },
+];
+function check(snaps) {
+  let prev = '', same = 0;
+  for (const [n, r] of snaps.entries()) {
+    if (r.stage &gt;= 5) return 'SPRING ' + n;
+    const key = r.stage + r.note + r.inv;
+    if (key === prev) same++; else same = 0; prev = key;
+    if (same &gt;= 3) return 'STUCK ' + n;
+  }
+  return 'END';
+}
+console.log(check(snaps));                                  // STUCK 5
+console.log(check([...snaps.slice(0, 2), { stage: 5, note: '봄', inv: '' }]));   // SPRING 2</textarea>
+    <div class="out"><pre class="log" aria-live="polite"><span class="dim">콘솔 출력이 여기에 나와요</span></pre></div>
+  </div>
+</div></div></section><section class="chap" id="watch"><div class="chap-no">17</div><h2>관찰 장치와 숫자</h2><p class="lead">"왜 그러지?"에 짐작 대신 기록으로 답하기.</p>
+<p>"주민이 계속 쉬어요", "다들 배고픈데 안 먹어요", "자동 진행이 잠깐 멈췄어요" 같은 말은 증상이에요. 원인을 짐작해서 고치면 엉뚱한 데를 고치기 쉬워요. 그래서 테스트에 <b>기록 장치</b>를 달아, 언제·누가·무슨 이유로 그랬는지 모아요.</p>
+<h3>노는 주민: test36</h3>
+<figure class="xc t"><figcaption>test36.js 일부: 낮에 20초 넘게 서 있는 주민 기록</figcaption><pre class="hl"><code>// test36.js — 낮에 손 놓고 서 있는 주민을 찾는다 (0.5초마다 한 번씩 살핀다)
+for (const f of g.folk) {
+  const busy = f.path.length || f.act, s = st.get(f) || { t: 0 };
+  if (!busy &amp;&amp; day &amp;&amp; !g.gather &amp;&amp; !g.rain &amp;&amp; !g.recall) {       // 낮인데, 모임·비·종 때문도 아닌데 놀고 있다
+    s.t += .5; s.why = f.why; s.job = f.job &amp;&amp; f.job.kind;       // 머리 위에 뜬 이유와 맡은 일을 적어 둔다
+  } else {
+    if (s.t &gt;= 20) long.push([f.name, Math.round(s.t), s.why, s.job, g.day]);   // 20초 넘게 놀았으면 기록
+    s.t = 0;
+  }
+  st.set(f, s);
+}</code></pre></figure>
+<div class="tw"><table><thead><tr><th></th><th>나온 기록</th><th>알게 된 것</th></tr></thead><tbody><tr><td>전</td><td>만수(농사) 9일째 111초 — "당근이 자라길 기다려요"<br>바우(열매) 9일째 111초 — "근처에 할 게 없어요"</td><td>농사꾼은 당근이 자라는 동안, 열매 따는 주민은 겨울 내내 놀았음</td></tr><tr><td>후</td><td>기록 없음 (15초로 기준을 낮춰도)</td><td>"기다리는 동안 거들기"(5장 helpWork)를 넣음</td></tr></tbody></table></div>
+<p>기준을 "낮에, 모임·비·종소리 때문이 아닌데"로 좁힌 게 중요해요. 밤에 자는 것, 비를 피하는 것까지 세면 기록이 넘쳐서 진짜 문제가 묻혀요.</p>
+<h3>배고픔: test37, test38</h3>
+<p>0.5초마다 배가 20 아래인 사람을 찾아, 그때의 식량·생선 수와 하던 일을 적었어요. 두 가지가 나왔어요. ① 자동 진행의 첫 사람이 가을에 배 11로 다녔어요. 장작 넣기와 자러 가기가 먹기보다 먼저였거든요. ② 주민은 한 번에 1개(+40)만 먹어서 배가 늘 35~75를 오갔어요. 화면에선 "반쯤 빈 배"로 보였어요. 먹는 순서를 앞으로 당기고, 주민이 배 70을 넘을 때까지 1~2개 먹게 바꾼 뒤 다시 돌렸어요. 20 아래로 떨어진 적이 없었어요.</p>
+<p>아래는 같은 생각을 작게 만든 모형이에요. 주민 셋의 배를 10분 동안 빨리 감아 그래프로 그리고, 가장 낮은 배로 통과·실패를 정해요. 표시된 줄을 지우고 다시 실행해 보세요. 테스트가 바로 실패를 알려 줘요.</p>
+<div class="run" id="r11" data-h="240">
+  <div class="run-head"><span class="run-title">빨리 감기 테스트: 아무도 굶지 않나</span><span class="run-btns"><button class="b-run" type="button">실행</button><button class="b-reset" type="button">되돌리기</button></span></div>
+  <div class="run-body">
+    <textarea class="ed" id="r11-ed" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="빨리 감기 테스트: 아무도 굶지 않나 코드">// 작은 마을 모형: 주민 3명, 창고에 식량 50
+const RULE = { work: .22, eatBelow: 35, meal: 40, wait: 20 };    // 일하면 1초에 배 0.22 감소, 35 아래면 먹으러 감
+const folk = ['순이', '돌쇠', '복실'].map((name, k) =&gt; ({ name, hunger: 80 - k * 15, ateT: 0 }));
+let food = 50;
+
+function update(dt) {
+  for (const f of folk) {
+    f.hunger = Math.max(0, f.hunger - dt * RULE.work);
+    if (f.ateT &gt; 0) f.ateT = Math.max(0, f.ateT - dt);        // ← 이 줄을 지우고 다시 실행해 보세요
+    if (f.hunger &lt; RULE.eatBelow &amp;&amp; !f.ateT &amp;&amp; food &gt; 0) {    // 배고프고, 방금 먹은 게 아니면
+      food--; f.hunger = Math.min(100, f.hunger + RULE.meal); f.ateT = RULE.wait;
+    }
+  }
+}
+
+// ---- 테스트: 게임 시간 10분을 1/30초씩 빨리 감으며 가장 낮은 배를 잰다 ----
+const hist = folk.map(() =&gt; []); let minH = 100;
+for (let q = 0; q &lt; 30 * 600; q++) {
+  update(1 / 30);
+  folk.forEach((f, k) =&gt; { minH = Math.min(minH, f.hunger); if (q % 30 === 0) hist[k].push(f.hunger); });
+}
+console.log('가장 낮은 배:', minH.toFixed(1), '/ 남은 식량:', food);
+console.log(minH &gt; 20 ? '통과 ✓ 아무도 굶지 않았어요' : '실패 ✗ 식량이 있는데 누군가 굶었어요');
+
+// ---- 그래프: 가로 = 600초, 세로 = 배(0~100) ----
+const W = canvas.width, H = canvas.height, X = s =&gt; 30 + s / 600 * (W - 40), Y = v =&gt; H - 20 - v / 100 * (H - 40);
+ctx.fillStyle = '#0e222c'; ctx.fillRect(0, 0, W, H);
+ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(X(0), Y(RULE.eatBelow)); ctx.lineTo(X(600), Y(RULE.eatBelow)); ctx.stroke(); ctx.setLineDash([]);
+ctx.fillStyle = '#8fb0ba'; ctx.font = '11px sans-serif'; ctx.fillText('먹으러 가는 선 35', X(4), Y(RULE.eatBelow) - 4); ctx.fillText('0', 14, Y(0) + 4); ctx.fillText('100', 4, Y(100) + 4);
+['#7fd3dc', '#f2c46d', '#f59d84'].forEach((c, k) =&gt; {
+  ctx.strokeStyle = c; ctx.lineWidth = 2; ctx.beginPath();
+  hist[k].forEach((v, s) =&gt; s ? ctx.lineTo(X(s), Y(v)) : ctx.moveTo(X(s), Y(v))); ctx.stroke();
+  ctx.fillStyle = c; ctx.fillText(folk[k].name, W - 46, 16 + k * 14);
+});</textarea>
+    <div class="out"><div class="frame-wrap" style="aspect-ratio:360/240"><iframe sandbox="allow-scripts" title="빨리 감기 테스트: 아무도 굶지 않나 실행 화면"></iframe><div class="idle">실행을 누르세요</div></div><pre class="log" aria-live="polite"><span class="dim">콘솔 출력이 여기에 나와요</span></pre></div>
+  </div>
+</div>
+<h3>빠르기와 메모리: test35</h3>
+<figure class="xc t"><figcaption>test35.js: 프레임 시간, 메모리, 저장 크기</figcaption><pre class="hl"><code>// test35.js — 한 프레임에 몇 ms 걸리나, 메모리는 늘어나나
+const ts = []; const mem0 = performance.memory.usedJSHeapSize;
+for (let q = 0; q &lt; 30 * 600; q++) {                      // 주민 6명, 게임 시간 10분
+  const t0 = performance.now(); I.update(1 / 30); ts.push(performance.now() - t0);
+}
+ts.sort((a, b) =&gt; b - a);
+const t1 = performance.now(); I.save(); const saveMs = performance.now() - t1;
+return { max: ts.slice(0, 5), avg: ts.reduce((a, b) =&gt; a + b) / ts.length,
+         heapMB: [mem0 / 1e6, performance.memory.usedJSHeapSize / 1e6],
+         saveKB: localStorage.getItem('island-save-1').length / 1024, saveMs };</code></pre></figure>
+<p>지금 결과: 한 프레임 평균 <b>0.044ms</b>, 가장 느린 것 7.5ms(60fps 한도 16.7ms), 8ms 넘는 프레임 0개, 메모리 10MB → 10MB, 저장 14KB(0.5ms). "자동 진행이 잠깐 멈춘 게 메모리 때문인가?"라는 물음에 숫자로 "아니다"라고 답할 수 있었어요. 같은 방법으로 "3초 넘게 서 있던 순간"을 모아 보니 대부분 기력이 바닥나 쉬는 때였어요. 그래서 화면에 "쉬는 중 (5초)", "길이 막혀 다른 곳을 찾아요"처럼 이유가 뜨게 했어요.</p>
+<h3>모형으로 먼저 가늠하기</h3>
+<p>"기다리는 동안 거들기"를 넣기 전에, 이런 모형으로 효과를 가늠할 수 있어요. <code>HELP</code>를 <code>true</code>로 바꾸면 회색(놀기)이 갈색(거들기)으로 바뀌어요.</p>
+<div class="run" id="r12" data-h="140">
+  <div class="run-head"><span class="run-title">모형: 농사꾼의 하루</span><span class="run-btns"><button class="b-run" type="button">실행</button><button class="b-reset" type="button">되돌리기</button></span></div>
+  <div class="run-body">
+    <textarea class="ed" id="r12-ed" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="모형: 농사꾼의 하루 코드">const HELP = false;   // true로 바꾸고 다시 실행해 보세요: 기다리는 동안 나무를 하러 가요
+
+// 농사꾼 한 명의 하루(낮 220초): 당근은 35초마다 다 자라고, 거두는 데 4초
+let state = 'wait', t = 0, ripeAt = 35, idle = 0, longest = 0, run = 0, wood = 0;
+const tl = [];                                     // 1초마다 무엇을 했는지: 'work' | 'idle' | 'help'
+for (let s = 0; s &lt; 220; s++) {
+  if (s &gt;= ripeAt &amp;&amp; state !== 'work') { state = 'work'; t = 0; }                    // 다 자랐다 → 거두러
+  if (state === 'work') { t++; if (t &gt;= 4) { state = 'wait'; ripeAt = s + 35; t = 0; } }
+  else if (HELP &amp;&amp; run &gt;= 10) { state = 'help'; }                                     // 10초 넘게 놀면 거들러 감
+  if (state === 'help') { t++; if (t % 6 === 0) wood++; }
+  const doing = state === 'work' ? 'work' : state === 'help' ? 'help' : 'idle';
+  if (doing === 'idle') { idle++; run++; longest = Math.max(longest, run); } else run = 0;
+  if (state === 'help' &amp;&amp; s + 1 &gt;= ripeAt) state = 'wait';                            // 당근이 익으면 바로 돌아옴
+  tl.push(doing);
+}
+console.log(`논 시간 ${idle}초 / 가장 길게 논 시간 ${longest}초 / 거들어서 얻은 통나무 ${wood}`);
+console.log(longest &lt; 15 ? '통과 ✓ 15초 넘게 서 있지 않아요' : '실패 ✗ 오래 서 있는 주민이 있어요');
+
+// 타임라인: 초록 = 거두기, 갈색 = 거들기, 회색 = 놀기
+const W = canvas.width, c = { work: '#a8e28a', help: '#c8904e', idle: '#55707a' };
+ctx.fillStyle = '#0e222c'; ctx.fillRect(0, 0, W, canvas.height);
+tl.forEach((d, s) =&gt; { ctx.fillStyle = c[d]; ctx.fillRect(10 + s / 220 * (W - 20), 40, (W - 20) / 220 + .5, 40); });
+ctx.fillStyle = '#d6e9ec'; ctx.font = '13px sans-serif'; ctx.fillText(HELP ? '거들기 켬' : '거들기 끔', 10, 26);
+Object.entries(c).forEach(([k, v], n) =&gt; { ctx.fillStyle = v; ctx.fillRect(10 + n * 110, 100, 12, 12); ctx.fillStyle = '#d6e9ec'; ctx.fillText({ work: '거두기', help: '거들기', idle: '놀기' }[k], 28 + n * 110, 111); });</textarea>
+    <div class="out"><div class="frame-wrap" style="aspect-ratio:360/140"><iframe sandbox="allow-scripts" title="모형: 농사꾼의 하루 실행 화면"></iframe><div class="idle">실행을 누르세요</div></div><pre class="log" aria-live="polite"><span class="dim">콘솔 출력이 여기에 나와요</span></pre></div>
+  </div>
+</div></section><section class="chap" id="ab"><div class="chap-no">18</div><h2>전후 비교와 사진</h2><p class="lead">내 결론도 시험하기, 그리고 눈으로 보기.</p>
+<p>배고픈 주민을 조사하다 "먹은 뒤 기다리는 타이머(<code>ateT</code>)가 줄어들지 않는 버그"를 찾았다고 생각했어요. 고치는 코드도 넣었어요. 그런데 고친 파일과 <b>고치기 전 파일</b>에 같은 테스트를 돌려 보니 둘 다 25분 동안 똑같이 12번씩 먹었어요. 버그가 아니었어요.</p>
+<figure class="xc t"><figcaption>전후 비교: 같은 테스트, 다른 파일</figcaption><pre class="hl"><code># 같은 테스트를 옛 파일과 새 파일에 차례로 돌린다
+cp game.js /tmp/new.js
+cp game_v20.js game.js &amp;&amp; python3 gen.py &amp;&amp; node test38.js     # 고치기 전
+cp /tmp/new.js game.js &amp;&amp; python3 gen.py &amp;&amp; node test38.js     # 고친 뒤</code></pre></figure>
+<p>원인은 코드를 볼 때 긴 줄을 200글자에서 잘라 본 것이었어요. 이 게임은 한 줄에 여러 문장이 있는데, 타이머를 줄이는 코드가 그 줄 뒤쪽에 있었어요. 그래서 넣은 코드를 되돌리고, 진짜 원인(한 번에 하나만 먹어서 배가 늘 반쯤 빈 것)을 고쳤어요.</p>
+<aside class="note">교훈: "찾았다!"고 말하기 전에, 고치기 전 버전에서 그 증상이 정말 나오는지 같은 테스트로 확인해요. 고친 뒤에만 돌리면 "원래 괜찮았던 것"을 고쳤다고 믿게 돼요. 백업 파일(<code>game_v20.js</code> 같은)을 고칠 때마다 남겨 두는 까닭이에요.</aside>
+<h3>사진으로 확인</h3>
+<p>숫자가 맞아도 그림이 이상할 수 있어요. 양어장 테두리가 어긋나거나, 작업대와 식탁이 너무 비슷해 보이거나요(실제로 받은 지적이에요). 그래서 테스트 끝에 카메라를 그곳으로 옮기고 사진을 찍어 직접 봤어요. 휴대폰 크기(390×693)에 2배로 선명하게 찍어요.</p>
+<figure class="xc t"><figcaption>사진 찍기</figcaption><pre class="hl"><code>const p = await b.newPage({ viewport: { width: 390, height: 693 }, deviceScaleFactor: 2 });
+…
+const [x, y] = I.toW(pond.i, pond.j); g.camX = x; g.camY = y - 30; g.freeCam = true;   // 카메라를 양어장으로
+await p.waitForTimeout(400);                               // 한두 프레임 그려질 시간을 준다
+await p.screenshot({ path: 'pond2.png' });                 // 사진으로 남겨서 눈으로 확인</code></pre></figure>
+<div class="tw"><table><thead><tr><th>사진</th><th>찍은 테스트</th><th>본 것</th></tr></thead><tbody><tr><td>pond2.png</td><td>test34</td><td>이어 붙은 칸 사이엔 테두리가 없고, 바깥 가장자리에만 돌 테두리</td></tr><tr><td>water.png</td><td>test26</td><td>옹달샘과 마른 밭의 색 차이</td></tr><tr><td>boar_fence.png</td><td>test29</td><td>울타리 바깥에서 서성이는 멧돼지</td></tr><tr><td>rain.png</td><td>test33</td><td>빗줄기, 젖음 표시, 지붕 밑 주민</td></tr></tbody></table></div></section><section class="chap" id="list"><div class="chap-no">19</div><h2>테스트 목록과 순서</h2><p class="lead">한 번 고칠 때 거치는 길.</p>
+<div class="tw"><table><thead><tr><th>파일</th><th>시험하는 것</th><th>마지막 결과</th></tr></thead><tbody><tr><td>test26.js</td><td>옹달샘 마시기·물 긷기, 마른 밭·물 주기, 목마른 주민, 농사 주민의 물 주기</td><td>모두 통과 (멧돼지 막고 젖음 80)</td></tr><tr><td>test29.js</td><td>울타리로 두른 밭에 멧돼지</td><td>당근 3/3 그대로</td></tr><tr><td>test31.js</td><td>자동 진행 세 판: 봄에 닿나, 갇히나</td><td>13 · 13 · 14일째 봄</td></tr><tr><td>test33.js</td><td>소나기: 젖음·감기·주민 피하기·쉬기·밭</td><td>모두 통과</td></tr><tr><td>test34.js</td><td>그물·굽기·이어 붙인 양어장·비 오는 날 일·옛 양어장 바꾸기</td><td>모두 통과</td></tr><tr><td>test35.js</td><td>프레임 시간·메모리·저장 크기</td><td>0.044ms · 10MB · 14KB</td></tr><tr><td>test36.js</td><td>낮에 오래 노는 주민</td><td>0명</td></tr><tr><td>test37.js · test38.js</td><td>배고픈데 안 먹는 사람 (자동 진행 / 직접)</td><td>20 아래로 안 떨어짐</td></tr></tbody></table></div>
+<aside class="note"><b>한 번 고칠 때의 순서</b><br>① 고치기 전 파일을 백업한다 (<code>cp game.js game_v21.js</code>) → ② 고친다 → ③ <code>node -e "new Function(…)"</code>로 문법 확인 → ④ <code>python3 gen.py</code>로 묶는다 → ⑤ 그 기능의 시나리오 테스트 (없으면 새로) → ⑥ <code>test31</code> 자동 진행 세 판 → ⑦ 오류 목록 <code>[]</code> 확인 → ⑧ 사진으로 눈 확인 → ⑨ 도감·백과 문서가 맞는지 → ⑩ 그다음에 올린다.<br>이상한 걸 찾으면: 기록 장치를 단다 → 게임이 틀렸는지 테스트가 틀렸는지 가린다 → 고친 뒤 고치기 전 파일로도 같은 테스트를 돌려 비교한다.</aside></section>
+    <footer>예제 상자 안의 코드는 이 페이지에서만 바뀌고, 새로 고치면 처음 코드로 돌아와요. 편집기 안에서 <code>Ctrl</code>+<code>Enter</code>(맥은 <code>⌘</code>+<code>Enter</code>)를 누르면 바로 실행됩니다. 게임 코드 조각은 읽기 쉽게 줄을 나누고 일부를 줄였어요.</footer>
+  </main>
+</div>
+<script>
+(() => {
+  const SRC = {};
+  // ---------- syntax colouring for the read-only game excerpts ----------
+  const KW = new Set('const let var function return if else for of in new while do switch case break continue try catch finally typeof instanceof true false null undefined this class extends await async'.split(' '));
+  const RE = /(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|('(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`)|(\b\d+\.?\d*(?:e[+-]?\d+)?\b|\.\d+\b|0x[0-9a-fA-F]+)|([A-Za-z_$][\w$]*)(?=\s*\()|([A-Za-z_$][\w$]*)/g;
+  const escH = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  function colour(src) {
+    let out = '', i = 0, m; RE.lastIndex = 0;
+    while ((m = RE.exec(src))) {
+      out += escH(src.slice(i, m.index)); i = RE.lastIndex;
+      const t = escH(m[0]);
+      if (m[1]) out += `<span class="tk-c">${t}</span>`; else if (m[2]) out += `<span class="tk-s">${t}</span>`; else if (m[3]) out += `<span class="tk-n">${t}</span>`;
+      else if (m[4]) out += KW.has(m[4]) ? `<span class="tk-k">${t}</span>` : `<span class="tk-f">${t}</span>`; else out += KW.has(m[5]) ? `<span class="tk-k">${t}</span>` : t;
+    }
+    return out + escH(src.slice(i));
+  }
+  document.querySelectorAll('pre.hl code').forEach(c => { c.innerHTML = colour(c.textContent); });
+
+  // ---------- live runners: each run gets a fresh sandboxed frame ----------
+  const PRE = (rid, h) => `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;height:100%;background:#0b1d2a;overflow:hidden;color:#fff;font:13px sans-serif}canvas{display:block;width:100%;height:100%;touch-action:pan-y}</style></head><body><canvas id="c" width="360" height="${h || 10}"></canvas>
+<script>
+const RID = ${JSON.stringify(rid)}, canvas = document.getElementById('c'), ctx = canvas.getContext('2d');
+const __s = (t, a) => { try { parent.postMessage({ rid: RID, t, a: a.map(x => { if (typeof x === 'object' && x !== null) { try { return JSON.stringify(x); } catch (e) { return String(x); } } return String(x); }).join(' ') }, '*'); } catch (e) {} };
+console.log = (...a) => __s('log', a); console.warn = (...a) => __s('log', a); console.info = (...a) => __s('log', a); console.error = (...a) => __s('err', a);
+const SRC = ${JSON.stringify(SRC)}; const ASSETS = {}; for (const k in SRC) { const i = new Image(); i.src = 'data:image/png;base64,' + SRC[k]; ASSETS[k] = i; }
+window.addEventListener('error', e => __s('err', [e.message + (e.lineno ? ' (' + (e.lineno - __OFF__) + '번째 줄)' : '')]));
+<\/script>`;
+  const runs = new Map();
+  window.addEventListener('message', e => {
+    const d = e.data; if (!d || !d.rid || !runs.has(d.rid)) return;
+    const R = runs.get(d.rid); if (R.lines === 0) R.log.textContent = '';
+    if (R.lines++ > 300) return;
+    const s = document.createElement('div'); if (d.t === 'err') { s.className = 'err'; s.textContent = '오류: ' + d.a; } else s.textContent = d.a;
+    R.log.appendChild(s); R.log.scrollTop = R.log.scrollHeight;
+  });
+  function fit(ta) { const n = ta.value.split('\n').length; ta.style.height = Math.min(560, Math.max(160, n * 20 + 30)) + 'px'; }
+  document.querySelectorAll('.run').forEach(el => {
+    const ta = el.querySelector('textarea'), orig = ta.value, h = +el.dataset.h, log = el.querySelector('.log');
+    let frame = el.querySelector('iframe');
+    const R = { log, lines: 0 }; runs.set(el.id, R);
+    fit(ta);
+    const run = () => {
+      R.lines = 0; log.innerHTML = '<span class="dim">(출력 없음)</span>';
+      const pre = PRE(el.id, h), off = pre.split('\n').length + 1;
+      const doc = pre.replace('__OFF__', off) + '\n<script>\n' + ta.value.replace(/<\/script/gi, '<\\/script') + '\n<\/script></body></html>';
+      if (!frame) { frame = document.createElement('iframe'); frame.setAttribute('sandbox', 'allow-scripts'); frame.title = '실행'; frame.style.display = 'none'; el.querySelector('.out').appendChild(frame); }
+      frame.srcdoc = doc;
+      const idle = el.querySelector('.idle'); if (idle) idle.hidden = true;
+    };
+    el.querySelector('.b-run').onclick = run;
+    el.querySelector('.b-reset').onclick = () => { ta.value = orig; fit(ta); run(); };
+    ta.addEventListener('keydown', e => {
+      if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); const s = ta.selectionStart, t = ta.selectionEnd; ta.setRangeText('  ', s, t, 'end'); }
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); run(); }
+    });
+    ta.addEventListener('input', () => fit(ta));
+    el._run = run;
+  });
+  // run each example once when it first scrolls into view, so every chapter opens with its result showing
+  const io = new IntersectionObserver(es => es.forEach(en => { if (en.isIntersecting && !en.target.hidden && !en.target._ran) { en.target._ran = true; en.target._run(); } }), { rootMargin: '200px' });
+  document.querySelectorAll('.run').forEach(el => io.observe(el));
+
+  // ---------- exercises ----------
+  document.querySelectorAll('.ex').forEach(ex => {
+    const hint = ex.querySelector('.hint'), sol = ex.querySelector('.run, pre.sol');
+    ex.querySelector('.b-hint').onclick = e => { hint.hidden = !hint.hidden; e.target.textContent = hint.hidden ? '힌트' : '힌트 숨기기'; };
+    ex.querySelector('.b-sol').onclick = e => { sol.hidden = !sol.hidden; e.target.textContent = sol.hidden ? '정답 보기' : '정답 숨기기'; if (!sol.hidden && sol._run && !sol._ran) { sol._ran = true; sol._run(); } };
+  });
+
+  // ---------- chapter rail follows the reader ----------
+  const links = [...document.querySelectorAll('.rail a')];
+  const so = new IntersectionObserver(es => es.forEach(en => { if (en.isIntersecting) links.forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + en.target.id)); }), { rootMargin: '-40% 0px -55% 0px' });
+  document.querySelectorAll('.chap').forEach(s => so.observe(s));
+
+  // ---------- hero: a tiny isometric island with a flickering campfire ----------
+  const hc = document.getElementById('heroc'), h = hc.getContext('2d');
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function hero(now) {
+    const t = now / 1000, W = 440, H = 300, HW = 22, HH = 11, OX = 220, OY = 60, toW = (i, j) => [OX + (i - j) * HW, OY + (i + j) * HH];
+    h.fillStyle = '#3d8fbf'; h.fillRect(0, 0, W, H);
+    for (let i = 0; i < 9; i++) for (let j = 0; j < 9; j++) { const d = Math.hypot(i - 4, j - 4); if (d > 4.6) continue; const [x, y] = toW(i, j);
+      h.fillStyle = d > 3.6 ? '#e8d39a' : (i + j) % 2 ? '#6fb04a' : '#62a242'; h.beginPath(); h.moveTo(x, y - HH); h.lineTo(x + HW, y); h.lineTo(x, y + HH); h.lineTo(x - HW, y); h.fill(); }
+    const tree = (i, j) => { const [x, y] = toW(i, j); h.fillStyle = '#5a3420'; h.fillRect(x - 3, y - 20, 6, 20); h.fillStyle = '#3f7a2e'; h.beginPath(); h.arc(x, y - 32, 15, 0, 7); h.fill(); h.fillStyle = '#7cbc4c'; h.beginPath(); h.arc(x - 5, y - 37, 6, 0, 7); h.fill(); };
+    const items = [[2, 3, 'tree'], [3, 1, 'tree'], [5, 2, 'tree'], [4, 5, 'fire'], [6, 5, 'tree'], [2, 6, 'tree']].map(a => [...a, toW(a[0], a[1])[1]]).sort((a, b) => a[3] - b[3]);
+    for (const [i, j, k] of items) { if (k === 'tree') tree(i, j); else { const [x, y] = toW(i, j), f = 1 + .15 * Math.sin(t * 9) + .1 * Math.sin(t * 13);
+      h.fillStyle = '#5a3420'; h.fillRect(x - 9, y - 3, 18, 4); h.fillStyle = '#ff9a3a'; h.beginPath(); h.moveTo(x - 7, y - 2); h.quadraticCurveTo(x, y - 24 * f, x + 7, y - 2); h.fill();
+      h.fillStyle = '#ffe27a'; h.beginPath(); h.moveTo(x - 3, y - 2); h.quadraticCurveTo(x, y - 13 * f, x + 3, y - 2); h.fill(); } }
+    h.fillStyle = 'rgba(255,255,255,.5)'; for (let k = 0; k < 6; k++) { const a = t * .5 + k; h.beginPath(); h.ellipse(60 + k * 70 + Math.sin(a) * 6, 250 + (k % 2) * 18, 14, 2, 0, 0, 7); h.fill(); }
+    if (!still) requestAnimationFrame(hero);
+  }
+  requestAnimationFrame(hero);
+})();
+</script>
+
+</body></html>
