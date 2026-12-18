@@ -2,7 +2,9 @@
 
 무인도에 떠밀려 온 한 사람이 나무를 베고 오두막을 지어 첫 밤을 버티고, 주민을 불러 마을을 일구는 픽셀 아트 생존·마을 게임이에요. 전쟁은 없어요. 첫 겨울을 버티면 봄이 오고, 그 뒤엔 여럿이 함께 풍차·항구·배를 지어 이웃 섬을 다니며 지도 조각을 모으고, 마지막 섬에 큰 등대를 밝히면 끝이에요.
 
-**▶ 바로 하기: https://claude.ai/artifact/Boaw6MkNrheNHBtMq5CLi6**
+**▶ 바로 하기: https://l1ll2lll3.github.io/seaside/**
+
+(Claude 공개 페이지에서도 할 수 있어요: https://claude.ai/artifact/Boaw6MkNrheNHBtMq5CLi6)
 
 휴대폰과 컴퓨터 브라우저 모두에서 돌아가요. 설치는 필요 없어요.
 
