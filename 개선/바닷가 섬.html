@@ -3730,8 +3730,8 @@ function harborSpot() {          // the nearest bit of open coast to the camp th
 }
 function autoBig() {
   if (g.stage < 3 || evening() || night() || g.rain || !g.table) return false;
-  const I = g.inv, M = g.obj.find(o => o.kind === 'mill'), H = g.obj.find(o => o.kind === 'harbor');
-  const site = [M, H].find(o => o && bigKey(o) && !isBad(o.i, o.j));                       // a site under way: go back and hammer with the others
+  const I = g.inv, M = millOn() || g.obj.find(o => o.kind === 'mill'), H = g.obj.find(o => o.kind === 'harbor');
+  const site = g.obj.find(o => (o.kind === 'mill' || o.kind === 'harbor') && bigKey(o) && !isBad(o.i, o.j));                       // a site under way: go back and hammer with the others
   if (site) { const B = BIG[bigKey(site)]; if (g.folk.length + 1 < B.crew) return false; if (site.lastCall && g.t - site.lastCall < 4) return false; site.lastCall = g.t;
     note(`${B.name}를 다 같이 지어요 (${Math.floor(bigProg(site) / B.work * 100)}%)`); bigStart(site); if (!g.path.length && !g.act) { markBad(site.i, site.j); return false; } return true; }
   if (M && millOn()) {                                                                     // bread when there is food to spare
@@ -3739,7 +3739,7 @@ function autoBig() {
     if (g.folk.length >= 5 && !g.folk.some(f => f.job && f.job.kind === 'mill')) { const f = g.folk.find(q => q.job && (q.job.kind === 'berry' || q.job.kind === 'fish')); if (f) assign(f, M); }
     const L = g.obj.filter(o => o.kind === 'lamp');                                       // electric lamps round the camp
     if (L.length < 6 && I.stone >= KEEP.stone + LAMP.cost.stone) { const c = camp();
-      for (const [a, b] of [[4, 0], [-4, 0], [0, 4], [0, -4], [4, 4], [-4, -4]]) { const ti = c.i + a, tj = c.j + b; if (Math.hypot(ti - M.i - .5, tj - M.j - .5) > LAMP.reach - 3 || L.some(o => Math.hypot(o.i - ti, o.j - tj) < 2.5)) continue; if (placeAt('lamp', 1, ti, tj, '풍차 전기로 켤 전등을 세워요')) return true; } } }
+      for (const [a, b] of [[4, 0], [-4, 0], [0, 4], [0, -4], [4, 4], [-4, -4]]) { const ti = c.i + a, tj = c.j + b; if (!millsOn().some(m => Math.hypot(ti - m.i - .5, tj - m.j - .5) <= LAMP.reach - 3) || L.some(o => Math.hypot(o.i - ti, o.j - tj) < 2.5)) continue; if (placeAt('lamp', 1, ti, tj, '풍차 전기로 켤 전등을 세워요')) return true; } } }
   if (H && shipReady(H) && !H.voyage && g.stage >= 4) { const D = nextIsle(), tod = g.t % DAY;   // set out for the next island while the day is young
     if (D && I.food >= TRIP.food + 25 && tod < 150 && (!D.final || readyFor(D)) && (D.id !== 'rock' || g.tools.pick)) return goNear(H, () => setSail(D.id), `식량을 싣고 ${D.name}으로 떠나요`, 2); }
   if (H && shipReady(H) && !H.voyage) {                                                    // send the surplus off to another island
@@ -4848,7 +4848,10 @@ const harborDone = o => !!o && o.kind === 'harbor' && o.prog >= BIG.harbor.work;
 const shipReady = o => harborDone(o) && !!o.ship && o.ship.prog >= BIG.ship.work;
 const siteCenter = o => { const w = o.w || 1; return { i: o.i + (w - 1) / 2, j: o.j + (w - 1) / 2 }; };
 const lampLit = () => !!millOn() && shade(g.t % DAY) > .12;
-function lampReach(i, j) { const M = millOn(); return !!M && Math.hypot(i - M.i - .5, j - M.j - .5) <= LAMP.reach; }
+const millsOn = () => g.obj.filter(o => o.kind === 'mill' && o.prog >= BIG.mill.work);
+const millSite = () => g.obj.find(o => o.kind === 'mill' && o.prog < BIG.mill.work) || null;
+const lampMax = () => LAMP.max * Math.max(1, millsOn().length);              // 12 lamps for each windmill
+function lampReach(i, j) { return millsOn().some(M => Math.hypot(i - M.i - .5, j - M.j - .5) <= LAMP.reach); }
 function crewOf(o) { return (g.act && g.act.kind === 'raise' && g.act.target === o ? 1 : 0) + g.folk.filter(f => f.act && f.act.kind === 'raise' && f.act.target === o).length; }
 const crewSigned = o => 1 + g.folk.filter(f => f.job && f.job.kind === 'raise' && f.job.ai === o.i && f.job.aj === o.j).length;   // you plus the villagers on it
 function harborSea(i, j) {        // a harbour stands on sand that touches open sea: the pier goes one tile out, the ship lies one more beyond
@@ -5068,17 +5071,17 @@ const BUILD = [
   { id: 'coop', name: '닭장', cost: `통나무 ${COOP.cost.wood} · 돌 ${COOP.cost.stone}`, spr: null, draw: (x, y) => { ctx.save(); ctx.translate(x, y + 22); ctx.scale(.8, .8); drawCoopShape(0, 0, 1, 0); ctx.restore(); }, k: 1, show: () => FEAT.coop && g.stage >= 3,
     can: () => g.inv.wood >= COOP.cost.wood && g.inv.stone >= COOP.cost.stone, why: () => `통나무 ${COOP.cost.wood}, 돌 ${COOP.cost.stone}이 필요해요`, hint: '닭장 놓을 곳을 탭하세요 (닭이 둘레 3칸 안에서 놀아요)' },
   { id: 'mill', name: '풍차', cost: costStr(BIG.mill.cost), spr: null, draw: (x, y) => { ctx.save(); ctx.translate(x, y + 14); ctx.scale(.16, .16); spr('mill', 3, 0, 0); spr('sails', 1, -1, 2 - 119); ctx.restore(); }, k: 1, show: () => g.stage >= 3 || g.obj.some(o => o.kind === 'mill'),
-    can: () => !g.obj.some(o => o.kind === 'mill') && hasAll(BIG.mill.cost) && g.folk.length + 1 >= BIG.mill.crew,
-    why: () => g.obj.some(o => o.kind === 'mill') ? '풍차는 하나면 충분해요' : g.folk.length + 1 < BIG.mill.crew ? `혼자서는 못 지어요 · 주민이 ${BIG.mill.crew - 1}명은 있어야 해요 (오두막 → 주민 부르기)` : `${iga(costStr(BIG.mill.cost))} 필요해요 (지금 통나무 ${g.inv.wood}, 돌 ${g.inv.stone}, 금 ${g.inv.gold})`,
+    can: () => !millSite() && hasAll(BIG.mill.cost) && g.folk.length + 1 >= BIG.mill.crew,
+    why: () => millSite() ? '짓고 있는 풍차부터 마저 지어요 (터를 탭하면 주민이 거들러 와요)' : g.folk.length + 1 < BIG.mill.crew ? `혼자서는 못 지어요 · 주민이 ${BIG.mill.crew - 1}명은 있어야 해요 (오두막 → 주민 부르기)` : `${iga(costStr(BIG.mill.cost))} 필요해요 (지금 통나무 ${g.inv.wood}, 돌 ${g.inv.stone}, 금 ${g.inv.gold})`,
     hint: `풍차 자리를 탭하세요 (빈 땅 2×2칸 · ${BIG.mill.crew}명이 함께 지어요)` },
   { id: 'harbor', name: '항구', cost: costStr(BIG.harbor.cost), spr: null, draw: (x, y) => { ctx.save(); ctx.translate(x, y + 12); ctx.scale(.3, .3); spr('harbor', 2, 0, 0); ctx.restore(); }, k: 1, show: () => g.stage >= 3 || g.obj.some(o => o.kind === 'harbor'),
     can: () => !g.obj.some(o => o.kind === 'harbor') && hasAll(BIG.harbor.cost) && g.folk.length + 1 >= BIG.harbor.crew,
     why: () => g.obj.some(o => o.kind === 'harbor') ? '항구는 하나면 충분해요' : g.folk.length + 1 < BIG.harbor.crew ? `혼자서는 못 지어요 · 주민이 ${BIG.harbor.crew - 1}명은 있어야 해요 (오두막 → 주민 부르기)` : `${iga(costStr(BIG.harbor.cost))} 필요해요 (지금 통나무 ${g.inv.wood}, 돌 ${g.inv.stone}, 금 ${g.inv.gold})`,
     hint: `항구 자리를 탭하세요 (바다에 닿은 모래밭 2×2칸 · ${BIG.harbor.crew}명이 함께 지어요)` },
   { id: 'lamp', name: '전등', cost: `${costStr(LAMP.cost)} · 장작 없이`, spr: null, draw: (x, y) => { ctx.save(); ctx.translate(x, y + 18); ctx.scale(.6, .6); spr('lamp', 1, 0, 0); ctx.restore(); }, k: 1, show: () => !!millOn(),
-    can: () => g.inv.stone >= LAMP.cost.stone && g.obj.filter(o => o.kind === 'lamp').length < LAMP.max,
-    why: () => g.obj.filter(o => o.kind === 'lamp').length >= LAMP.max ? `전등은 ${LAMP.max}개까지예요` : `돌 ${LAMP.cost.stone}개가 필요해요`,
-    hint: `전등 세울 곳을 탭하세요 (풍차에서 ${LAMP.reach}칸 안 · 세운 전등을 탭하면 뽑아요)` },
+    can: () => g.inv.stone >= LAMP.cost.stone && g.obj.filter(o => o.kind === 'lamp').length < lampMax(),
+    why: () => g.obj.filter(o => o.kind === 'lamp').length >= lampMax() ? `전등은 풍차 하나에 ${LAMP.max}개씩, 지금은 ${lampMax()}개까지예요 · 풍차를 더 지으면 늘어요` : `돌 ${LAMP.cost.stone}개가 필요해요`,
+    hint: `전등 세울 곳을 탭하세요 (어느 풍차든 ${LAMP.reach}칸 안 · 세운 전등을 탭하면 뽑아요)` },
   { id: 'torch', name: '횃불', cost: `장작 ${TORCH.cost}`, spr: null, draw: (x, y) => drawTorch(x, y + 30, .9, true), k: 1, show: () => !!g.got.fire, can: () => g.inv.split >= TORCH.cost && g.obj.filter(o => o.kind === 'torch').length < TORCH.max,
     why: () => g.obj.filter(o => o.kind === 'torch').length >= TORCH.max ? `횃불은 ${TORCH.max}개까지예요` : `장작 ${TORCH.cost}개가 필요해요. 통나무를 모탕에서 패요`, hint: '횃불 꽂을 곳을 탭하세요 (밤에 주변이 밝아져요 · 꽂힌 횃불을 탭하면 뽑아요)' },
   { id: 'axe', name: '돌도끼', cost: `통나무 ${AXE.wood} · 돌 ${AXE.stone}`, spr: null, draw: (x, y) => drawAxeIcon(x, y + 26), k: 1, show: () => !g.tools.axe, can: () => g.inv.wood >= AXE.wood && g.inv.stone >= AXE.stone,
@@ -5388,9 +5391,9 @@ const BOOK_DESC = {
   spear: '주민에게 주면 사냥꾼이 돼요(주민 탭 → 창 칸). 늑대나 멧돼지를 한 번 잡으면 부러져요 — 창고에 창이 있으면 사냥꾼이 알아서 새 창을 들어요.',
   net: `물을 탭하면 그물을 던져 한 번에 생선 ${NET.min}~${NET.max}마리. 낚시 주민도 두 배로 잡아요. 짓기 → 양어장이 열려요.`,
   pond: `한 칸씩 곡괭이질 ${POND.work}번. 밭처럼 옆 칸을 이어 붙이면 하나의 못이 돼요. 한 칸에 물고기 ${POND.perT}마리, 물 ${POND.waterT}까지. 다 판 양어장을 탭하면 세 가지 중에서 골라요: 물 붓기 · 물고기 넣기 · 고기 건지기. 물이 절반 넘게 차면 생선을 넣을 수 있고(처음엔 ${POND.stock}마리), ${POND.grow}초마다 3마리에 1마리꼴로 늘어요. 건지기는 ${POND.keep}마리만 남기고 창고로 옮겨요 — 넣기와 건지기는 따로 골라서 섞이지 않아요. 물은 ${POND.dry}초마다 칸마다 1씩 마르고, 비가 오면 가득 차요.`,
-  mill: `큰 공사: ${BIG.mill.crew}명이 함께 망치질해야 올라가요(나도 한 명). 터를 탭하면 가까운 주민들이 거들러 와요. 다 지으면 탭해서 식량 ${MILL.food}을 빵 ${MILL.bread}로 빻아요. 빵은 먹으면 배 +${MILL.eat[0]} 기력 +${MILL.eat[1]}, 모여 먹을 땐 한 덩이가 두 사람 몫. 주민을 탭하고 풍차를 탭하면 방앗간지기가 돼요. 날개가 돌며 만든 전기로 전등을 켜요.`,
+  mill: `큰 공사: ${BIG.mill.crew}명이 함께 망치질해야 올라가요(나도 한 명). 터를 탭하면 가까운 주민들이 거들러 와요. 다 지으면 탭해서 식량 ${MILL.food}을 빵 ${MILL.bread}로 빻아요. 빵은 먹으면 배 +${MILL.eat[0]} 기력 +${MILL.eat[1]}, 모여 먹을 땐 한 덩이가 두 사람 몫. 주민을 탭하고 풍차를 탭하면 방앗간지기가 돼요. 날개가 돌며 만든 전기로 전등을 켜요. 여러 개 지을 수 있어요(짓던 풍차를 다 지은 뒤에). 풍차가 늘면 전등을 세울 곳과 개수(풍차마다 ${LAMP.max}개)가 늘고, 풍차마다 방앗간지기를 둘 수 있어요.`,
   harbor: `큰 공사: ${BIG.harbor.crew}명이 함께 지어요. 바다에 닿은 모래밭 2×2칸. 다 지으면 탭해서 배를 지어요(${costStr(BIG.ship.cost)} · ${BIG.ship.crew}명이 함께). 배가 생기면 남는 물건을 싣고 다른 섬에 가서 바꿔 와요. 날마다 바꿀 거리 세 가지가 바뀌고, 배는 반나절 뒤에 돌아와요.`,
-  lamp: `풍차의 전기로 밤마다 켜지는 전등. 장작이 안 들고 횃불보다 밝아요. 풍차에서 ${LAMP.reach}칸 안에 ${LAMP.max}개까지. 짓기 → 전등을 고른 채 세운 전등을 탭하면 뽑고 돌을 돌려받아요. 늑대를 막지는 못해요.`,
+  lamp: `풍차의 전기로 밤마다 켜지는 전등. 장작이 안 들고 횃불보다 밝아요. 어느 풍차든 ${LAMP.reach}칸 안에, 풍차 하나에 ${LAMP.max}개씩. 짓기 → 전등을 고른 채 세운 전등을 탭하면 뽑고 돌을 돌려받아요. 늑대를 막지는 못해요.`,
   wine: '고기와 함께 저녁상에 오르면 마을 잔치.', coat: '겨울 추위를 줄여요. 나부터, 그다음 주민은 부른 순서대로 입어요.',
 };
 const JOB_DESC = {
