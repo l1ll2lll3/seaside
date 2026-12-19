@@ -5508,10 +5508,10 @@ function tradesToday() {          // three offers a day, the same all day long
 }
 function harborLine(o) {
   if (!harborDone(o)) return `항구 짓는 중 ${Math.floor(o.prog / BIG.harbor.work * 100)}%`;
-  if (!o.ship) return `항구: 배를 지으면 다른 섬과 물건을 바꿀 수 있어요 (${costStr(BIG.ship.cost)} · ${BIG.ship.crew}명)`;
+  if (!o.ship) return `항구: 배를 지으면 다른 섬으로 떠날 수 있어요 (${costStr(BIG.ship.cost)} · ${BIG.ship.crew}명)`;
   if (!shipReady(o)) return `배 짓는 중 ${Math.floor(o.ship.prog / BIG.ship.work * 100)}% · ${BIG.ship.crew}명이 함께 지어요`;
   if (o.voyage) return `배가 다른 섬에 가 있어요 · ${Math.max(1, Math.ceil((o.voyage.back - g.t) / 60))}분쯤 뒤 ${eul(costStr(o.voyage.get))} 싣고 와요`;
-  return '항구: 오늘 다른 섬이 원하는 것이에요. 남는 걸 골라 실어 보내요';
+  return `항구: 섬 탐험을 눌러 갈 섬을 골라요 (낮에만 · 먹을거리 ${TRIP.food}개를 싣고 혼자 가요)`;
 }
 function sail(H, T) {             // load the surplus, cast off; back in half a day with the other island's goods
   if (!H || !shipReady(H) || H.voyage || !hasAll(T.give)) return; payAll(T.give);
@@ -6178,7 +6178,7 @@ const BOOK_DESC = {
   net: `물을 탭하면 그물을 던져 한 번에 생선 ${NET.min}~${NET.max}마리. 낚시 주민도 두 배로 잡아요. 짓기 → 양어장이 열려요.`,
   pond: `한 칸씩 곡괭이질 ${POND.work}번. 밭처럼 옆 칸을 이어 붙이면 하나의 못이 돼요. 한 칸에 물고기 ${POND.perT}마리, 물 ${POND.waterT}까지. 다 판 양어장을 탭하면 세 가지 중에서 골라요: 물 붓기 · 물고기 넣기 · 고기 건지기. 물이 절반 넘게 차면 생선을 넣을 수 있고(처음엔 ${POND.stock}마리), ${POND.grow}초마다 3마리에 1마리꼴로 늘어요. 건지기는 ${POND.keep}마리만 남기고 창고로 옮겨요 — 넣기와 건지기는 따로 골라서 섞이지 않아요. 물은 ${POND.dry}초마다 칸마다 1씩 마르고, 비가 오면 가득 차요.`,
   mill: `큰 공사: ${BIG.mill.crew}명이 함께 망치질해야 올라가요(나도 한 명). 터를 탭하면 가까운 주민들이 거들러 와요. 다 지으면 탭해서 곡식 ${MILL.food}을 빵 ${MILL.bread}로 빻아요. 빵은 먹으면 배 +${MILL.eat[0]} 기력 +${MILL.eat[1]}, 모여 먹을 땐 한 덩이가 두 사람 몫. 주민을 탭하고 풍차를 탭하면 방앗간지기가 돼요. 날개가 돌며 만든 전기로 전등을 켜요. 여러 개 지을 수 있어요(짓던 풍차를 다 지은 뒤에). 풍차가 늘면 전등을 세울 곳과 개수(풍차마다 ${LAMP.max}개)가 늘고, 풍차마다 방앗간지기를 둘 수 있어요.`,
-  harbor: `큰 공사: ${BIG.harbor.crew}명이 함께 지어요. 바다에 닿은 모래밭 2×2칸. 다 지으면 탭해서 배를 지어요(${costStr(BIG.ship.cost)} · ${BIG.ship.crew}명이 함께). 배가 생기면 남는 물건을 싣고 다른 섬에 가서 바꿔 와요. 날마다 바꿀 거리 세 가지가 바뀌고, 배는 반나절 뒤에 돌아와요.`,
+  harbor: `큰 공사: ${BIG.harbor.crew}명이 함께 지어요. 바다에 닿은 모래밭 2×2칸. 다 지으면 탭해서 배를 지어요(${costStr(BIG.ship.cost)} · ${BIG.ship.crew}명이 함께). 배가 다 되면 항구를 탭하고 섬 탐험에서 갈 섬을 골라요. 낮에만 떠나고, 먹을거리 ${TRIP.food}개(식량·훈제 생선·빵)를 싣고 혼자 가요. 섬에서는 배를 탭하면 집으로 돌아오고, 밤엔 배에서 자요.`,
   lamp: `풍차의 전기로 밤마다 켜지는 전등. 장작이 안 들고 횃불보다 밝아요. 어느 풍차든 ${LAMP.reach}칸 안에, 풍차 하나에 ${LAMP.max}개씩. 짓기 → 전등을 고른 채 세운 전등을 탭하면 뽑고 돌을 돌려받아요. 늑대를 막지는 못해요.`,
   wine: '고기와 함께 저녁상에 오르면 마을 잔치.', coat: '겨울 추위를 줄여요. 나부터, 그다음 주민은 부른 순서대로 입어요.',
 };
