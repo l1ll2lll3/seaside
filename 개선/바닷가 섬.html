@@ -967,7 +967,7 @@ function order(wx, wy) {            // send whoever is picked to the spot
   const hunt = F.every(f => f.job && f.job.kind === 'hunt'), later = !line || line.includes('쉴게요') || line.includes('있어야') ? '' : g.gather ? ' · 다 먹고 나서 가요' : g.rain ? ' · 비가 그치면 가요' : g.recall && !hunt ? ' · 종이 울려 모닥불에 피했다가 가요' : night() && !hunt ? ' · 밤이라 아침에 가요' : '';
   line += later;
   if (line) say(me ? `나도 같이 · ${line}` : line);
-  pingAt(i, j);
+  pingAt(i, j); coachEv('order', F.map(f => f.name));
   if (!MOUSE.on) g.picks = [ME];                                    // a touch screen: the pick is used up, the next tap is mine again
 }
 function pingAt(i, j) { g.ping = { i, j, t: g.t }; }
@@ -1054,7 +1054,7 @@ function lineCommit(w, tiles, erase) {   // the drag (or a single tap) is let go
       g.obj.push({ kind: 'plan', what: w, i, j, prog: 0, paid: false }); n++; room--; }
     g.occ = null;
     if (!n) { FX.no(); return say(tiles.length === 1 ? `여기엔 못 놓아요 · ${lineOk(w, tiles[0][0], tiles[0][1]) || (w === 'lamp' ? `전등은 ${lampMax()}개까지예요` : '')}` : '놓을 수 있는 칸이 없어요'); }
-    FX.hammer(); const I = planInfo(w), all = plans().filter(o => o.what === w && o.paid === false).length, short = Object.entries(I.cost).some(([k, v]) => (g.inv[k] || 0) < v * all);
+    coachEv('line', (CO.ev.line || 0) + n); FX.hammer(); const I = planInfo(w), all = plans().filter(o => o.what === w && o.paid === false).length, short = Object.entries(I.cost).some(([k, v]) => (g.inv[k] || 0) < v * all);
     say(`${I.name} ${n}칸 예약${bad ? ` (못 놓는 ${bad}칸은 뺐어요)` : ''}${short ? ' · 재료가 모자란 칸은 모이는 대로 지어요' : ''}${MOUSE.on ? (PT.shift ? ' · Shift를 떼고 놓으면 끝나요' : '') : ' · 다 했으면 짓기 버튼'}`);
   }
   if (MOUSE.on && !PT.shift) endPlace();
@@ -1413,7 +1413,7 @@ const CARD_ARM = 800;
 const cardArmed = () => !(g.card && g.card.armAt && performance.now() < g.card.armAt);
 function menuCard() {
   const ok = save(); g.card = { keep: true, title: '메뉴', lines: [islandLine(), ok ? '방금 저장했어요. 게임 중에도 5초마다, 창을 닫거나 다른 앱으로 넘어갈 때도 저장해요.' : g.sleep ? '자는 중이라 아침에 저장해요.' : '이 브라우저에서는 저장이 안 돼요(비공개 창이면 저장이 막혀요). 끝내면 이 섬은 사라져요.'],
-    btns: [['계속하기', () => {}], ['저장하고 끝내기', endCard], ...(journals().length ? [['섬 일지', () => journalCard(journals()[0], true)]] : []), ['새로 시작', () => confirmNew(menuCard)]] }; }
+    btns: [['계속하기', () => {}], ['조작 연습', coachReset], ['저장하고 끝내기', endCard], ...(journals().length ? [['섬 일지', () => journalCard(journals()[0], true)]] : []), ['새로 시작', () => confirmNew(menuCard)]] }; }
 function endCard() {               // the game rests: everything is saved, the window can be closed
   const ok = flushSave(); g.card = { keep: true, title: ok ? '저장했어요' : '저장하지 못했어요', lines: ok ? [islandLine(), '이제 창을 닫아도 돼요. 다음에 열면 시작 화면에서 이어하기를 눌러 이 순간부터 다시 해요.'] : ['이 브라우저에서는 저장이 막혀 있어요(비공개 창 등). 창을 닫으면 이 섬은 사라져요.'],
     btns: [['이어하기', () => say('이어서 해요')], ['새로 시작', () => confirmNew(endCard)]] }; }
@@ -4921,7 +4921,7 @@ function update(dt) {
   }
   for (const p of g.parts) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; if (!p.smoke) p.vy += 300 * dt; }
   g.parts = g.parts.filter(p => p.t < p.life); landTick(dt); workTick(dt); for (const p of g.pops) p.t += dt; g.pops = g.pops.filter(p => p.t < 1); if (g.flies) { for (const q of g.flies) q.t += dt * 1.8; g.flies = g.flies.filter(q => q.t < 1); }
-  chapterTick(); endTick(); recapTick(dt); hungerLeave(dt);
+  chapterTick(); endTick(); coachTick(); recapTick(dt); hungerLeave(dt);
   g.shake = Math.max(0, g.shake - dt * 18); stockTick();
   // camera
   if (!g.freeCam) { const [x, y] = toW(g.pi, g.pj); g.camX += (x - g.camX) * Math.min(1, dt * 4); g.camY += (y - 40 - g.camY) * Math.min(1, dt * 4); }
@@ -5463,7 +5463,7 @@ function siteSide(o) {           // the nearest tile beside the site that you ca
   return null;
 }
 function bigStart(o, lead = '') { // you go to the site and start hammering; the crew gathers round
-  const k = bigKey(o); if (!k) return; o.shortSince = null; const B = BIG[k], ppl = g.folk.length + 1, got = callCrew(o);
+  const k = bigKey(o); if (!k) return; coachEv('big', o); o.shortSince = null; const B = BIG[k], ppl = g.folk.length + 1, got = callCrew(o);
   const b = siteSide(o); if (!b) return say(`${lead} 가까이 갈 수 없어요`.trim());
   goTo(b[0], b[1], () => { startAct('raise', o); const c = siteCenter(o), [tx, ty] = toW(c.i, c.j), [px, py] = toW(g.pi, g.pj); g.dir = tx >= px ? 1 : -1; g.face = ty >= py ? 'front' : 'back'; });
   const pct = Math.floor(bigProg(o, k) / B.work * 100);
@@ -5476,7 +5476,7 @@ function shortLine(o) { const B = BIG[bigKey(o)], n = crewOf(o);
   if (night()) return `밤엔 주민들이 쉬어요 · ${B.name}는 아침에 다 같이 지어요`;
   if (g.rain) return `비가 그치면 다 같이 ${B.name}를 지어요`;
   if (crewSigned(o) >= B.crew) return `주민들이 모이는 중이에요 · ${B.crew}명이 다 모이면 올라가요 (지금 ${n}명)`;
-  return `혼자서는 안 올라가요! ${B.crew}명이 함께 망치질해야 해요 (지금 ${n}명) · 주민을 탭하고 터를 탭해 일손을 보태요`; }
+  return `혼자서는 안 올라가요! ${B.crew}명이 함께 망치질해야 해요 (지금 ${n}명) · 주민을 ${MOUSE.on ? '골라 터를 오른쪽 클릭' : '탭하고 터를 탭'}해 일손을 보태요`; }
 function bigBlow(o) {             // one hammer blow at a big job: it only counts while the whole crew is at it
   const k = bigKey(o); if (!k) return 'done'; const B = BIG[k], n = crewOf(o);
   o.crewN = n; o.crewT = g.t;
@@ -6062,7 +6062,7 @@ function guideTarget() {        // where the arrow points: what you just found m
   const S = nowStep(); return S && S.tgt;
 }
 function drawGuide() {           // a bouncing arrow over the next thing to tap; at the screen edge when it is off screen
-  const T = guideTarget(); if (!T || ((g.act || g.path.length) && !(g.focusO && g.t - g.focusO.t < 4))) return;
+  if (coachOn()) return; const T = guideTarget(); if (!T || ((g.act || g.path.length) && !(g.focusO && g.t - g.focusO.t < 4))) return;
   const b = Math.sin(g.t * 5) * 4; ctx.save(); ctx.fillStyle = '#ffe27a'; ctx.strokeStyle = '#2a1f2d'; ctx.lineWidth = 2;
   const ring = (x, y, w, h) => { ctx.strokeStyle = `rgba(255,226,122,${.6 + .4 * Math.sin(g.t * 6)})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.roundRect(x - 3, y - 3, w + 6, h + 6, 12); ctx.stroke(); };
   const down = (x, y) => { ctx.beginPath(); ctx.moveTo(x, y + b); ctx.lineTo(x - 11, y - 14 + b); ctx.lineTo(x - 4, y - 14 + b); ctx.lineTo(x - 4, y - 26 + b); ctx.lineTo(x + 4, y - 26 + b); ctx.lineTo(x + 4, y - 14 + b); ctx.lineTo(x + 11, y - 14 + b); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#2a1f2d'; ctx.lineWidth = 2; ctx.stroke(); };
@@ -6124,12 +6124,12 @@ function hud(tod) {
   const bx = BXR - 70;
   ctx.fillStyle = g.place ? '#ffe27a' : g.menu === 'build' ? '#ffb070' : '#d8843a'; ctx.beginPath(); ctx.roundRect(bx, y0 + 6, 62, 72, 10); ctx.fill();
   ctx.save(); ctx.translate(bx + 31, y0 + 46); ctx.scale(.36, .36); spr('hut', 3, 0, 0); ctx.restore();
-  ctx.textAlign = 'center'; txt(g.place ? '놓을 곳 탭' : '짓기', bx + 31, y0 + 70, 12, '#fff', '"Noto Sans KR", sans-serif');
+  ctx.textAlign = 'center'; txt(g.place ? (LINE.has(g.place) || g.place === 'gate' ? '다 놓음' : '취소') : '짓기', bx + 31, y0 + 70, 12, '#fff', '"Noto Sans KR", sans-serif');
   if (g.menu) cardRects().forEach(({ b, x, y, w }) => { const mv = g.menu === 'build' && moveOf[b.id] && moveOf[b.id](), ok = mv || b.can(); ctx.fillStyle = 'rgba(20,14,30,.85)'; ctx.beginPath(); ctx.roundRect(x, y, w, 84, 12); ctx.fill();
       if (b.draw) b.draw(x + w / 2, y + 46); else { ctx.save(); ctx.translate(x + w / 2, y + 46); ctx.scale(b.k, b.k); spr(b.spr, b.fr, 0, b.spr === 'vfront' ? 16 : 0, 1, ok ? 1 : .4); ctx.restore(); }
       if (!g.cardSeen) g.cardSeen = {}; const key = g.menu + ':' + b.id; if (g.cardSeen[key] === undefined) g.cardSeen[key] = g.t; if (g.t - g.cardSeen[key] < 6 && g.cardSeen[key] > 0) { ctx.fillStyle = '#ff6b5a'; ctx.beginPath(); ctx.roundRect(x + w - 26, y - 6, 26, 16, 8); ctx.fill(); ctx.textAlign = 'center'; txt('새', x + w - 13, y + 6, 10.5, '#fff', '"Noto Sans KR", sans-serif'); }
       ctx.textAlign = 'center'; txt(b.name, x + w / 2, y + 18, 14, ok ? '#fff' : 'rgba(255,255,255,.5)'); txt(mv ? '↔ 옮기기' : typeof b.cost === 'function' ? b.cost() : b.cost, x + w / 2, y + 76, 10.5, mv ? '#9ad0ff' : ok ? '#ffe27a' : '#ff9a8a', '"Noto Sans KR", sans-serif'); });
-  drawGuide(); drawHover();
+  drawGuide(); drawCoach(); drawHover();
   // message
   if (pickedFolk().length && !g.card && !g.menu && !g.place && !(g.msg && g.msg.txt && g.t - g.msg.t < 3)) { ctx.textAlign = 'center'; const F = pickedFolk(); txt(`${F.length === 1 ? F[0].name : `${F.length}명`} 고름 · ${MOUSE.on ? '오른쪽 클릭: 일 맡기기 · Esc 풀기' : '일할 곳을 탭 · 다시 탭하면 빼기'}`, W / 2, y0 - 22, 12.5, '#ffe27a', '"Noto Sans KR", sans-serif'); }
   if (AUTO.on && AUTO.note) { ctx.textAlign = 'center'; txt(`🤖 ${AUTO.note}`, W / 2, y0 - 40, 13, '#bfe6ff', '"Noto Sans KR", sans-serif'); }
@@ -6153,7 +6153,7 @@ function drawCard() {      // wrap the lines first, then size the card around th
   ctx.textAlign = 'center'; ctx.fillStyle = '#2a1f2d'; ctx.font = '400 26px "Do Hyeon", sans-serif'; ctx.fillText(C.title, W / 2, top + 42);
   ctx.font = '500 13px "Noto Sans KR", sans-serif'; let yy = top + 74; for (const r of rows) { if (r === null) { yy += 8; continue; } ctx.fillText(r, W / 2, yy); yy += 20; }
   const by = top + hgt - (C.btns ? 52 : 18); C.by = by;
-  if (C.btns) C.btns.forEach(([t], n) => { const bw = (W - 88 - (C.btns.length - 1) * 8) / C.btns.length, bx = 44 + n * (bw + 8); ctx.fillStyle = C.danger === n ? '#b8453a' : ['#4a7a3a', '#d8843a', '#3a6ab0', '#5a8ab8'][n]; ctx.save(); if (!cardArmed()) ctx.globalAlpha = .45; ctx.beginPath(); ctx.roundRect(bx, by, bw, 38, 10); ctx.fill(); ctx.restore(); ctx.fillStyle = '#fff'; ctx.font = `400 ${C.btns.length > 3 ? 14 : 17}px "Do Hyeon", sans-serif`; ctx.fillText(t, bx + bw / 2, by + 25); });
+  if (C.btns) C.btns.forEach(([t], n) => { const bw = (W - 88 - (C.btns.length - 1) * 8) / C.btns.length, bx = 44 + n * (bw + 8); ctx.fillStyle = C.danger === n ? '#b8453a' : ['#4a7a3a', '#d8843a', '#3a6ab0', '#5a8ab8', '#7a5aa8'][n]; ctx.save(); if (!cardArmed()) ctx.globalAlpha = .45; ctx.beginPath(); ctx.roundRect(bx, by, bw, 38, 10); ctx.fill(); ctx.restore(); ctx.fillStyle = '#fff'; let fs = C.btns.length > 3 ? 14 : 17; ctx.font = `400 ${fs}px "Do Hyeon", sans-serif`; while (fs > 10 && ctx.measureText(t).width > bw - 8) { fs--; ctx.font = `400 ${fs}px "Do Hyeon", sans-serif`; } ctx.fillText(t, bx + bw / 2, by + 25); });
   else { ctx.font = '500 11px "Noto Sans KR", sans-serif'; ctx.fillStyle = '#7a6a7a'; ctx.fillText('탭해서 계속 놀기', W / 2, by); }
 }
 
@@ -6305,13 +6305,114 @@ function bookTap(x, y) {
   const cats = bookData(); for (let n = 0; n < cats.length; n++) { const bx = 14 + (n % 5) * 67, by = 54 + Math.floor(n / 5) * 32; if (x > bx && x < bx + 63 && y > by && y < by + 26) { g.book.cat = n; g.book.scroll = 0; BOOKC = null; return; } }
 }
 
+// ---------- practice: short follow-along lessons for the controls, each once, the first time it is useful ----------
+const COACH_KEY = SAVE + '-coach';
+const coachSeen = () => { try { return JSON.parse(localStorage.getItem(COACH_KEY) || '{}'); } catch (e) { return {}; } };
+function coachMark(id) { try { const S = coachSeen(); S[id] = 1; localStorage.setItem(COACH_KEY, JSON.stringify(S)); } catch (e) {} }
+function coachReset() { try { localStorage.removeItem(COACH_KEY); } catch (e) {} CO.cur = null; say('조작 연습을 처음부터 다시 보여 줘요 · 때가 되면 화면 아래에 떠요'); }
+const CO = { cur: null, ev: {} };                      // the lesson on screen: { id, k, a, b, site, at }
+const coFolk = n => g.folk.find(f => f.name === n);
+const coTree = f => f ? nearestTo(o => o.kind === 'tree' || o.kind === 'pine', f.i, f.j) : nearestTo(o => o.kind === 'tree' || o.kind === 'pine');
+const M_ = () => PT.used ? MOUSE.on : FINE;                // before the first touch, go by the device
+const LESSONS = {
+  pick: { title: '사람 고르기와 일 맡기기', when: () => g.folk.length >= 1 && !night() && !g.gather && coTree(),
+    start: C => { const f = g.folk.slice().sort((a, b) => Math.hypot(a.i - g.pi, a.j - g.pj) - Math.hypot(b.i - g.pi, b.j - g.pj))[0]; C.a = f.name; },
+    steps: [
+      { t: C => `${josa(C.a)} ${M_() ? '왼쪽 클릭' : '탭'}해서 골라요`, sub: () => '고른 사람 발밑에 노란 고리가 생겨요', tgt: C => ({ folk: coFolk(C.a) }), done: C => isPicked(coFolk(C.a)) },
+      { t: () => M_() ? '이제 나무를 오른쪽 클릭해요' : '이제 나무를 탭해요', sub: () => M_() ? '맥 트랙패드는 두 손가락 클릭이나 Ctrl+클릭도 돼요 · 고른 사람이 그 일을 맡아요' : '고른 사람이 그 일을 맡아요', tgt: C => ({ o: coTree(coFolk(C.a)) }), done: C => CO.ev.order && CO.ev.order.includes(C.a), back: C => !isPicked(coFolk(C.a)) && !(CO.ev.order && CO.ev.order.includes(C.a)) ? 0 : -1 },
+      { t: C => `잘했어요! ${C.a}${josa2(C.a)} 일을 맡았어요`, sub: () => `맡은 일은 알아서 계속해요. 밥 먹을 때·비 올 때·밤에는 쉬었다가 다시 가요.${M_() ? ' 빈 땅을 왼쪽 클릭하면 고르기가 풀려요.' : ''}`, ok: true },
+    ] },
+  many: { title: '여럿 한꺼번에', when: () => g.folk.length >= 2 && coachSeen().pick && !night() && !g.gather && coTree(),
+    start: C => { const L = g.folk.slice().sort((a, b) => Math.hypot(a.i - g.pi, a.j - g.pj) - Math.hypot(b.i - g.pi, b.j - g.pj)); C.a = L[0].name; C.b = L[1].name; },
+    steps: [
+      { t: C => M_() ? `빈 땅에서 왼쪽 버튼을 누른 채 끌어 ${wa(C.a)} ${josa(C.b)} 상자로 묶어요` : `${josa(C.a)} 탭하고, ${josa(C.b)}도 탭해서 더해요`, sub: C => M_() ? `또는 ${josa(C.a)} 클릭하고 ${josa(C.b)} Shift+클릭 · Ctrl+A는 모두` : '고른 사람을 다시 탭하면 빠져요',
+        tgt: C => ({ box: [coFolk(C.a), coFolk(C.b)] }), done: () => pickedFolk().length >= 2 },
+      { t: () => M_() ? '함께 할 나무를 오른쪽 클릭해요' : '함께 할 나무를 탭해요', sub: () => '고른 사람이 모두 그 일을 맡아요', tgt: C => ({ o: coTree(coFolk(C.a)) }),
+        done: () => CO.ev.order && CO.ev.order.length >= 2, back: () => pickedFolk().length < 2 && !(CO.ev.order && CO.ev.order.length >= 2) ? 0 : -1 },
+      { t: () => '여럿에게 한 번에 맡겼어요!', sub: () => `나무를 맡기면 서로 다른 나무를 베고, 빈 땅으로 보내면 한 칸씩 떨어져 서요.${M_() ? ' 같은 일 하는 사람 모두는 더블 클릭, 자주 쓰는 무리는 Ctrl+1~4로 저장해요.' : ''}`, ok: true },
+    ] },
+  line: { title: '여러 칸 한 번에 놓기', when: () => g.place && LINE.has(g.place) && g.place !== 'lamp',
+    start: C => { C.w = g.place; },
+    steps: [
+      { t: () => M_() ? '땅을 누른 채 끌어요 · 지나간 칸이 모두 예약돼요' : '땅을 누른 채 손가락으로 끌어요 · 지나간 칸이 모두 예약돼요', sub: () => '한 칸씩 눌러도 되고, 예약한 칸에서 끌기 시작하면 지워져요', tgt: () => ({ drag: true }), done: () => (CO.ev.line || 0) >= 2, quit: () => !g.place },
+      { t: () => '다 놓았으면 오른쪽 아래 「다 놓음」을 눌러요', sub: () => M_() ? 'Esc나 B 키도 돼요 · 끌고 나서 손을 떼면 저절로 끝나요(Shift를 누른 채 떼면 계속 놓아요)' : '끌고 나서 손을 떼면 저절로 끝나요', tgt: () => ({ ui: 'build' }), done: () => !g.place },
+      { t: () => '예약한 칸은 차례로 지어요', sub: () => `나는 바로 짓기 시작해요. 동료를 골라 둔 채 놓으면 그 사람도 같이 지어요. 나중에 동료를 골라 예약 칸을 ${M_() ? '오른쪽 클릭' : '탭'}해도 돼요. 재료가 모자란 칸은 모이는 대로 지어요.`, ok: true },
+    ] },
+  crew: { title: '여럿이 큰 건물 짓기', when: () => !night() && !g.gather && !!coSite(),
+    start: C => { C.site = coSite(); },
+    steps: [
+      { t: C => `${BIG[bigKey(C.site)].name} 터를 ${M_() ? '오른쪽 클릭' : '탭'}해요`, sub: () => `내가 가서 망치질하고, 가까운 동료들이 하던 일을 잠시 두고 거들러 와요${M_() ? ' · 왼쪽 클릭은 이름만 보여요' : ''}`, tgt: C => ({ o: C.site }), done: C => CO.ev.big === C.site || crewSigned(C.site) >= 2, quit: C => !isSite(C.site) },
+      { t: C => `터 위의 「일손 ${crewOf(C.site)}/${BIG[bigKey(C.site)].crew}」을 봐요`, sub: C => `${BIG[bigKey(C.site)].crew}명이 함께 망치질해야 올라가요(나도 한 명). 모자라면 동료를 골라 터를 ${M_() ? '오른쪽 클릭' : '탭'}해서 보태요. 다 지으면 모두 원래 일로 돌아가요.`, tgt: C => ({ o: C.site }), ok: true, quit: C => !isSite(C.site) },
+    ] },
+};
+const coSite = () => g.obj.find(o => isSite(o) && (o.kind !== 'harbor' || o.prog < BIG.harbor.work || (o.ship && o.ship.prog < BIG.ship.work)));
+const coachOn = () => !!CO.cur && !AUTO.on && !g.away && !g.card && !g.book && !g.sleep && !g.inside;
+function coachEv(k, v) { if (CO.cur) CO.ev[k] = v; }
+function coachTick() {
+  if (AUTO.on || g.away || g.card || g.book || g.sleep || g.inside || (g.stage || 1) < 2) return;
+  const C = CO.cur;
+  if (!C) { const S = coachSeen(), rest = g.t - (CO.last || -1e9) < 4;
+    for (const id of ['line', 'crew', 'pick', 'many']) if (!S[id] && (id === 'line' || !g.place && !rest) && !g.menu && LESSONS[id].when()) { CO.cur = { id, k: 0, at: g.t }; CO.ev = {}; LESSONS[id].start(CO.cur); uiSnd('page-turn', .6); return; }
+    return; }
+  const L = LESSONS[C.id], s = L.steps[C.k];
+  if (s.done && s.done(C)) { coachNext(); return; }
+  if (s.quit && s.quit(C)) { CO.cur = null; CO.last = g.t; return; }            // left halfway: it comes back next time
+  if (C.a && !coFolk(C.a) || C.b && !coFolk(C.b)) { CO.cur = null; return; }
+  if (s.back) { const b = s.back(C); if (b >= 0) { C.k = b; CO.ev = {}; } }
+}
+function coachNext() { const C = CO.cur; if (!C) return; C.k++; CO.ev = {}; FX.got(); if (C.k >= LESSONS[C.id].steps.length) coachEnd(); }
+function coachEnd() { const C = CO.cur; if (!C) return; coachMark(C.id); CO.cur = null; CO.last = g.t; }
+function coachTap(x, y) {        // a tap on the lesson card: its button, or just swallowed
+  const B = g.coachBox; if (!coachOn() || !B || !(x > B.x && x < B.x + B.w && y > B.y && y < B.y + B.h)) return false;
+  const s = LESSONS[CO.cur.id].steps[CO.cur.k], b = B.btn;
+  if (b && x > b.x && y > b.y && x < b.x + b.w && y < b.y + b.h) { uiSnd('select-soft'); if (s.ok) coachNext(); else { coachEnd(); say('연습을 건너뛰었어요 · 메뉴 → 조작 연습으로 다시 볼 수 있어요'); } }
+  return true;
+}
+function coArrow(wx, wy, lift) {  // a bouncing arrow over a spot in the world, or at the screen edge pointing to it
+  const b = Math.sin(g.t * 5) * 4; let [x, y] = scr(wx, wy - lift); const top = 70, bot = BY - 30;
+  ctx.fillStyle = '#7ad0ff'; ctx.strokeStyle = '#2a1f2d'; ctx.lineWidth = 2;
+  if (x > 24 && x < W - 24 && y > top && y < bot) return coDown(x, y, b);
+  const cx = W / 2, cy = (top + bot) / 2, dx = x - cx, dy = y - cy, k = Math.min((W / 2 - 66) / Math.abs(dx || 1e-6), ((bot - top) / 2 - 10) / Math.abs(dy || 1e-6));
+  ctx.save(); ctx.translate(cx + dx * k, cy + dy * k); ctx.rotate(Math.atan2(dy, dx)); ctx.beginPath(); ctx.moveTo(14 + b / 2, 0); ctx.lineTo(-6 + b / 2, -11); ctx.lineTo(-6 + b / 2, 11); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); return false;
+}
+function coDown(x, y, b) { ctx.fillStyle = '#7ad0ff'; ctx.strokeStyle = '#2a1f2d'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y + b); ctx.lineTo(x - 11, y - 14 + b); ctx.lineTo(x - 4, y - 14 + b); ctx.lineTo(x - 4, y - 26 + b); ctx.lineTo(x + 4, y - 26 + b); ctx.lineTo(x + 4, y - 14 + b); ctx.lineTo(x + 11, y - 14 + b); ctx.closePath(); ctx.fill(); ctx.stroke(); return true; }
+function coHand(x, y, press) {    // a fingertip / cursor dot that shows the gesture
+  ctx.fillStyle = press ? 'rgba(122,208,255,.9)' : 'rgba(255,255,255,.85)'; ctx.strokeStyle = '#2a1f2d'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, press ? 8 : 6, 0, TAU); ctx.fill(); ctx.stroke();
+}
+function drawCoach() {
+  g.coachBox = null; if (!coachOn()) return; const C = CO.cur, L = LESSONS[C.id], s = L.steps[C.k], T = s.tgt && s.tgt(C);
+  ctx.save();
+  if (T && T.folk) { const [x, y] = toW(T.folk.i, T.folk.j); coArrow(x, y, 52); }
+  else if (T && T.o) { const o = T.o, w = o.w || 1, [x, y] = toW(o.i + (w - 1) / 2, o.j + (w - 1) / 2); coArrow(x, y, isSite(o) && !(o.kind === 'harbor' && o.prog >= BIG.harbor.work) ? 24 : { tree: 70, pine: 76, mill: 120, harbor: 60 }[o.kind] || 30); }
+  else if (T && T.ui === 'build') { const b = Math.sin(g.t * 5) * 4, x = BXR - 39, y = BY - 2; ctx.strokeStyle = `rgba(122,208,255,${.6 + .4 * Math.sin(g.t * 6)})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.roundRect(BXR - 73, BY + 3, 68, 78, 12); ctx.stroke(); coDown(x, y, b); }
+  else if (T && T.box && T.box.every(Boolean)) { const P = T.box.map(f => scr(...toW(f.i, f.j))), x0 = Math.min(...P.map(p => p[0])) - 26 * Z, x1 = Math.max(...P.map(p => p[0])) + 26 * Z, y0 = Math.min(...P.map(p => p[1])) - 52 * Z, y1 = Math.max(...P.map(p => p[1])) + 14 * Z;
+    if (M_()) { const k = (g.t % 2.4) / 1.6, q = Math.min(1, k); ctx.setLineDash([6, 4]); ctx.lineDashOffset = -g.t * 20; ctx.strokeStyle = '#7ad0ff'; ctx.lineWidth = 2; ctx.fillStyle = 'rgba(122,208,255,.12)';
+      ctx.beginPath(); ctx.rect(x0, y0, (x1 - x0) * q, (y1 - y0) * q); ctx.fill(); ctx.stroke(); ctx.setLineDash([]); coHand(x0 + (x1 - x0) * q, y0 + (y1 - y0) * q, k < 1); }
+    else for (const [x, y] of P) { const [ax, ay] = wld(x, y); coArrow(ax, ay, 52); } }
+  else if (T && T.drag) { const i = Math.round(g.pi), j = Math.round(g.pj), A = scr(...toW(i + 1, j - 1)), B2 = scr(...toW(i + 1, j + 3)), k = (g.t % 2.2) / 1.6, q = Math.min(1, k);
+    ctx.setLineDash([6, 4]); ctx.strokeStyle = '#7ad0ff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(A[0] + (B2[0] - A[0]) * q, A[1] + (B2[1] - A[1]) * q); ctx.stroke(); ctx.setLineDash([]); coHand(A[0] + (B2[0] - A[0]) * q, A[1] + (B2[1] - A[1]) * q, k < 1); }
+  // the card: lesson name · step, the line, a hint, and a button
+  const t = s.t(C), sub = s.sub ? s.sub(C) : '', narrow = W < 600, w = narrow ? W - 82 : Math.min(W - 24, 460), x = narrow ? 10 : Math.round((W - w) / 2), btnW = narrow ? 62 : 74;   // narrow: clear of the buttons down the right
+  ctx.font = '500 12px "Noto Sans KR", sans-serif'; const words = sub.split(' '), lines = []; let ln = '';
+  for (const wd of words) { const tt = ln ? ln + ' ' + wd : wd; if (ctx.measureText(tt).width > w - btnW - 34 && ln) { lines.push(ln); ln = wd; } else ln = tt; } if (ln) lines.push(ln);
+  const L3 = lines.slice(0, 4), h = 50 + L3.length * 16, y = BY - 70 - h;
+  ctx.fillStyle = PAL.paper; ctx.strokeStyle = '#7ad0ff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(x, y, w, h, 12); ctx.fill(); ctx.stroke();
+  ctx.textAlign = 'left'; ctx.fillStyle = '#3a6ab0'; ctx.font = '700 11px "Noto Sans KR", sans-serif'; ctx.fillText(`연습 · ${L.title} ${C.k + 1}/${L.steps.length}`, x + 14, y + 18);
+  ctx.fillStyle = PAL.ink; ctx.font = '700 14px "Noto Sans KR", sans-serif'; let tl = t; while (ctx.measureText(tl).width > w - btnW - 30 && tl.length > 4) tl = tl.slice(0, -2); if (tl !== t) tl += '…'; ctx.fillText(tl, x + 14, y + 38);
+  ctx.font = '500 12px "Noto Sans KR", sans-serif'; ctx.fillStyle = '#5a4a5a'; L3.forEach((l, n) => ctx.fillText(l, x + 14, y + 58 + n * 16));
+  const bb = { x: x + w - btnW - 10, y: y + h / 2 - 17, w: btnW, h: 34 }; ctx.fillStyle = s.ok ? '#4a7a3a' : 'rgba(90,74,90,.25)'; ctx.beginPath(); ctx.roundRect(bb.x, bb.y, bb.w, bb.h, 9); ctx.fill();
+  ctx.textAlign = 'center'; ctx.fillStyle = s.ok ? '#fff' : '#5a4a5a'; ctx.font = `${s.ok ? 700 : 500} 13px "Noto Sans KR", sans-serif`; ctx.fillText(s.ok ? (C.k + 1 >= L.steps.length ? '알겠어요' : '다음') : '건너뛰기', bb.x + bb.w / 2, bb.y + 22);
+  g.coachBox = { x, y, w, h, btn: bb };
+  ctx.restore();
+}
+
 // ---------- input ----------
 const toX = e => { const r = cv.getBoundingClientRect(); return (e.clientX - r.left) / r.width * W; }, toY = e => { const r = cv.getBoundingClientRect(); return (e.clientY - r.top) / r.height * H; };
 const ptrs = new Map(); let drag = null, pinch = null;
 cv.addEventListener('pointerdown', e => {
   audio(); try { cv.setPointerCapture(e.pointerId); } catch (er) {} const x = toX(e), y = toY(e); ptrs.set(e.pointerId, [x, y]);
   if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, z: Z }; drag = null; return; }
-  MOUSE.on = e.pointerType === 'mouse'; PT.btn = e.button; PT.shift = e.shiftKey; PT.mouse = MOUSE.on;
+  MOUSE.on = e.pointerType === 'mouse'; PT.used = true; PT.btn = e.button; PT.shift = e.shiftKey; PT.mouse = MOUSE.on;
   const inWorld = !g.card && !g.book && !g.menu && y < BY && y > 62 && !viewButtons().some(b => x > b.x - 4 && x < b.x + b.w + 4 && y > b.y - 4 && y < b.y + b.h + 4) && !miniTile(x, y);
   const ctrlClick = MOUSE.on && e.button === 0 && e.ctrlKey && !e.metaKey && inWorld;   // a Mac's Control-click is its right click
   if (ptrs.size === 1 && MOUSE.on && (e.button !== 0 || ctrlClick)) { drag = { pan: true, right: e.button === 2 || ctrlClick, x0: x, y0: y, lx: x, ly: y, moved: false }; return; }   // right or middle button: drag slides the view, a right click sends
@@ -6344,6 +6445,7 @@ function onTap(x, y) {
     const n = inPanel(ox => g.card.by && y > g.card.by - 6 && y < g.card.by + 44 ? clamp(Math.floor((x - ox - 44) / ((W - 88) / B.length)), 0, B.length - 1) : -1);
     if (n >= 0) { uiSnd('select-soft'); g.card = null; B[n][1](); } return; }
   if (g.sleep) return;
+  if (coachTap(x, y)) return;
   if (x > W - 140 && y > 14 && y < 54) return hungerHelp();
   { const B = g.goalBox; if (B && !g.away && x > B.x && x < B.x + B.w && y > B.y && y < B.y + B.h) { focusStep(); return; } }   // the goal box: tap to look at the next step's place
   const vb = viewButtons().find(b => x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h);
