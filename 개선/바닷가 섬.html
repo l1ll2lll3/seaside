@@ -611,6 +611,20 @@ function startAct(kind, target, extra = {}) {
   g.dir = tx >= px ? 1 : -1; g.face = ty >= py ? 'front' : 'back';
   g.act = { kind, target, t: 0, n: 0, ...extra };
 }
+function planInfo(w) {           // what each reserved tile becomes, its blows of work and what it costs (paid when work starts)
+  return { fence: { name: '울타리', work: FENCEW.fence, cost: { wood: 1 } }, gate: { name: '문', work: FENCEW.gate, cost: { wood: 2 } }, farm: { name: '밭', work: 4, cost: {} },
+    pond: { name: '양어장', work: POND.work, cost: POND.cost }, lamp: { name: '전등', work: 3, cost: LAMP.cost } }[w] || { name: w, work: 3, cost: {} };
+}
+const LINE = new Set(['fence', 'farm', 'pond', 'lamp']);                       // things you can drag out in a row (or a block)
+const planReady = o => o.paid !== false || hasAll(planInfo(o.what).cost);       // old fence marks were paid when marked
+function payPlan(o) { if (o.paid !== false) return true; const c = planInfo(o.what).cost; if (!hasAll(c)) return false; payAll(c); o.paid = true; return true; }
+const planWork = o => o.what === 'farm' ? 4 * (g.tools.hoe ? 1 : TOOL.hand) * (g.obj.some(q => q.kind === 'stump' && q.i === o.i && q.j === o.j) ? 2 : 1) : planInfo(o.what).work;
+const planAct = o => o.what === 'farm' ? 'till' : 'build';
+function dropPlan(o) {            // take a reservation away; what was already paid comes back
+  g.obj.splice(g.obj.indexOf(o), 1); g.occ = null; if (g.act && g.act.target && (g.act.target === o || g.act.target.plan === o)) g.act = null;
+  for (const f of g.folk) if (f.act && f.act.target === o) f.act = null;
+  if (o.paid !== false) for (const [k, v] of Object.entries(planInfo(o.what).cost)) g.inv[k] = (g.inv[k] || 0) + v;
+}
 function fenceAt(i, j, kind = 'fence', now = false) {     // mark one fence/gate tile (built later, a post at a time); `now` puts it up at once
   const cost = kind === 'gate' ? 2 : 1, stump = g.obj.find(o => (o.kind === 'stump' || o.kind === 'pebble' || o.kind === 'trap') && o.i === i && o.j === j);   // a stump, a pebble or a snare is cleared away
   const others = g.obj.some(o => o !== stump && covers(o, i, j));
@@ -622,23 +636,29 @@ function fenceAt(i, j, kind = 'fence', now = false) {     // mark one fence/gate
   g.obj.push({ kind: 'plan', what: kind, i, j, prog: 0 }); g.occ = null; FX.tap ? FX.tap() : null; return 'planned';
 }
 const plans = () => g.obj.filter(o => o.kind === 'plan');
-function nextPlan(from, far = 99) { let best = null, bd = far; for (const o of plans()) { if (g.folk.some(f => f.act && f.act.target === o)) continue; const d = Math.hypot(o.i - from.i, o.j - from.j); if (d < bd) { bd = d; best = o; } } return best; }
-function buildPlan(o) { const b = besideTile(g, o.i, o.j); if (!b) return false; goTo(b[0], b[1], () => startAct('build', o)); return true; }
-function kickPlans() { if (g.act || g.path.length || g.then || AUTO.on) return; const o = nextPlan({ i: g.pi, j: g.pj }, 12); if (o) buildPlan(o); }   // you start on the nearest marked post
-function finishPlan(o) { o.kind = o.what; delete o.what; delete o.prog; g.occ = null; g.got.fence = true; const [x, y] = toW(o.i, o.j); dust(x, y, 4, '#d8b07a'); }
-function fenceDrag(x, y) {        // a finger drawn across the ground in fence mode: fence every tile it crosses (side by side, so they join)
-  const D = drag, [wx, wy] = wld(x, y), [fi, fj] = toT(wx, wy + 10), ti = Math.round(fi), tj = Math.round(fj);
-  if (!D.ft) { D.ft = [ti, tj]; D.fn = 0; if (fenceAt(ti, tj) === 'planned') D.fn++; return; }
-  let [ci, cj] = D.ft;
-  while ((ci !== ti || cj !== tj) && g.inv.wood > 0) { if (Math.abs(ti - ci) >= Math.abs(tj - cj)) ci += Math.sign(ti - ci); else cj += Math.sign(tj - cj); if (fenceAt(ci, cj) === 'planned') D.fn++; }
-  D.ft = [ti, tj]; say(g.inv.wood > 0 ? `울타리 ${D.fn}칸 표시 (남은 통나무 ${g.inv.wood}) · 다 그었으면 짓기 버튼, 한 칸씩 세워요` : `울타리 ${D.fn}칸 표시 · 통나무가 떨어졌어요`);
+function nextPlan(from, far = 99) { let best = null, bd = far; for (const o of plans()) { if (g.folk.some(f => f !== from && ((f.act && f.act.target === o) || (f.aim === o && f.path.length)))) continue; if (!planReady(o)) continue; const d = Math.hypot(o.i - from.i, o.j - from.j); if (d < bd) { bd = d; best = o; } } return best; }
+function buildPlan(o) { const b = besideTile(g, o.i, o.j); if (!b) return false;
+  if (o.what === 'farm') return goTo(b[0], b[1], () => startAct('till', { i: o.i, j: o.j, plan: o, stump: g.obj.find(q => q.kind === 'stump' && q.i === o.i && q.j === o.j) || null }));
+  goTo(b[0], b[1], () => startAct('build', o)); return true; }
+function afterPlan(h, w = h.what) {   // one reserved tile done: on to the nearest next one
+  const nm = planInfo(w).name, nx = nextPlan(h, 8), left = plans().length, wait = plans().filter(o => !planReady(o)).length;
+  if (nx && buildPlan(nx)) return say(`${nm} 한 칸! 다음 칸으로 (남은 ${left}칸)`);
+  say(!left ? '예약한 칸을 다 지었어요!' : wait === left ? `${nm} 한 칸! 남은 ${left}칸은 재료가 모이면 지어요` : `${nm} 한 칸 · 남은 예약 ${left}칸은 오른쪽 클릭(폰은 탭)하면 가서 지어요`);
 }
+function kickPlans() { if (g.act || g.path.length || g.then || AUTO.on) return; const o = nextPlan({ i: g.pi, j: g.pj }, 12); if (o) buildPlan(o); }   // you start on the nearest marked post
+function finishPlan(o, worn = 1) { const w = o.what, [x, y] = toW(o.i, o.j);
+  if (w === 'farm') { g.obj.splice(g.obj.indexOf(o), 1); const st = g.obj.find(q => q.kind === 'stump' && q.i === o.i && q.j === o.j); if (st) { g.obj.splice(g.obj.indexOf(st), 1); worn = 2; }
+    g.occ = null; fieldMade(o.i, o.j); g.map[o.i][o.j] = T_TILL; g.got.tilled = true; MINI = null; if (g.tools.hoe) wear('hoe', worn); dust(x, y, 6, '#8a5a32'); return; }
+  delete o.what; delete o.paid; g.occ = null;
+  if (w === 'pond') { Object.assign(o, { kind: 'pond', prog: POND.work, water: 0, fish: 0 }); dust(x, y, 6, '#9a9aa6'); return; }
+  delete o.prog; o.kind = w;
+  if (w === 'lamp') { g.got.lamp = true; dust(x, y, 4, '#b8b8c4'); return; }
+  g.got.fence = true; dust(x, y, 4, '#d8b07a'); }
 function tapWorld(wx, wy) { REACH = reachSet(); try { return tapWorld0(wx, wy); } finally { REACH = null; } }
 function tapWorld0(wx, wy) {
   g.chase = null;
   let [fi, fj] = toT(wx, wy); const i = Math.round(fi), j = Math.round(fj);
   const wTap = isWater(g, i, j) && !g.obj.some(q => covers(q, i, j));      // open water: fishing wins over things standing nearby
-  if (g.sel && g.selAt && g.selAt.f === g.sel && g.t - g.selAt.t > 12) g.sel = null;                      // a villager picked long ago is let go
   // objects stand up out of their tile: also try the tile under the tap's lower half
   const cand = [[i, j], [i + 1, j + 1], [i + 1, j], [i, j + 1], [i + 2, j + 2], [i + 2, j + 1], [i + 1, j + 2]];
   if (g.place === 'pond' && g.pondChain && !g.obj.some(o => o.kind === 'pond' && Math.abs(o.i - i) + Math.abs(o.j - j) === 1)) { g.place = false; g.pondChain = false; say('양어장 칸 놓기를 마쳤어요'); }
@@ -655,7 +675,8 @@ function tapWorld0(wx, wy) {
     if (g.place === 'harbor' && !g.moveObj && !harborSea(i, j)) { FX.no(); return say('항구는 바다에 닿은 모래밭 2×2칸에 지어요 (앞바다가 트인 곳)'); }
     if (g.place === 'fence' || g.place === 'gate') {
       const ex = g.obj.find(o => (o.kind === 'fence' || o.kind === 'gate' || o.kind === 'plan') && o.i === i && o.j === j);
-      if (ex) { g.obj.splice(g.obj.indexOf(ex), 1); g.occ = null; g.inv.wood += (ex.what || ex.kind) === 'gate' ? 2 : 1; FX.whoosh(); if (g.act && g.act.target === ex) g.act = null; return say(ex.kind === 'plan' ? '표시를 지웠어요 (통나무 돌려받음)' : '치웠어요 (통나무 돌려받음)'); }
+      if (ex && ex.kind === 'plan') { const paid = ex.paid !== false; dropPlan(ex); FX.whoosh(); return say(paid ? '표시를 지웠어요 (통나무 돌려받음)' : '표시를 지웠어요'); }
+      if (ex) { g.obj.splice(g.obj.indexOf(ex), 1); g.occ = null; g.inv.wood += ex.kind === 'gate' ? 2 : 1; FX.whoosh(); if (g.act && g.act.target === ex) g.act = null; return say('치웠어요 (통나무 돌려받음)'); }
       const r = fenceAt(i, j, g.place);
       if (r === 'blocked') { FX.no(); return say('여기엔 칠 수 없어요'); }
       if (r === 'nowood') { g.place = false; FX.no(); return say('통나무가 떨어졌어요'); }
@@ -688,17 +709,12 @@ function tapWorld0(wx, wy) {
     return; }
   const Wf = g.wolves.find(w => { const [x, y] = toW(w.i, w.j); return Math.abs(wx - x) < 22 && wy - y > -30 && wy - y < 24; }); if (Wf) return hunt(Wf);
   const Bf = g.boars.find(b => { const [x, y] = toW(b.i, b.j); return Math.abs(wx - x) < 24 && wy - y > -30 && wy - y < 24; }); if (Bf) return huntBoar(Bf);
-  const F = folkAt(wx, wy, wTap);
-  if (F) { if (g.sel === F) { g.sel = null; return say(`${F.name} 선택을 풀었어요`); } g.sel = F; g.selAt = { f: F, t: g.t }; FX.hammer(); if (g.inv.spear > 0 && !(F.job && F.job.kind === 'hunt')) return say(`${F.name} 선택 · 창 칸을 탭하면 사냥꾼이 돼요 (아니면 일할 곳을 탭)`); return say(`${F.name} · ${F.job ? JOBS[F.job.kind][0].split(' (')[0] : '일 없음'} · 배 ${Math.round(F.hunger)} — 일할 곳을 탭해요${g.inv.spear ? ' (창 칸 → 사냥꾼)' : ''}`); }
-  if (g.sel) { const ex = g.obj.find(q => covers(q, i, j)); let o2 = ex || null;
-    if (!ex && !(g.map[i] && g.map[i][j] === T_TILL) && !isWater(g, i, j)) for (const [ci, cj] of cand) { o2 = g.obj.find(q => covers(q, ci, cj) && !FLAT.has(q.kind)); if (o2) break; }
-    return assign(g.sel, o2, i, j); }
   if (g.map[i] && g.map[i][j] === T_TILL && !g.obj.some(q => covers(q, i, j))) {               // an empty field: plant a seed
     if (g.inv.food < 1) return say('심을 식량(당근 하나)이 없어요');
     const b = besideTile(g, i, j); if (!b) return say('가까이 갈 수 없어요');
     return goTo(b[0], b[1], () => startAct('plant', { i, j }));
   }
-  { const T = g.obj.find(q => q.kind === 'torch' && q.i === i && q.j === j); if (T && !g.sel) return say('횃불: 밤에 주변을 밝혀요 · 짓기 → 횃불을 고르고 이 횃불을 탭하면 뽑아요'); }
+  { const T = g.obj.find(q => q.kind === 'torch' && q.i === i && q.j === j); if (T) return say('횃불: 밤에 주변을 밝혀요 · 짓기 → 횃불을 고르고 이 횃불을 탭하면 뽑아요'); }
   let o = null; for (const [ci, cj] of cand) { o = g.obj.find(q => covers(q, ci, cj)); if (o && !covers(o, i, j) && !tallHit(o, wx, wy)) o = null; if (o) break; }
   if (o) return interact(o);
   if (isWater(g, i, j)) {                                  // fish: stand on the nearest shore tile next to that water
@@ -757,6 +773,193 @@ function interact(o) {           // what a tap on a thing does: walk up to it an
   }
 function fishAt(i, j) { const b = besideTile(g, i, j); if (!b) return false; return goTo(b[0], b[1], () => startFishing(i, j)); }
 function plantAt(i, j) { const b = besideTile(g, i, j); if (!b) return false; return goTo(b[0], b[1], () => startAct('plant', { i, j })); }
+
+// ---------- picking and ordering: pick people first, then point at the work (the way Age of Empires does it) ----------
+// a mouse: left click or a drawn box picks, right click sends · a touch screen: tap a person to pick, tap a place to send
+// nobody picked means "me": the hero is the default pick, so one person alone plays exactly as before
+const ME = 'me', GROUPS = {}, PICKT = { p: null, t: 0 }, PT = { btn: 0, shift: false, mouse: false };
+const MOUSE = { on: false };
+function picks() { if (!Array.isArray(g.picks)) g.picks = [ME]; g.picks = g.picks.filter(p => p === ME || g.folk.includes(p)); if (!g.picks.length) g.picks = [ME]; return g.picks; }
+const pickedFolk = () => picks().filter(p => p !== ME);
+const isPicked = p => picks().includes(p);
+const meOnly = () => !pickedFolk().length;
+function unpick(quiet) { const had = pickedFolk().length; g.picks = [ME]; if (had && !quiet) say('고르기를 풀었어요 · 이제 나를 움직여요'); }
+const jobName = f => f.job ? JOBS[f.job.kind][0].split(' (')[0] : '일 없음';
+const crowd = () => g.folk.length > 0 && !g.away;                 // there is someone besides me to pick
+function heroAt(wx, wy) { const [x, y] = toW(g.pi, g.pj), dx = wx - x, dy = wy - (y - 12); return Math.abs(dx) < 15 && dy > -34 && dy < 22; }
+function personAt(wx, wy) { if (!crowd()) return null; return folkAt(wx, wy) || (heroAt(wx, wy) ? ME : null); }
+function pickLine() {
+  const F = pickedFolk(), me = isPicked(ME);
+  if (!F.length) return MOUSE.on ? '나를 골랐어요 · 오른쪽 클릭으로 가서 해요' : '나를 골랐어요';
+  const names = F.length <= 3 ? F.map(f => f.name).join(' · ') : `${F.slice(0, 2).map(f => f.name).join(' · ')} 외 ${F.length - 2}명`;
+  const one = F.length === 1 ? ` (${jobName(F[0])} · 배 ${Math.round(F[0].hunger)})` : ` (${F.length}명)`;
+  return `${me ? '나 · ' : ''}${names}${one} — ${MOUSE.on ? '오른쪽 클릭으로 일할 곳을 가리켜요' : '일할 곳을 탭해요'}${g.inv.spear > 0 && F.length === 1 && !(F[0].job && F[0].job.kind === 'hunt') ? ' · 창 칸 → 사냥꾼' : ''}`;
+}
+function pickPerson(P, add) {
+  const now = performance.now(), dbl = PICKT.p === P && now - PICKT.t < 400; PICKT.p = P; PICKT.t = now; uiSnd('click-soft', .7);
+  if (dbl && P !== ME) { const k = P.job ? P.job.kind : null; g.picks = g.folk.filter(f => (f.job ? f.job.kind : null) === k); return say(`${k ? jobName(P) : '일 없는'} 사람 모두 · ${pickLine()}`); }
+  let L = picks().slice();
+  if (P === ME) L = add && MOUSE.on ? (L.includes(ME) ? L.filter(q => q !== ME) : [ME, ...L]) : [ME];
+  else if (!add || (!MOUSE.on && meOnly())) L = [P];
+  else L = L.includes(P) ? L.filter(q => q !== P) : [...L, P];
+  g.picks = L.length ? L : [ME]; say(pickLine());
+}
+function boxPick(a, b, c, d, add) {   // every person whose body is inside the drawn box
+  const L = Math.min(a, c), R = Math.max(a, c), T = Math.min(b, d), B = Math.max(b, d);
+  const inBox = (i, j) => { const [x, y] = toW(i, j), [sx, sy] = scr(x, y - 16); return sx >= L - 8 * Z && sx <= R + 8 * Z && sy >= T - 14 * Z && sy <= B + 14 * Z; };
+  const got = g.folk.filter(f => inBox(f.i, f.j)); if (inBox(g.pi, g.pj)) got.unshift(ME);
+  if (add) { g.picks = picks().slice(); for (const p of got) if (!g.picks.includes(p)) g.picks.push(p); } else g.picks = got.length ? got : [ME];
+  uiSnd('click-soft', .7); say(got.length ? pickLine() : '상자 안에 사람이 없어요 · 고르기를 풀었어요');
+}
+function targetAt(wx, wy, i, j) {   // the thing a villager is sent to: the tapped tile first, then what stands up out of the tiles below
+  const cand = [[i, j], [i + 1, j + 1], [i + 1, j], [i, j + 1], [i + 2, j + 2], [i + 2, j + 1], [i + 1, j + 2]];
+  const ex = g.obj.find(q => covers(q, i, j)); let o = ex || null;
+  if (!ex && !(g.map[i] && g.map[i][j] === T_TILL) && !isWater(g, i, j)) for (const [ci, cj] of cand) { o = g.obj.find(q => covers(q, ci, cj) && !FLAT.has(q.kind)); if (o) break; }
+  return o;
+}
+function order(wx, wy) {            // send whoever is picked to the spot
+  const F = pickedFolk(), me = isPicked(ME);
+  if (me) tapWorld(wx, wy);
+  if (!F.length) return;
+  const [fi, fj] = toT(wx, wy), i = Math.round(fi), j = Math.round(fj), o = targetAt(wx, wy, i, j);
+  let line = ''; F.forEach((f, k) => { const t = assign(f, o, i, j, k, true); if (!k) line = t; });
+  if (F.length > 1 && line) line = line.replace(F[0].name, `${F[0].name} 외 ${F.length - 1}명`);
+  if (line) say(me ? `나도 같이 · ${line}` : line);
+  pingAt(i, j);
+  if (!MOUSE.on) g.picks = [ME];                                    // a touch screen: the pick is used up, the next tap is mine again
+}
+function pingAt(i, j) { g.ping = { i, j, t: g.t }; }
+function infoAt(sx, sy) { const n = hoverName(sx, sy); return n ? `${n}${MOUSE.on ? ' · 오른쪽 클릭: 가서 해요' : ''}` : (MOUSE.on ? '오른쪽 클릭: 거기로 가요 · 끌면 상자로 여럿 골라요' : null); }
+function worldTap(sx, sy) {        // a left click or a tap on the ground
+  const [wx, wy0] = wld(sx, sy), wy = wy0 + 10, [fi, fj] = toT(wx, wy), i = Math.round(fi), j = Math.round(fj);
+  if (g.place && !AUTO.on && !g.away) {
+    const k = g.place;
+    if (LINE.has(k) && !(k === 'fence' && g.obj.some(o => (o.kind === 'fence' || o.kind === 'gate') && o.i === i && o.j === j)) && !(k === 'lamp' && g.obj.some(o => o.kind === 'lamp' && o.i === i && o.j === j))) return lineCommit(k, [[i, j]], !!planAt(k, i, j));
+    if (BIGPLACE.has(k) && !MOUSE.on) { const P = g.pin; if (!P || P.kind !== k || P.i !== i || P.j !== j) { g.pin = { kind: k, i, j }; uiSnd('click-soft', .6); return say(ghostOk(k, i, j) ? '여기에 지을까요? 같은 자리를 한 번 더 탭하면 지어요' : '여기엔 못 지어요 · 다른 곳을 탭해요'); } g.pin = null; }
+    tapWorld(wx, wy);
+    if (MOUSE.on && PT.shift && !g.place && !g.moveObj) { const b = BUILD.find(c => c.id === k); if (b && b.can() && !BIGPLACE.has(k)) g.place = k; }   // shift: keep placing
+    return;
+  }
+  if (g.place || !crowd()) return tapWorld(wx, wy);                  // alone: a tap is still "go there and do it"
+  const P = personAt(wx, wy);
+  if (MOUSE.on) {                                                    // left click: pick, look, never walk
+    if (P) return pickPerson(P, PT.shift);
+    if (!meOnly() && !PT.shift) { unpick(true); const n = infoAt(sx, sy); return say(n ? `고르기를 풀었어요 · ${n}` : '고르기를 풀었어요'); }
+    const n = infoAt(sx, sy); if (n) say(n); return;
+  }
+  if (P) return pickPerson(P, true);
+  order(wx, wy);
+}
+function rightClick(sx, sy) {      // a mouse's right button: send the picked people · in placing, put the card away
+  if (g.card || g.book || g.sleep || g.inside) return;
+  if (g.menu) { g.menu = false; return uiSnd('menu-close'); }
+  if (g.place) return endPlace();
+  if (sy > BY && sx > BX0 && sx < BXR) return;
+  if (AUTO.on) return autoToggle();
+  const [wx, wy] = wld(sx, sy); order(wx, wy + 10);
+}
+function endPlace() {             // the same as the bar's cancel button
+  onTap(BXR - 39, BY + 40);
+}
+function startPlans() {           // placing is over: whoever is picked goes to build what was reserved
+  if (AUTO.on || g.away) return;
+  const F = pickedFolk(); for (const f of F) if (!(f.job && f.job.kind === 'build')) { const o = plans()[0]; if (o) assign(f, o, o.i, o.j, 0, true); }
+  if (!isPicked(ME)) { if (F.length) say(`${F[0].name}${F.length > 1 ? ` 외 ${F.length - 1}명` : ''}: 예약한 칸을 지을게요!`); return; }
+  if (g.act && g.act.target && (g.act.target.kind === 'plan' || g.act.target.plan)) return;
+  const o = nextPlan({ i: g.pi, j: g.pj }, 40); if (o) { g.act = null; g.chase = null; buildPlan(o); }
+  else if (plans().length) say('예약한 칸은 재료가 모이면 지어요');
+}
+// placing in a row: drag the card's thing across the ground
+const BIGPLACE = new Set(['hut', 'mill', 'harbor', 'store', 'bench', 'coop', 'well', 'table']);
+const placeW = k => k === 'hut' || k === 'mill' || k === 'harbor' ? 2 : 1;
+const planAt = (w, i, j) => g.obj.find(o => o.kind === 'plan' && o.i === i && o.j === j && (o.what === w || (w === 'fence' && o.what === 'gate')));
+const tileAtScreen = (sx, sy) => { const [wx, wy] = wld(sx, sy), [fi, fj] = toT(wx, wy + 10); return [Math.round(fi), Math.round(fj)]; };
+function lineOk(w, i, j) {        // '' when a reservation for w can go on this tile, otherwise why not
+  if (i < 0 || j < 0 || i >= N || j >= N || isWater(g, i, j)) return '물이에요';
+  if (g.obj.some(o => o.kind === 'plan' && o.i === i && o.j === j)) return '이미 예약했어요';
+  const me = Math.round(g.pi) === i && Math.round(g.pj) === j;
+  if (w === 'fence') { const soft = o => ['stump', 'pebble', 'trap'].includes(o.kind) && o.i === i && o.j === j;
+    if (me || g.obj.some(o => !soft(o) && covers(o, i, j)) || g.folk.some(f => Math.round(f.i) === i && Math.round(f.j) === j) || (!g.obj.some(soft) && taken(g, i, j))) return '막혀 있어요'; return ''; }
+  if (w === 'farm') { if (![T_GRASS, T_FLOWER, T_DIRT].includes(g.map[i][j])) return g.map[i][j] === T_TILL ? '이미 밭이에요' : '풀밭이 아니에요'; return taken(g, i, j) && !stumpOnly(i, j) ? '막혀 있어요' : ''; }
+  if (me || taken(g, i, j)) return '막혀 있어요';
+  if (w === 'lamp' && !lampReach(i, j)) return `풍차에서 ${LAMP.reach}칸 밖이에요`;
+  return '';
+}
+function lineTiles(w, [ai, aj], [bi, bj]) {   // fences and lamps go in a line; fields and ponds fill the box between the corners
+  const out = [];
+  if ((w === 'farm' || w === 'pond') && ai !== bi && aj !== bj) { for (let i = Math.min(ai, bi); i <= Math.max(ai, bi); i++) for (let j = Math.min(aj, bj); j <= Math.max(aj, bj); j++) out.push([i, j]); return out.slice(0, 144); }
+  let ci = ai, cj = aj; out.push([ci, cj]);
+  while ((ci !== bi || cj !== bj) && out.length < 144) { if (Math.abs(bi - ci) >= Math.abs(bj - cj)) ci += Math.sign(bi - ci); else cj += Math.sign(bj - cj); out.push([ci, cj]); }
+  return w === 'lamp' ? out.filter((_, k) => k % 4 === 0) : out;
+}
+const lampsUsed = () => g.obj.filter(o => o.kind === 'lamp' || (o.kind === 'plan' && o.what === 'lamp')).length;
+function lineSum(w, tiles, erase) {   // how many tiles would really take it, and the label shown while dragging
+  if (erase) { const n = tiles.filter(([i, j]) => planAt(w, i, j)).length; return { n, label: `예약 ${n}칸 지우기` }; }
+  let n = 0, room = w === 'lamp' ? lampMax() - lampsUsed() : 1e9; for (const [i, j] of tiles) if (!lineOk(w, i, j) && room > 0) { n++; room--; }
+  const I = planInfo(w), parts = Object.entries(I.cost).map(([k, v]) => `${ITEM_KO[k] || k} ${v * n} / 있음 ${g.inv[k] || 0}`);
+  return { n, label: `${I.name} ${n}칸${parts.length ? ' · ' + parts.join(' · ') : w === 'farm' ? (g.tools.hoe ? ' · 괭이로 일궈요' : ' · 손으로 일궈요 (오래 걸려요)') : ''}` };
+}
+function lineDrag(sx, sy) {       // while dragging: which tiles, and what they add up to
+  const D = drag; if (!D.ft0) { D.ft0 = tileAtScreen(D.x0, D.y0); D.erase = !!planAt(g.place, D.ft0[0], D.ft0[1]); }
+  D.tiles = lineTiles(g.place, D.ft0, tileAtScreen(sx, sy)); D.sum = lineSum(g.place, D.tiles, D.erase); D.sx = sx; D.sy = sy;
+}
+function lineCommit(w, tiles, erase) {   // the drag (or a single tap) is let go: reserve the tiles, or wipe them
+  if (erase) { let n = 0; for (const [i, j] of tiles) { const o = planAt(w, i, j); if (o) { dropPlan(o); n++; } } FX.whoosh(); say(`${planInfo(w).name} 예약 ${n}칸을 지웠어요`); }
+  else {
+    let n = 0, bad = 0, room = w === 'lamp' ? lampMax() - lampsUsed() : 1e9;
+    for (const [i, j] of tiles) { if (lineOk(w, i, j) || room <= 0) { bad++; continue; }
+      if (w === 'fence') { const st = g.obj.find(o => ['stump', 'pebble', 'trap'].includes(o.kind) && o.i === i && o.j === j); if (st) { g.obj.splice(g.obj.indexOf(st), 1); if (st.kind === 'pebble') g.inv.stone++; } }
+      g.obj.push({ kind: 'plan', what: w, i, j, prog: 0, paid: false }); n++; room--; }
+    g.occ = null;
+    if (!n) { FX.no(); return say(tiles.length === 1 ? `여기엔 못 놓아요 · ${lineOk(w, tiles[0][0], tiles[0][1]) || (w === 'lamp' ? `전등은 ${lampMax()}개까지예요` : '')}` : '놓을 수 있는 칸이 없어요'); }
+    FX.hammer(); const I = planInfo(w), all = plans().filter(o => o.what === w && o.paid === false).length, short = Object.entries(I.cost).some(([k, v]) => (g.inv[k] || 0) < v * all);
+    say(`${I.name} ${n}칸 예약${bad ? ` (못 놓는 ${bad}칸은 뺐어요)` : ''}${short ? ' · 재료가 모자란 칸은 모이는 대로 지어요' : ''}${MOUSE.on ? (PT.shift ? ' · Shift를 떼고 놓으면 끝나요' : '') : ' · 다 했으면 짓기 버튼'}`);
+  }
+  if (MOUSE.on && !PT.shift) endPlace();
+}
+function ghostOk(k, i, j) {       // can the picked card's thing stand with its corner on (i, j)
+  if (LINE.has(k)) return !lineOk(k, i, j);
+  const w = placeW(k), me = (a, b) => Math.round(g.pi) === a && Math.round(g.pj) === b;
+  for (let a = 0; a < w; a++) for (let b = 0; b < w; b++) { const ii = i + a, jj = j + b; if (ii < 0 || jj < 0 || ii >= N || jj >= N || isWater(g, ii, jj) || me(ii, jj) || (taken(g, ii, jj) && !(g.moveObj && covers(g.moveObj, ii, jj)))) return false; }
+  return placeOK(k, i, j);
+}
+function diamond(x, y, ok, a = 1) { ctx.beginPath(); ctx.moveTo(x, y - 14); ctx.lineTo(x + 28, y); ctx.lineTo(x, y + 14); ctx.lineTo(x - 28, y); ctx.closePath();
+  ctx.fillStyle = ok ? `rgba(96,214,120,${.32 * a})` : `rgba(229,72,77,${.3 * a})`; ctx.fill(); ctx.strokeStyle = ok ? `rgba(170,255,180,${.85 * a})` : `rgba(255,150,150,${.85 * a})`; ctx.lineWidth = 1.5; ctx.stroke(); }
+function drawGhost() {            // world space: the tiles the drag would take, or where the card's thing would stand
+  if (!g.place || g.place === 'clear' || AUTO.on || g.card || g.book) return;
+  const k = g.place;
+  if (drag && drag.line && drag.tiles) { for (const [i, j] of drag.tiles) { const [x, y] = toW(i, j); diamond(x, y, drag.erase ? !!planAt(k, i, j) : !lineOk(k, i, j)); } return; }
+  const at = g.pin && g.pin.kind === k ? [g.pin.i, g.pin.j] : hover && FINE && hover[1] < BY && hover[1] > 62 ? tileAtScreen(hover[0], hover[1]) : null; if (!at) return;
+  const w = placeW(k), ok = ghostOk(k, at[0], at[1]);
+  for (let a = 0; a < w; a++) for (let b = 0; b < w; b++) { const [x, y] = toW(at[0] + a, at[1] + b); diamond(x, y, ok, g.pin ? 1 : .8); }
+}
+function drawPlan(o, x, y) {      // a reserved tile: a faint picture of what will stand there, and a stake with a ribbon (red: the stuff isn't in yet)
+  const ready = planReady(o);
+  ctx.save(); ctx.globalAlpha = .3 + .14 * Math.sin(g.t * 3);
+  if (o.what === 'farm') spr('tiles', 4, x, y); else if (o.what === 'pond') spr('pondt', 0, x, y); else if (o.what === 'lamp') spr('lamp', 0, x, y + 6); else spr(o.what === 'gate' ? 'gate' : 'fence', 0, x, y + 4);
+  ctx.restore();
+  ctx.strokeStyle = ready ? 'rgba(255,240,200,.7)' : 'rgba(255,150,140,.75)'; ctx.setLineDash([3, 3]); ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(x, y + 6, 13, 6, 0, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+  if (o.what !== 'fence' && o.what !== 'gate') { ctx.fillStyle = '#7a5230'; ctx.fillRect(x - 1.5, y - 12, 3, 16); ctx.fillStyle = ready ? '#ffe27a' : '#ff6b5a'; ctx.fillRect(x + 1.5, y - 12, 7, 4); }
+  else if (!ready) { ctx.fillStyle = '#ff6b5a'; ctx.fillRect(x + 4, y - 14, 6, 4); }
+  if (o.prog > 0) { const k = o.prog / planWork(o); if (o.what === 'fence' || o.what === 'gate') { ctx.fillStyle = '#6a4426'; ctx.fillRect(x - 2, y + 4 - 18 * k, 4, 18 * k); } bar(x, y - 30, k, '#d8b07a'); }
+}
+function drawPicks() {            // screen space: the box being drawn, the drag's sum, where the last order went
+  if (drag && drag.box && drag.moved) { const L = Math.min(drag.x0, drag.lx), T = Math.min(drag.y0, drag.ly), w = Math.abs(drag.lx - drag.x0), h = Math.abs(drag.ly - drag.y0);
+    ctx.fillStyle = 'rgba(255,226,122,.12)'; ctx.fillRect(L, T, w, h); ctx.strokeStyle = '#ffe27a'; ctx.lineWidth = 1.5; ctx.setLineDash([5, 3]); ctx.strokeRect(L + .5, T + .5, w, h); ctx.setLineDash([]); }
+  if (drag && drag.line && drag.sum) { const t = drag.sum.label; ctx.font = '700 12.5px "Noto Sans KR", sans-serif'; const tw = ctx.measureText(t).width + 16, x = clamp(drag.sx + 16, 4, W - tw - 4), y = clamp(drag.sy - 36, 64, BY - 30);
+    ctx.fillStyle = PAL.paper; ctx.strokeStyle = PAL.edge; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.roundRect(x, y, tw, 24, 7); ctx.fill(); ctx.stroke(); ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = PAL.ink; ctx.fillText(t, x + 8, y + 13); ctx.textBaseline = 'alphabetic'; }
+}
+function drawPing() {             // world space: a ring that shrinks where the picked people were sent
+  const P = g.ping; if (!P || g.t - P.t > .7) return; const k = (g.t - P.t) / .7, [x, y] = toW(P.i, P.j);
+  ctx.strokeStyle = `rgba(124,208,106,${1 - k})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(x, y, 22 * (1 - k * .6), 11 * (1 - k * .6), 0, 0, TAU); ctx.stroke();
+}
+function edgePan(dt) {            // arrow keys, or the mouse resting at the edge of the screen, slide the view
+  if (g.card || g.book || g.inside || g.sleep) return; let dx = 0, dy = 0;
+  if (KEYS.has('ArrowLeft')) dx--; if (KEYS.has('ArrowRight')) dx++; if (KEYS.has('ArrowUp')) dy--; if (KEYS.has('ArrowDown')) dy++;
+  if (hover && FINE && !drag && EDGE.on) { const [x, y] = hover, m = 8; if (x < m) dx--; else if (x > W - m) dx++; if (y < m) dy--; else if (y > H - m && (x < BX0 || x > BXR)) dy++; }
+  if (!dx && !dy) return; const d = Math.hypot(dx, dy); g.camX += dx / d * 560 * dt / Z; g.camY += dy / d * 560 * dt / Z; g.freeCam = true;
+}
+const EDGE = { on: true };
 function buildFire(i, j) {
   if (g.inv.split < FIRE_COST || blocked(g, i, j)) { say('장작이 부족해요'); return; }
   g.inv.split -= FIRE_COST; const f = { kind: 'fire', i, j, fuel: FIREV.start }; g.obj.push(f); g.fire = f; g.got.fire = true; g.occ = null;
@@ -797,7 +1000,7 @@ const byFire = () => (g.inside && stoveOn()) || g.obj.some(o => o.kind === 'fire
 // ---------- inside the hut: a small room with a stove ----------
 const STOVE = { add: 60, max: 240 };      // seconds of stove per split log
 const stoveOn = () => !!(g.hut && g.hut.stove > 0);
-function enterHut() { if (!g.hut || g.hut.prog < HUT_WORK) return; g.inside = { t: 0 }; g.menu = false; g.act = null; g.path = []; g.then = null; g.place = false; g.sel = null; if (SFX_NEW) pf('door-open', .8); else FX.whoosh();
+function enterHut() { if (!g.hut || g.hut.prog < HUT_WORK) return; g.inside = { t: 0 }; g.menu = false; g.act = null; g.path = []; g.then = null; g.place = false; g.picks = [ME]; if (SFX_NEW) pf('door-open', .8); else FX.whoosh();
   say(stoveOn() ? '오두막 안. 난로가 따뜻해요' : winter() ? '오두막 안은 썰렁해요. 난로에 장작을 넣어요' : '오두막 안. 난로에 장작을 넣으면 따뜻해져요'); }
 function leaveHut() { g.inside = null; if (SFX_NEW) pf('door-close', .8); say('밖으로 나왔어요'); }
 function stokeStove() { if (g.inv.split < 1) { FX.no(); return say('넣을 장작이 없어요 (모탕에서 통나무를 패요)'); } if ((g.hut.stove || 0) >= STOVE.max - 5) return say('난로가 이미 가득 타요');
@@ -947,7 +1150,7 @@ function load() {
   if (!(d.tools && 'axe' in d.tools)) g.tools.axe = g.stage > 1 || !!g.got.felled || !!g.got.hut;   // saves from before the stone axe: they had one
   g.fire = g.obj.find(o => o.kind === 'fire') || null; g.hut = g.obj.find(o => o.kind === 'hut') || null; g.bench = g.obj.find(o => o.kind === 'bench') || null; g.store = g.obj.find(o => o.kind === 'store') || null; g.table = g.obj.find(o => o.kind === 'table') || null;
   if (d.auto) { AUTO.on = true; AUTO.speed = d.auto; setTimeout(() => say('자동 진행을 이어서 해요 (화면을 탭하면 멈춰요)'), 1500); }
-  g.folk = (d.folk || []).map(f => ({ ...f, path: [], act: null, walk: 0, think: 0 })); g.sel = null; g.gather = null;
+  g.folk = (d.folk || []).map(f => ({ ...f, path: [], act: null, walk: 0, think: 0 })); g.picks = [ME]; g.gather = null;
   g.wolves = Array.isArray(d.wolves) ? d.wolves : []; g.boars = (Array.isArray(d.boars) ? d.boars : []).map(b => { if (b.cropAt) b.crop = g.obj.find(o => o.kind === 'crop' && o.i === b.cropAt[0] && o.j === b.cropAt[1]) || null; delete b.cropAt; if (b.st === 'eat' && !b.crop) b.st = 'roam'; return b; });
   g.recall = !!d.recall; if (d.zoom) setZoom(d.zoom); g.face = d.face || 'front'; g.savedAt = d.savedAt || null;
   if (!Array.isArray(g.veins)) { g.veins = []; hideVein(); }
@@ -1069,13 +1272,13 @@ const callCost = (k = g.folk.length) => CALLS[Math.min(k, CALLS.length - 1)];
 const callStr = (C = callCost()) => `통나무 ${C.wood} · 식량 ${C.food}${C.stone ? ` · 돌 ${C.stone}` : ''}`;
 const canCall = (C = callCost()) => g.inv.wood >= C.wood && foodPts() >= C.food && g.inv.stone >= C.stone;
 const dayFood = () => Math.round(g.folk.length * (HUNGER.folkWork * DAY * .75) / YIELD.folkEat * 10) / 10;   // what the village eats in a day (roughly)
-const JOBS = { raise: ['큰 공사 거들기', 0], mill: ['방앗간지기 (빵 빻기)', 14], coop: ['닭 돌보기 (달걀 · 모이)', 14], cook: ['요리사 (생선 굽기)', 2], pond: ['양어장 돌보기', 1], hunt: ['사냥꾼 (낮: 덫 놓고 거두기·멧돼지 쫓기 · 밤: 늑대 지킴 · 창은 한 번 잡으면 부러짐)', 13], wood: ['나무하기', 0], stone: ['돌 캐기', 3], berry: ['열매 따기', 5], fish: ['낚시', 1], farm: ['농사', 10], split: ['장작 패기', 6] };
+const JOBS = { raise: ['큰 공사 거들기', 0], mill: ['방앗간지기 (빵 빻기)', 14], coop: ['닭 돌보기 (달걀 · 모이)', 14], cook: ['요리사 (생선 굽기)', 2], pond: ['양어장 돌보기', 1], hunt: ['사냥꾼 (낮: 덫 놓고 거두기·멧돼지 쫓기 · 밤: 늑대 지킴 · 창은 한 번 잡으면 부러짐)', 13], build: ['짓기 (예약한 칸)', 0], wood: ['나무하기', 0], stone: ['돌 캐기', 3], berry: ['열매 따기', 5], fish: ['낚시', 1], farm: ['농사', 10], split: ['장작 패기', 6] };
 const near = (o, f, r) => Math.hypot(o.i - f.job.ai, o.j - f.job.aj) <= r;
 function callFolk() {
   const k = g.folk.length, b = besideTile(g, g.hut.i, g.hut.j, 2) || [g.hut.i - 1, g.hut.j];
   const f = { name: NAMES[k % NAMES.length], look: k % 4, i: b[0], j: b[1], path: [], job: null, act: null, carry: {}, hunger: 80, dir: 1, face: 'front', walk: 0, think: 0 };
   const C = callCost(k); g.folk.push(f); g.inv.wood = Math.max(0, g.inv.wood - C.wood); g.inv.stone = Math.max(0, g.inv.stone - C.stone); spendFood(C.food); FX.got(); g.got.folk = g.folk.length;
-  say(`${f.name}${josa2(f.name)} 왔어요! ${josa(f.name)} 탭하고 일할 곳을 탭해요 · 이제 하루에 식량 ${dayFood()}쯤 먹어요`);
+  say(`${f.name}${josa2(f.name)} 왔어요! ${MOUSE.on ? `${josa(f.name)} 클릭해서 고르고, 일할 곳을 오른쪽 클릭해요 (끌면 여럿)` : `${josa(f.name)} 탭하고 일할 곳을 탭해요`} · 이제 하루에 식량 ${dayFood()}쯤 먹어요`);
 }
 const josa2 = w => { const c = w.charCodeAt(w.length - 1) - 0xAC00; return c >= 0 && c % 28 ? '이' : '가'; };
 function fGo(f, ti, tj, then) {
@@ -1178,8 +1381,10 @@ function think(f) {          // what to do next, when idle
     const t = [J.ai + Math.round((Math.random() - .5) * 8), J.aj + Math.round((Math.random() - .5) * 8)]; if (!blocked(g, t[0], t[1])) fGo(f, t[0], t[1], null); f.think = 3 + Math.random() * 3; return; }
   if (carried(f) >= CAP) return deposit(f);
   let o = null, act = null;
-  if (kind === 'wood' && nextPlan(f, 10) && !(g.act && g.act.target === nextPlan(f, 10))) { o = nextPlan(f, 10); act = 'build'; }
-  else if (kind === 'wood') { o = nearest(f, q => q.kind === 'log', 8) || nearest(f, q => q.kind === 'tree' || q.kind === 'pine', 7); act = o && (o.kind === 'log' ? 'saw' : 'chop'); }
+  const others = q => g.folk.some(r => r !== f && ((r.act && r.act.target === q) || (r.aim === q && r.path.length)));
+  if (kind === 'build') { const pl = nextPlan(f, 30); if (pl && !(g.act && g.act.target === pl)) { o = pl; act = planAct(pl); } }
+  else if (kind === 'wood' && nextPlan(f, 10) && !(g.act && g.act.target === nextPlan(f, 10))) { o = nextPlan(f, 10); act = planAct(o); }
+  else if (kind === 'wood') { const tree = q => q.kind === 'tree' || q.kind === 'pine'; o = nearest(f, q => q.kind === 'log' && !others(q), 8) || nearest(f, q => tree(q) && !others(q), 7) || nearest(f, q => q.kind === 'log', 8) || nearest(f, tree, 7); act = o && (o.kind === 'log' ? 'saw' : 'chop'); }
   else if (kind === 'stone') { if (!g.tools.pick) { if (carried(f)) return deposit(f); f.why = '곡괭이가 부러졌어요 · 새로 만들 때까지 쉬어요'; f.think = 3; return; }
     const ore = q => q.kind === 'rock' || q.kind === 'gold' || q.kind === 'vein'; o = nearest(f, ore, 8) || nearest(f, ore, 16); act = 'mine';
     if (!o) { if (carried(f)) return deposit(f); f.why = '금맥을 찾아다니는 중';   // nothing left to dig: walk the island looking for a vein
@@ -1204,21 +1409,21 @@ function think(f) {          // what to do next, when idle
     if (C) { if (C.eggs >= 2 || (C.eggs > 0 && night())) { o = C; act = 'eggs'; } else if (!(C.fedT > 0) && g.inv.food > 4 && !night()) { o = C; act = 'feed'; } } }
   if (!o || !act) { f.noWork = (f.noWork || 0) + 1;
     const h = f.noWork >= 3 && helpWork(f);                      // nothing to do at their own job for a while: lend a hand meanwhile
-    if (h) { [o, act] = h; f.why = act === 'split' ? '기다리는 동안 장작 패기' : act === 'build' ? '기다리는 동안 울타리 세우기' : '기다리는 동안 나무하기'; f.helpN = 0; }
+    if (h) { [o, act] = h; f.why = act === 'split' ? '기다리는 동안 장작 패기' : act === 'build' || act === 'till' ? '기다리는 동안 예약한 칸 짓기' : '기다리는 동안 나무하기'; f.helpN = 0; }
   } else { f.noWork = 0; f.helping = false; }
   if (!o || !act) { if (carried(f)) return deposit(f); f.think = 3;
-    const w = { split: g.inv.split >= SPLIT_KEEP.split ? '장작이 넉넉해요' : '팰 통나무가 모자라요 (집 지을 통나무는 남겨 둬요)', farm: winter() ? '겨울이라 당근이 안 자라요' : '당근이 자라길 기다려요', cook: g.fire && g.obj.includes(g.fire) ? '구울 생선을 기다려요' : '모닥불이 없어요', pond: '물고기가 자라길 기다려요', coop: '달걀을 기다려요', berry: winter() ? '겨울엔 열매가 없어요' : '열매가 열리길 기다려요' }[kind] || '근처에 할 게 없어요 · 옮겨 주세요';
+    const w = { build: plans().length ? '재료가 모이길 기다려요' : '예약한 칸을 기다려요', split: g.inv.split >= SPLIT_KEEP.split ? '장작이 넉넉해요' : '팰 통나무가 모자라요 (집 지을 통나무는 남겨 둬요)', farm: winter() ? '겨울이라 당근이 안 자라요' : '당근이 자라길 기다려요', cook: g.fire && g.obj.includes(g.fire) ? '구울 생선을 기다려요' : '모닥불이 없어요', pond: '물고기가 자라길 기다려요', coop: '달걀을 기다려요', berry: winter() ? '겨울엔 열매가 없어요' : '열매가 열리길 기다려요' }[kind] || '근처에 할 게 없어요 · 옮겨 주세요';
     f.why = w; if (!f.bored && !w.endsWith('기다려요')) { f.bored = true; say(`${f.name}: ${w.replace(' · 옮겨 주세요', '. 다른 곳으로 옮겨 주세요')}`); } return; }
   f.bored = false; f.helping = !!f.why && f.why.startsWith('기다리는 동안');
   const b = besideTile2(f, o); if (!b) { f.think = 3; return; }
-  fGo(f, b[0], b[1], () => { const [tx, ty] = toW(o.i, o.j), [px, py] = toW(f.i, f.j); f.dir = tx >= px ? 1 : -1; f.face = ty >= py ? 'front' : 'back'; f.act = { kind: act, target: o, t: 0, n: 0, wait: 8 + Math.random() * 6 }; });
+  f.aim = o; fGo(f, b[0], b[1], () => { const [tx, ty] = toW(o.i, o.j), [px, py] = toW(f.i, f.j); f.dir = tx >= px ? 1 : -1; f.face = ty >= py ? 'front' : 'back'; f.act = { kind: act, target: o, t: 0, n: 0, wait: 8 + Math.random() * 6 }; });
 }
 function helpWork(f) {           // a side job while the real one waits: put up a marked fence post, split logs if the woodpile is big, otherwise fell a tree near camp
   const c = camp(), blk = g.obj.find(q => q.kind === 'block');
   if (foodLow()) { const free = q => !g.folk.some(r => r !== f && r.act && r.act.target === q) && !(g.act && g.act.target === q);
     let best = null, bd = 14; for (const o of g.obj) if ((o.kind === 'crop' && o.st >= 3 || o.kind === 'bush' && o.berries) && free(o)) { const d = Math.hypot(o.i - f.i, o.j - f.j); if (d < bd) { bd = d; best = o; } }
     if (best) return [best, best.kind === 'crop' ? 'harvest' : 'pick']; }
-  { const pl = nextPlan(f, 14); if (pl && !(g.act && g.act.target === pl)) return [pl, 'build']; }
+  { const pl = nextPlan(f, 14); if (pl && !(g.act && g.act.target === pl)) return [pl, planAct(pl)]; }
   if (blk && g.inv.wood >= 10 && g.inv.split < 40 && !g.folk.some(q => q !== f && q.act && q.act.kind === 'split')) return [blk, 'split'];
   let best = null, bd = 1e9; for (const o of g.obj) if ((o.kind === 'tree' || o.kind === 'pine') && Math.hypot(o.i - c.i, o.j - c.j) < 12 && !g.folk.some(q => q !== f && q.act && q.act.target === o)) { const d = Math.hypot(o.i - f.i, o.j - f.j); if (d < bd) { bd = d; best = o; } }
   return best ? [best, 'chop'] : null;
@@ -1261,7 +1466,9 @@ function folkWork(f, dt) {
   const hit = s => { if (A.t > s * TK() / m) { A.t = 0; A.n++; return true; } return false; };
   if (A.kind === 'chop') { const o = A.target; if (hit(.8)) { near3('chop', f.i, f.j); o.shake = .15; workHit('chop', o, f); o.hits = (o.hits || 0) + 1; if (o.hits % YIELD.perWood === 0) { o.wood--; add(f, 'wood', 1); if (o.wood <= 0) { o.kind = 'stump'; o.regrow = REGROW.tree; g.occ = null; f.act = null; } } } }
   else if (A.kind === 'saw') { const o = A.target; if (hit(.5)) { near3('chop', f.i, f.j); dust(x, y, 3, '#d8b07a'); if (A.n % 2 === 0) { add(f, 'wood', 1); o.left--; if (o.left <= 0) { g.obj.splice(g.obj.indexOf(o), 1); g.occ = null; f.act = null; } } } }
-  else if (A.kind === 'build') { const o = A.target; if (!g.obj.includes(o) || o.kind !== 'plan') { f.act = null; return; } if (hit(.7)) { near3('hammer', f.i, f.j); o.prog++; if (o.prog >= FENCEW[o.what]) { finishPlan(o); f.act = null; } } }
+  else if (A.kind === 'build' || A.kind === 'till') { const o = A.target; if (!g.obj.includes(o) || o.kind !== 'plan') { f.act = null; return; }
+    if (hit(A.kind === 'till' ? .55 : .7)) { if (!payPlan(o)) { f.act = null; f.why = `${planInfo(o.what).name} 재료를 기다려요`; return; }
+      if (A.kind === 'till') { near3('dig', f.i, f.j); dust(x, y, 4, '#8a5a32'); } else near3('hammer', f.i, f.j); o.prog++; if (o.prog >= planWork(o)) { finishPlan(o); f.act = null; } } }
   else if (A.kind === 'mine') { const o = A.target, M = MINE[o.kind]; if (!g.tools.pick) { f.act = null; return; } if (hit(.6)) { near3('clink', f.i, f.j); o.shake = .12; workHit('mine', o, f); o.hits = (o.hits || 0) + 1; dust(x, y - 6, 3, '#b8b8c4');
       if (o.kind === 'vein') { if (o.hits % M.every === 0) { add(f, 'gold', 1); wear('pick', 2); } if (o.hits >= M.need) { g.obj.splice(g.obj.indexOf(o), 1); g.occ = null; f.act = null; say(`${f.name}: 금맥을 다 캤어요`); } if (carried(f) >= CAP) f.act = null; return; }
       if (o.hits % M.every === 0 && o.hits < M.need) { add(f, 'stone', 1); wear('pick'); }
@@ -1311,19 +1518,24 @@ function updateFolk(dt) {
     f.think -= dt; if (f.think <= 0) { f.think = .4; think(f); }
   }
 }
-function assign(f, o, i, j) {      // the spot you tap decides the job
-  let kind = null;
-  if (o && isSite(o)) { g.sel = null; raiseJob(f, o); FX.got(); g.got.job = true; const B = BIG[bigKey(o)]; return say(`${f.name}: ${B.name} 짓는 걸 거들게요! (일손 ${crewSigned(o)}/${B.crew})`); }
-  if (o) kind = { tree: 'wood', pine: 'wood', big: 'wood', log: 'wood', stump: 'wood', rock: 'stone', gold: 'stone', vein: 'stone', pond: 'pond', bush: 'berry', crop: 'farm', block: 'split', table: 'cook', store: 'cook', coop: 'coop', mill: 'mill' }[o.kind] || null;
+function assign(f, o, i, j, k = 0, quiet = false) {      // the spot you point at decides the job; k spreads a group out, quiet hands the line back instead of saying it
+  let kind = null; const tell = t => { if (!quiet) say(t); return t; };
+  if (o && isSite(o)) { raiseJob(f, o); FX.got(); g.got.job = true; const B = BIG[bigKey(o)]; return tell(`${f.name}: ${B.name} 짓는 걸 거들게요! (일손 ${crewSigned(o)}/${B.crew})`); }
+  if (o) kind = { plan: 'build', tree: 'wood', pine: 'wood', big: 'wood', log: 'wood', stump: 'wood', rock: 'stone', gold: 'stone', vein: 'stone', pond: 'pond', bush: 'berry', crop: 'farm', block: 'split', table: 'cook', store: 'cook', coop: 'coop', mill: 'mill' }[o.kind] || null;
   else if (g.map[i] && g.map[i][j] === T_TILL) kind = 'farm';
-  if (o && o.kind === 'fire') { if (f.job && f.job.kind === 'hunt') kind = 'hunt'; else if (g.inv.spear > 0) { g.inv.spear--; kind = 'hunt'; } else { g.sel = null; return say('창이 있어야 사냥꾼이 돼요 — 작업대에서 만들어요'); } }
+  if (o && o.kind === 'fire') { if (f.job && f.job.kind === 'hunt') kind = 'hunt'; else if (g.inv.spear > 0) { g.inv.spear--; kind = 'hunt'; } else return tell('창이 있어야 사냥꾼이 돼요 — 작업대에서 만들어요'); }
   else if (isWater(g, i, j)) { const b = besideTile2(f, { i, j }); if (b) kind = 'fish'; }
-  g.sel = null; f.act = null; f.path = []; f.then = null; f.bored = false; f.running = false; f.flee = false; f.chase = null; f.why = null; f.think = 0; f.seated = false; f.seatAt = null;
-  if (!kind) { f.job = null; const t = o ? besideTile2(f, o) : [i, j]; if (t) fGo(f, t[0], t[1], null); return say(`${f.name}: 여기서 쉴게요`); }
-  if (kind === 'stone' && !g.tools.pick) { f.job = null; return say('곡괭이가 있어야 돌을 캘 수 있어요'); }
+  f.act = null; f.path = []; f.then = null; f.aim = null; f.bored = false; f.running = false; f.flee = false; f.chase = null; f.why = null; f.think = 0; f.seated = false; f.seatAt = null;
+  if (!kind) { f.job = null; const t = o ? besideTile2(f, o) : spreadSpot(i, j, k); if (t) fGo(f, t[0], t[1], null); return tell(`${f.name}: 여기서 쉴게요`); }
+  if (kind === 'stone' && !g.tools.pick) { f.job = null; return tell('곡괭이가 있어야 돌을 캘 수 있어요'); }
   f.job = { kind, ai: o ? o.i : i, aj: o ? o.j : j }; g.got.job = true; FX.got();
-  if (kind === 'hunt') return say(`${f.name}: 사냥꾼이 됐어요! 낮엔 덫으로 식량을, 밤엔 늑대를 잡아요`);
-  say(`${f.name}: ${JOBS[kind][0]} 맡을게요!${kind === 'wood' && o && o.kind === 'big' ? ' (큰 소나무는 못 베고 잘린 통나무를 날라요)' : ''}`);
+  if (kind === 'hunt') return tell(`${f.name}: 사냥꾼이 됐어요! 낮엔 덫으로 식량을, 밤엔 늑대를 잡아요`);
+  return tell(`${f.name}: ${JOBS[kind][0]} 맡을게요!${kind === 'wood' && o && o.kind === 'big' ? ' (큰 소나무는 못 베고 잘린 통나무를 날라요)' : ''}`);
+}
+function spreadSpot(i, j, k) {    // the k-th free tile round (i, j), so a group sent to one spot doesn't stand on one tile
+  if (!k) return [i, j]; let n = 0;
+  for (let r = 1; r < 4; r++) for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) { if (Math.max(Math.abs(a), Math.abs(b)) !== r || blocked(g, i + a, j + b) || isWater(g, i + a, j + b)) continue; if (++n === k) return [i + a, j + b]; }
+  return [i, j];
 }
 function folkAt(wx, wy, strict) { let best = null, bd = 1e9; for (const f of g.folk) { const [x, y] = toW(f.i, f.j), dx = wx - x, dy = wy - (y - 12); if (Math.abs(dx) < (strict ? 12 : 16) && dy > -34 && dy < (strict ? 6 : 24)) { const d = Math.abs(dx) + Math.abs(dy); if (d < bd) { bd = d; best = f; } } } return best; }
 // ---------- dinner together ----------
@@ -1378,7 +1590,7 @@ function drawFolk(f) {
   else if (A && A.kind === 'fish') fr = 5;
   else if ((A && A.kind === 'eat') || (g.gather && g.gather.st === 'eat' && f.seated)) fr = front ? (Math.floor(g.t * 3) % 2 ? 6 : 0) : 0;
   else if (f.walk > 0) fr = 1 + Math.floor(f.walk * 8) % 2;
-  if (g.sel === f) { ctx.strokeStyle = '#ffe27a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(x, y + 4, 14, 7, 0, 0, TAU); ctx.stroke(); }
+  if (isPicked(f)) { ctx.strokeStyle = '#ffe27a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(x, y + 4, 14, 7, 0, 0, TAU); ctx.stroke(); }
   if (sheet) spr(sheet, f.look * 5 + fr, x, y + 6, f.dir); else spr(front ? 'vfront' : 'vback', f.look * (front ? 13 : 12) + fr, x, y + 6, f.dir); scarf(x, y + 6, f);
   { const tool = f.job && { farm: 'hoe', stone: 'pick', hunt: 'spear' }[f.job.kind]; if (tool && !(tool === 'spear' && !hasSpear(f)) && !(tool === 'pick' && !g.tools.pick) && !(WORK_NEW && A && (A.kind === 'build' || A.kind === 'raise')) && !(A && ['chop', 'saw', 'mine', 'split', 'fish', 'till', 'pick', 'harvest', 'plant', 'water', 'pour', 'haul', 'stock', 'collect', 'eggs', 'feed', 'stoke'].includes(A.kind))) { ctx.save(); ctx.translate(x + f.dir * 13, y - 12); ctx.scale(.55 * f.dir, .55); icon(tool, 0, 0); ctx.restore(); } }
   if (A && A.kind === 'fish') { const [bx, by] = toW(A.target.i, A.target.j); ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 1; ctx.beginPath(); const bite = sheet && fr === 3, [rx, ry] = sheet ? rodTip(x, y, fr, f.face, f.dir) : [x + f.dir * 16, y - (front ? 26 : 44)];   // the line leaves the rod's tip; taut on a bite
@@ -1388,11 +1600,11 @@ function drawFolk(f) {
   else if ((g.gather && g.gather.st === 'done' && f.seated && shade(g.t % DAY) > .5) || (f.resting && !f.path.length && !f.act && night())) bubble(x + 8, y - 44, 'zz', .8);
   if (g.recall && f.shelterAt && !f.sheltered) bubble(x, y - 50, '!');
   if (g.rain && !f.path.length && f.roofAt) bubble(x + 10, y - 40, 'rain', .85);
-  if (f.why && !f.act && !f.path.length && g.sel !== f) { ctx.textAlign = 'center'; txt(f.why, x, y - 54, 10, 'rgba(255,255,255,.85)', '"Noto Sans KR", sans-serif'); }
+  if (f.why && !f.act && !f.path.length && !isPicked(f)) { ctx.textAlign = 'center'; txt(f.why, x, y - 54, 10, 'rgba(255,255,255,.85)', '"Noto Sans KR", sans-serif'); }
   if (f.starveT > 30) bubble(x, y - 62, '배고파요… 떠날래요');
   else if (f.thirst < 25) bubble(x + 10, y - (c ? 66 : 50), 'water', .85);
   if (f.hunger < 25) { ctx.textAlign = 'center'; txt('배고파', x, y - (c ? 62 : 52), 10, '#ff9a8a', '"Noto Sans KR", sans-serif'); }
-  if (g.sel === f) { ctx.textAlign = 'center'; txt(`${f.name} · ${f.job ? JOBS[f.job.kind][0] : '쉬는 중'}`, x, y - 66, 12, '#ffe27a'); bar(x, y - 60, f.hunger / 100, f.hunger < 25 ? '#ff6b5a' : '#7cd06a'); }
+  if (isPicked(f) && pickedFolk().length <= 4) { ctx.textAlign = 'center'; txt(`${f.name} · ${f.job ? JOBS[f.job.kind][0].split(' (')[0] : '쉬는 중'}`, x, y - 66, 12, '#ffe27a'); bar(x, y - 60, f.hunger / 100, f.hunger < 25 ? '#ff6b5a' : '#7cd06a'); }
 }
 
 // ---------- night beasts: wolves come out from the second night; fire, hut and fences keep you safe ----------
@@ -1558,7 +1770,7 @@ function winterCold(dt) {           // out in the snow, away from fire and hut, 
   for (const f of g.folk) if (!safeAt(Math.round(f.i), Math.round(f.j))) f.hunger = Math.max(0, f.hunger - dt * .12 * (hasCoat(f) ? .4 : 1));
   // a villager starving for a long while in winter leaves the island
   for (const f of [...g.folk]) { if (f.hunger <= 0) f.starveT = (f.starveT || 0) + dt; else f.starveT = 0;
-    if (f.starveT > 90) { g.folk.splice(g.folk.indexOf(f), 1); g.left = (g.left || 0) + 1; if (g.sel === f) g.sel = null; FX.no(); say(`${f.name}${josa2(f.name)} 너무 배고파 섬을 떠났어요…`); } }
+    if (f.starveT > 90) { g.folk.splice(g.folk.indexOf(f), 1); g.left = (g.left || 0) + 1; FX.no(); say(`${f.name}${josa2(f.name)} 너무 배고파 섬을 떠났어요…`); } }
   // hungry wolves come by day too
   const tod = g.t % DAY; if (tod > 90 && tod < 92 && g.dayWolf !== g.day) { g.dayWolf = g.day; const n = g.wolves.length; spawnWolves(1 + (g.day % 2)); for (const w of g.wolves.slice(n)) w.spawnDay = g.day; if (g.wolves.length > n) say('굶주린 늑대가 낮에 나타났다!'); }
 }
@@ -3618,8 +3830,9 @@ function clearAt(i, j) {
       g.inv.stone += st; g.inv.wood += wd; if (fish) g.inv.fish += fish;
       return `양어장 한 칸을 메웠어요 · 돌 ${st}${wd ? `, 통나무 ${wd}` : ''} 돌려받음${fish ? ` · 물고기 ${fish}마리는 챙겼어요` : ''}`;
     }
-    const back = (o.what || o.kind) === 'gate' ? 2 : 1; g.inv.wood += back;
-    return o.kind === 'plan' ? `표시를 지웠어요 (통나무 ${back} 돌려받음)` : `${o.kind === 'gate' ? '문을' : '울타리를'} 치웠어요 (통나무 ${back} 돌려받음)`;
+    if (o.kind === 'plan') { const paid = o.paid !== false; g.obj.push(o); dropPlan(o); return `${planInfo(o.what).name} 예약을 지웠어요${paid && Object.keys(planInfo(o.what).cost).length ? ` (${costStr(planInfo(o.what).cost)} 돌려받음)` : ''}`; }
+    const back = o.kind === 'gate' ? 2 : 1; g.inv.wood += back;
+    return `${o.kind === 'gate' ? '문을' : '울타리를'} 치웠어요 (통나무 ${back} 돌려받음)`;
   }
   if (g.map[i] && g.map[i][j] === T_TILL) {
     const c = g.obj.find(q => q.kind === 'crop' && q.i === i && q.j === j);
@@ -3952,7 +4165,7 @@ function autoTick(dt) {
     if (g.rain) { note('비 그칠 때까지 오두막 안에서'); rainWork(); if (!g.sleep) leaveHut(); return; }
     return leaveHut(); }
   if (g.then && !g.path.length) g.then = null;       // a walk cut short leaves nothing hanging
-  g.sel = null;
+  g.picks = [ME];
   if (g.card && g.card.keep) { AUTO.cardT = 0; return; }
   if (g.card) { AUTO.cardT += dt; if (AUTO.cardT > 2.5) { const B = g.card.btns; g.card = null; AUTO.cardT = 0; AUTO.cardShut = performance.now(); if (B) B[0][1](); } return; } AUTO.cardT = 0;
   const A = g.act, tod = g.t % DAY, nightNow = tod > N0() && tod < NIGHT1;
@@ -4392,8 +4605,8 @@ function update(dt) {
         if (A.n % 2 === 0) { gain('wood', 1, x + o.flip * (A.n * 4), y - 20); o.left--; if (o.left <= 0) { g.obj.splice(g.obj.indexOf(o), 1); g.occ = null; say('통나무 4개! 오두막을 짓거나 모탕에서 장작으로 패요'); g.act = null; } } } }
     else if (A.kind === 'split') { if (A.t > .55) { if (tired()) return; A.t = 0; A.n++; g.energy -= cost(COST.split / 2); const [x, y] = toW(A.target.i, A.target.j);
         if (A.n % 2 === 0) { FX.split(); g.inv.wood--; gain('split', 2, x, y - 20); dust(x, y - 8, 7, '#e8c890'); g.shake = 2; if (g.inv.wood <= 0) { say('장작 완성! 장작 4개로 모닥불을 피워요'); g.act = null; } } else FX.whoosh(); } }
-    else if (A.kind === 'build') { const h = A.target, hut = h.kind === 'hut', need = h.kind === 'plan' ? FENCEW[h.what] : WORK[h.kind]; if (A.plan === undefined) A.plan = h.kind === 'plan'; if (!g.obj.includes(h) || (A.plan && h.kind !== 'plan')) { g.act = null; if (A.plan) { const nx = nextPlan(h, 8); if (nx) buildPlan(nx); } return; } if (A.t > .6) { if (tired()) return; A.t = 0; h.prog++; g.energy -= cost(COST.build); FX.hammer(); const [x, y] = toW(h.i + (hut ? 1 : 0), h.j + (hut ? 1 : 0)); dust(x, y - 20, 3, '#d8b07a');
-        if (h.kind === 'plan') { if (h.prog >= need) { finishPlan(h); g.act = null; const nx = nextPlan(h, 8); const left = plans().length; if (nx && buildPlan(nx)) say(`울타리 한 칸! 다음 칸으로 (남은 ${left}칸)`); else say(left ? `울타리 한 칸 세웠어요 · 남은 표시 ${left}칸은 탭하면 가서 세워요` : '표시한 울타리를 다 세웠어요!'); } }
+    else if (A.kind === 'build') { const h = A.target, hut = h.kind === 'hut', need = h.kind === 'plan' ? planWork(h) : WORK[h.kind]; if (A.plan === undefined) A.plan = h.kind === 'plan'; if (!g.obj.includes(h) || (A.plan && h.kind !== 'plan')) { g.act = null; if (A.plan) { const nx = nextPlan(h, 8); if (nx) buildPlan(nx); } return; } if (A.t > .6) { if (tired()) return; if (h.kind === 'plan' && !payPlan(h)) { g.act = null; FX.no(); return say(`${planInfo(h.what).name} 재료가 모자라요 (${costStr(planInfo(h.what).cost)}) · 모이면 이어서 지어요`); } A.t = 0; h.prog++; g.energy -= cost(COST.build); FX.hammer(); const [x, y] = toW(h.i + (hut ? 1 : 0), h.j + (hut ? 1 : 0)); dust(x, y - 20, 3, '#d8b07a');
+        if (h.kind === 'plan') { if (h.prog >= need) { const wh = h.what; finishPlan(h); g.act = null; afterPlan(h, wh); } }
         else if (h.kind === 'coop') { if (h.prog >= need) { g.act = null; FX.got(); for (let k = 0; k < COOP.hens; k++) addHen(h); g.got.coop = true; say(`닭장 완성! 암탉 ${COOP.hens}마리가 왔어요. 매일 달걀을 낳고, 밤엔 닭장에 들어가요`); } }
         else if (h.kind === 'bench') { if (h.prog >= BENCH_WORK) { g.got.bench = true; g.act = null; FX.got(); say('작업대 완성! 탭해서 곡괭이를 만들어요'); } }
         else if (h.kind === 'pond') { if (h.prog >= need) { g.act = null; FX.got(); const nx = g.obj.filter(o => o.kind === 'pond' && o.prog < need).sort((a, b) => Math.hypot(a.i - h.i, a.j - h.j) - Math.hypot(b.i - h.i, b.j - h.j))[0];
@@ -4427,10 +4640,11 @@ function update(dt) {
         if (o.hits >= M.need) { if (o.kind === 'gold') { gain('gold', 2, x, y - 30); g.got.gold += 2; say('금이다! 반짝반짝'); wear('pick', 2); } else { gain('stone', 1, x, y - 30); g.got.stone++; say('바위를 다 캤다'); wear('pick'); }
           g.obj.splice(g.obj.indexOf(o), 1); g.occ = null; dust(x, y, 12, '#9a9aa6'); g.act = null; } } }
     else if (A.kind === 'gather') { if (A.t > .5) { const o = A.target, [x, y] = toW(o.i, o.j); g.obj.splice(g.obj.indexOf(o), 1); g.occ = null; gain('stone', 1, x, y - 16); g.got.pebble++; if (g.got.pebble === 3 && !g.got.bench) say('돌멩이 3개! 짓기 → 작업대'); g.act = null; } }
-    else if (A.kind === 'till') { const T = A.target; if (A.t > .55) { if (tired()) return; A.t = 0; A.n++; g.energy -= cost(COST.till); FX.dig(); const [x, y] = toW(T.i, T.j); if (WORK_NEW) workHit('till', T, { i: g.pi, j: g.pj }); else dust(x, y, 5, '#8a5a32');
+    else if (A.kind === 'till') { const T = A.target; if (T.plan && !g.obj.includes(T.plan)) { g.act = null; return; } if (A.t > .55) { if (tired()) return; A.t = 0; A.n++; g.energy -= cost(COST.till); FX.dig(); const [x, y] = toW(T.i, T.j); if (WORK_NEW) workHit('till', T, { i: g.pi, j: g.pj }); else dust(x, y, 5, '#8a5a32');
         const hm = g.tools.hoe ? 1 : TOOL.hand;
         if (A.n >= 4 * hm && T.stump && g.obj.includes(T.stump)) { g.obj.splice(g.obj.indexOf(T.stump), 1); g.occ = null; dust(x, y, 10, '#8a5a32'); say('그루터기를 캐냈다! 이제 밭을 갈아요'); }
-        if (A.n >= (T.stump ? 8 : 4) * hm) { if (!taken(g, T.i, T.j)) { fieldMade(T.i, T.j); g.map[T.i][T.j] = T_TILL; g.got.tilled = true; MINI = null; say(g.tools.hoe ? '밭을 일궜다! 밭을 탭하면 식량 하나(당근)를 씨로 심어요' : '손으로 겨우 밭을 일궜다! 괭이가 있으면 3배 빨라요'); if (g.tools.hoe) wear('hoe', T.stump ? 2 : 1); } g.act = null; } } }
+        if (A.n >= (T.stump ? 8 : 4) * hm && T.plan) { finishPlan(T.plan, T.stump ? 2 : 1); g.act = null; afterPlan(T.plan); }
+        else if (A.n >= (T.stump ? 8 : 4) * hm) { if (!taken(g, T.i, T.j)) { fieldMade(T.i, T.j); g.map[T.i][T.j] = T_TILL; g.got.tilled = true; MINI = null; say(g.tools.hoe ? '밭을 일궜다! 밭을 탭하면 식량 하나(당근)를 씨로 심어요' : '손으로 겨우 밭을 일궜다! 괭이가 있으면 3배 빨라요'); if (g.tools.hoe) wear('hoe', T.stump ? 2 : 1); } g.act = null; } } }
     else if (A.kind === 'plant') { if (A.t > .8) { const T = A.target; if (g.inv.food > 0 && !g.obj.some(o => covers(o, T.i, T.j))) { g.inv.food--; g.obj.push({ kind: 'crop', i: T.i, j: T.j, st: 0, grow: 0 }); g.got.planted = true; g.occ = null; FX.dig(); say(`당근을 심었다. ${GROW * 3}초쯤 지나면 거둬요`); } g.act = null; } }
     else if (A.kind === 'harvest') { if (A.t > .7) { const o = A.target, [x, y] = toW(o.i, o.j); o.st = 1; o.grow = 0; o.wet = 0; gain('food', YIELD.carrot, x, y - 20, 'carrot'); g.got.carrot++; say('당근을 거뒀다! 식량 +3 · 물을 다시 주면 그 자리에서 또 자라요'); g.act = null; } }
     else if (A.kind === 'move') { if (A.t > .5) { A.t = 0; A.n++; FX.hammer(); const o = A.obj, [x, y] = toW(A.to[0], A.to[1]); dust(x, y - 10, 4, '#d8b07a'); const [ox, oy] = toW(o.i, o.j); dust(ox, oy - 10, 3, '#d8b07a');
@@ -4519,6 +4733,7 @@ function draw() {
   if (g.place === 'clear') for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) if (g.map[i][j] === T_TILL || g.obj.some(o => ['fence', 'gate', 'plan', 'pond'].includes(o.kind) && o.i === i && o.j === j)) { const [x, y] = toW(i, j); if (!vis(x, y)) continue;
     ctx.beginPath(); ctx.moveTo(x, y - 14); ctx.lineTo(x + 28, y); ctx.lineTo(x, y + 14); ctx.lineTo(x - 28, y); ctx.closePath(); ctx.fillStyle = `rgba(229,72,77,${.12 + .06 * Math.sin(g.t * 4)})`; ctx.fill(); ctx.strokeStyle = `rgba(255,140,140,${.55 + .25 * Math.sin(g.t * 4)})`; ctx.lineWidth = 1.5; ctx.stroke(); }
   if (g.place && g.place !== 'clear') for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) if ((!taken(g, i, j) || (g.place === 'farm' && g.obj.some(o => o.kind === 'stump' && o.i === i && o.j === j))) && (g.place !== 'farm' || [T_GRASS, T_FLOWER, T_DIRT].includes(g.map[i][j]))) { const [x, y] = toW(i, j); if (!vis(x, y) || !placeOK(g.place, i, j)) continue; ctx.beginPath(); ctx.moveTo(x, y - 14); ctx.lineTo(x + 28, y); ctx.lineTo(x, y + 14); ctx.lineTo(x - 28, y); ctx.closePath(); ctx.fillStyle = `rgba(255,240,160,${.1 + .06 * Math.sin(g.t * 4)})`; ctx.fill(); ctx.strokeStyle = `rgba(255,245,180,${.6 + .25 * Math.sin(g.t * 4)})`; ctx.lineWidth = 1.5; ctx.stroke(); }
+  drawGhost(); drawPing();
   // things that stand up, sorted by depth (player included)
   const [px, py] = toW(g.pi, g.pj), list = [];
   for (const o of g.obj) { const w = o.w || 1, [x, y] = toW(o.i + w - 1, o.j + w - 1); if (vis(x, y, 140)) list.push({ o, y: o.kind === 'pond' ? y - 16 : FLAT.has(o.kind) && o.kind !== 'crop' ? y - 8 : y }); }
@@ -4572,8 +4787,7 @@ function draw() {
     else if (o.kind === 'trap') { ctx.save(); ctx.translate(x, y + 4); ctx.scale(1.3, 1.3); drawTrap(o, 0, 0); ctx.restore(); }
     else if (o.kind === 'well') { spr('well', o.prog >= WORK.well ? 0 : 1, x, y + 4); if (o.prog < WORK.well) bar(x, y - 30, o.prog / WORK.well, '#7fc8ff'); }
     else if (o.kind === 'fence' || o.kind === 'gate') drawFence(o, x, y);
-    else if (o.kind === 'plan') { ctx.save(); ctx.globalAlpha = .35 + .15 * Math.sin(g.t * 3); spr(o.what === 'gate' ? 'gate' : 'fence', 0, x, y + 4); ctx.restore(); ctx.strokeStyle = 'rgba(255,240,200,.7)'; ctx.setLineDash([3, 3]); ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(x, y + 6, 13, 6, 0, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
-      if (o.prog > 0) { ctx.fillStyle = '#6a4426'; ctx.fillRect(x - 2, y + 4 - 18 * o.prog / FENCEW[o.what], 4, 18 * o.prog / FENCEW[o.what]); bar(x, y - 30, o.prog / FENCEW[o.what], '#d8b07a'); } }
+    else if (o.kind === 'plan') drawPlan(o, x, y);
     else if (o.kind === 'store') { const done = o.prog >= WORK.store; spr('store', done && (g.inv.wood + g.inv.split + g.inv.food) > 0 ? 1 : 0, x, y + 4, 1, done ? 1 : .5); if (!done) bar(x, y - 66, o.prog / WORK.store, '#ffd36a'); }
     else if (o.kind === 'table') { spr('table', 0, x, y + 4); const G = g.gather;
       if (G && G.st === 'eat' && G.dishes) G.dishes.forEach((k, n) => { ctx.save(); ctx.translate(x - 14 + (n % 4) * 9, y - 6 + Math.floor(n / 4) * 5 - (n % 4) * 2); ctx.scale(.55, .55); icon(k, 0, 0, 1, 1 - Math.min(1, G.t / 5) * .6); ctx.restore(); }); }
@@ -4654,7 +4868,9 @@ function bubble(x, y, what, s = 1, bob = true) {   // one speech-bubble style fo
   ctx.restore();
 }
 function bar(x, y, k, c) { ctx.fillStyle = 'rgba(20,14,30,.7)'; ctx.fillRect(x - 21, y - 1, 42, 7); ctx.fillStyle = c; ctx.fillRect(x - 20, y, 40 * clamp(k, 0, 1), 5); }
+function drawMeRing(x, y) { if (crowd() && isPicked(ME)) { ctx.strokeStyle = '#ffe27a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(x, y + 4, 14, 7, 0, 0, TAU); ctx.stroke(); } }
 function drawMe(px, py, A) {
+  drawMeRing(px, py);
   let name = g.face === 'front' ? 'pfront' : 'pback', fr = 0;
   if (A && A.target && ['chop', 'saw', 'split', 'pick', 'cook', 'mine', 'gather', 'till', 'plant', 'harvest'].includes(A.kind)) {   // step in to the work: the axe meets the trunk
     const [tx, ty] = toW(A.target.i, A.target.j), k = (A.kind === 'chop' && A.target.kind === 'big' ? .42 : .36) + (WORK_NEW && ['chop', 'mine', 'till'].includes(A.kind) && A.t < .1 ? .05 : 0); px += (tx - px) * k; py += (ty - py) * k;
@@ -4718,7 +4934,7 @@ const folkSave = f => ({ name: f.name, look: f.look, i: Math.round(f.i), j: Math
 function worldIn(W0, pi, pj) {   // put a world (map and things) in place and stand at (pi, pj)
   g.map = W0.map; g.obj = W0.obj; g.veins = W0.veins || []; g.fields = W0.fields;
   g.fire = g.obj.find(o => o.kind === 'fire') || null; g.hut = g.obj.find(o => o.kind === 'hut') || null; g.bench = g.obj.find(o => o.kind === 'bench') || null; g.store = g.obj.find(o => o.kind === 'store') || null; g.table = g.obj.find(o => o.kind === 'table') || null;
-  g.occ = null; MINI = null; g.pi = pi; g.pj = pj; g.path = []; g.then = null; g.act = null; g.place = false; g.menu = false; g.sel = null; g.gather = null; g.chase = null; g.moveObj = null; g.inside = null;
+  g.occ = null; MINI = null; g.pi = pi; g.pj = pj; g.path = []; g.then = null; g.act = null; g.place = false; g.menu = false; g.picks = [ME]; g.gather = null; g.chase = null; g.moveObj = null; g.inside = null;
   const [x, y] = toW(pi, pj); g.camX = x; g.camY = y - 40;
 }
 function setSail(id) {            // load food, leave the village as it is, and sail alone to another island
@@ -5065,9 +5281,9 @@ const BUILD = [
   { id: 'table', name: '식탁', cost: '작업대에서', spr: 'table', fr: 0, k: 1, show: () => g.inv.table > 0 || !!g.table, can: () => g.inv.table > 0 && !g.table, why: () => '식탁은 작업대에서 만들어요', hint: '식탁 놓을 자리를 탭하세요 (모닥불 가까이)' },
   { id: 'well', name: '우물', cost: `돌 ${WELL_COST.stone} · 통나무 ${WELL_COST.wood}`, spr: 'well', fr: 0, k: .8, show: () => g.stage >= 2, can: () => !g.obj.some(o => o.kind === 'well') && g.tools.pick && g.inv.stone >= WELL_COST.stone && g.inv.wood >= WELL_COST.wood,
     why: () => g.obj.some(o => o.kind === 'well') ? '우물은 하나면 충분해요' : !g.tools.pick ? '곡괭이로 파야 해요' : `돌 ${WELL_COST.stone}, 통나무 ${WELL_COST.wood}이 필요해요`, hint: '우물 팔 자리를 탭하세요 (마을 가까이)' },
-  { id: 'pond', name: '양어장', cost: `한 칸 돌 ${POND.cost.stone} · 통나무 ${POND.cost.wood}`, spr: 'pondt', fr: 2, k: 1.1, show: () => g.tools.net, can: () => g.tools.pick && g.inv.stone >= POND.cost.stone && g.inv.wood >= POND.cost.wood,
+  { id: 'pond', name: '양어장', cost: `한 칸 돌 ${POND.cost.stone} · 통나무 ${POND.cost.wood}`, spr: 'pondt', fr: 2, k: 1.1, show: () => g.tools.net, can: () => g.tools.pick && (!AUTO.on || (g.inv.stone >= POND.cost.stone && g.inv.wood >= POND.cost.wood)),
     why: () => !g.tools.pick ? '곡괭이로 파야 해요' : `한 칸에 돌 ${POND.cost.stone}, 통나무 ${POND.cost.wood}이 필요해요`, hint: '양어장 칸을 탭하세요 · 옆 칸을 이어서 탭하면 하나로 넓어져요' },
-  { id: 'fence', name: '울타리', cost: '통나무 1', spr: 'fence', fr: 0, k: 1.1, show: () => g.got.hut, can: () => g.inv.wood >= 1, why: () => '통나무가 필요해요', hint: '울타리 칠 곳을 탭하거나 손가락으로 쭉 그어 표시해요 (다시 탭하면 지우기) · 다 했으면 짓기 버튼, 한 칸씩 가서 세워요' },
+  { id: 'fence', name: '울타리', cost: '통나무 1', spr: 'fence', fr: 0, k: 1.1, show: () => g.got.hut, can: () => !AUTO.on || g.inv.wood >= 1, why: () => '통나무가 필요해요', hint: '울타리 칠 곳을 탭하거나 손가락으로 쭉 그어 표시해요 (다시 탭하면 지우기) · 다 했으면 짓기 버튼, 한 칸씩 가서 세워요' },
   { id: 'coop', name: '닭장', cost: `통나무 ${COOP.cost.wood} · 돌 ${COOP.cost.stone}`, spr: null, draw: (x, y) => { ctx.save(); ctx.translate(x, y + 22); ctx.scale(.8, .8); drawCoopShape(0, 0, 1, 0); ctx.restore(); }, k: 1, show: () => FEAT.coop && g.stage >= 3,
     can: () => g.inv.wood >= COOP.cost.wood && g.inv.stone >= COOP.cost.stone, why: () => `통나무 ${COOP.cost.wood}, 돌 ${COOP.cost.stone}이 필요해요`, hint: '닭장 놓을 곳을 탭하세요 (닭이 둘레 3칸 안에서 놀아요)' },
   { id: 'mill', name: '풍차', cost: costStr(BIG.mill.cost), spr: null, draw: (x, y) => { ctx.save(); ctx.translate(x, y + 14); ctx.scale(.16, .16); spr('mill', 3, 0, 0); spr('sails', 1, -1, 2 - 119); ctx.restore(); }, k: 1, show: () => g.stage >= 3 || g.obj.some(o => o.kind === 'mill'),
@@ -5079,8 +5295,8 @@ const BUILD = [
     why: () => g.obj.some(o => o.kind === 'harbor') ? '항구는 하나면 충분해요' : g.folk.length + 1 < BIG.harbor.crew ? `혼자서는 못 지어요 · 주민이 ${BIG.harbor.crew - 1}명은 있어야 해요 (오두막 → 주민 부르기)` : `${iga(costStr(BIG.harbor.cost))} 필요해요 (지금 통나무 ${g.inv.wood}, 돌 ${g.inv.stone}, 금 ${g.inv.gold})`,
     hint: `항구 자리를 탭하세요 (바다에 닿은 모래밭 2×2칸 · ${BIG.harbor.crew}명이 함께 지어요)` },
   { id: 'lamp', name: '전등', cost: `${costStr(LAMP.cost)} · 장작 없이`, spr: null, draw: (x, y) => { ctx.save(); ctx.translate(x, y + 18); ctx.scale(.6, .6); spr('lamp', 1, 0, 0); ctx.restore(); }, k: 1, show: () => !!millOn(),
-    can: () => g.inv.stone >= LAMP.cost.stone && g.obj.filter(o => o.kind === 'lamp').length < lampMax(),
-    why: () => g.obj.filter(o => o.kind === 'lamp').length >= lampMax() ? `전등은 풍차 하나에 ${LAMP.max}개씩, 지금은 ${lampMax()}개까지예요 · 풍차를 더 지으면 늘어요` : `돌 ${LAMP.cost.stone}개가 필요해요`,
+    can: () => (!AUTO.on || g.inv.stone >= LAMP.cost.stone) && lampsUsed() < lampMax(),
+    why: () => lampsUsed() >= lampMax() ? `전등은 풍차 하나에 ${LAMP.max}개씩, 지금은 ${lampMax()}개까지예요 · 풍차를 더 지으면 늘어요` : `돌 ${LAMP.cost.stone}개가 필요해요`,
     hint: `전등 세울 곳을 탭하세요 (어느 풍차든 ${LAMP.reach}칸 안 · 세운 전등을 탭하면 뽑아요)` },
   { id: 'torch', name: '횃불', cost: `장작 ${TORCH.cost}`, spr: null, draw: (x, y) => drawTorch(x, y + 30, .9, true), k: 1, show: () => !!g.got.fire, can: () => g.inv.split >= TORCH.cost && g.obj.filter(o => o.kind === 'torch').length < TORCH.max,
     why: () => g.obj.filter(o => o.kind === 'torch').length >= TORCH.max ? `횃불은 ${TORCH.max}개까지예요` : `장작 ${TORCH.cost}개가 필요해요. 통나무를 모탕에서 패요`, hint: '횃불 꽂을 곳을 탭하세요 (밤에 주변이 밝아져요 · 꽂힌 횃불을 탭하면 뽑아요)' },
@@ -5094,6 +5310,11 @@ const BUILD = [
   { id: 'clear', name: '치우기', cost: '울타리 · 밭 · 양어장', spr: null, draw: (x, y) => drawClearIcon(x, y), k: 1, show: () => !!(g.got.hut || g.stage >= 2), can: () => true,
     why: () => '', hint: '치울 울타리·문·밭·양어장을 탭하세요 (빈 땅을 탭하면 끝나요)' },
 ];
+function lineHint(k) {           // how to lay out a row, the way this screen does it
+  const what = { fence: '울타리 칠 곳을', farm: '밭으로 만들 풀밭을', pond: '양어장 칸을', lamp: '전등 세울 길을' }[k], box = k === 'farm' || k === 'pond' ? ' (비스듬히 끌면 네모로 채워요)' : k === 'lamp' ? ' (4칸마다 하나씩)' : '';
+  return MOUSE.on ? `${what} 끌어서 여러 칸 예약해요${box} · Shift를 누른 채 놓으면 계속 · 예약을 다시 끌면 지워요 · 재료가 모자라도 놓아 두면 모이는 대로 지어요`
+    : `${what} 손가락으로 끌어 여러 칸 예약해요${box} · 예약한 칸을 다시 끌면 지워요 · 다 했으면 짓기 버튼`;
+}
 function drawClearIcon(x, y) {        // a fence post with a red cross over it
   ctx.save(); ctx.translate(x, y + 24); ctx.scale(.8, .8); spr('fence', 0, 0, 0); ctx.restore();
   ctx.strokeStyle = '#e5484d'; ctx.lineWidth = 4; ctx.lineCap = 'round';
@@ -5345,7 +5566,7 @@ function hud(tod) {
       ctx.textAlign = 'center'; txt(b.name, x + w / 2, y + 18, 14, ok ? '#fff' : 'rgba(255,255,255,.5)'); txt(mv ? '↔ 옮기기' : typeof b.cost === 'function' ? b.cost() : b.cost, x + w / 2, y + 76, 10.5, mv ? '#9ad0ff' : ok ? '#ffe27a' : '#ff9a8a', '"Noto Sans KR", sans-serif'); });
   drawGuide(); drawHover();
   // message
-  if (g.sel && !g.card && !g.menu) { ctx.textAlign = 'center'; txt(`${g.sel.name}에게 맡길 일: 일할 곳을 탭 · ${josa(g.sel.name)} 다시 탭하면 취소`, W / 2, y0 - 22, 12.5, '#ffe27a', '"Noto Sans KR", sans-serif'); }
+  if (pickedFolk().length && !g.card && !g.menu && !g.place && !(g.msg && g.msg.txt && g.t - g.msg.t < 3)) { ctx.textAlign = 'center'; const F = pickedFolk(); txt(`${F.length === 1 ? F[0].name : `${F.length}명`} 고름 · ${MOUSE.on ? '오른쪽 클릭: 일 맡기기 · Esc 풀기' : '일할 곳을 탭 · 다시 탭하면 빼기'}`, W / 2, y0 - 22, 12.5, '#ffe27a', '"Noto Sans KR", sans-serif'); }
   if (AUTO.on && AUTO.note) { ctx.textAlign = 'center'; txt(`🤖 ${AUTO.note}`, W / 2, y0 - 40, 13, '#bfe6ff', '"Noto Sans KR", sans-serif'); }
   if (!g.card && !g.menu && !g.book) drawTour(g.inside ? BY - 134 : y0 - 62);
   { const T = g.msg && g.msg.txt, life = T ? 3 + Math.max(0, T.length - 30) / 18 : 0;     // long messages stay longer and wrap onto two lines
@@ -5451,6 +5672,8 @@ function bookData() {
     { name: '건물', items: BUILD.map(b => ({ ic: [b.spr || 'items', b.spr ? b.fr : 6], name: b.name, lines: [`비용: ${b.cost}`, BOOK_DESC[b.id] || ''] })).concat([{ ic: sp('block'), name: '모탕', lines: ['처음부터 있어요. 통나무를 장작으로 패요.'] }]) },
     { name: '만들기', items: CRAFT.map(c => ({ ic: [c.spr, c.fr], name: c.name, lines: [`재료: ${costTxt(c.need)}`, BOOK_DESC[c.id] || ''] })) },
     { name: '주민', items: [
+      { ic: sp('vfront', 0), name: '고르기와 시키기', lines: ['먼저 사람을 고르고, 그다음 일할 곳을 가리켜요. 아무도 고르지 않으면 내가 골라져 있어요.', '컴퓨터: 왼쪽 클릭으로 한 사람, 끌어서 상자로 여럿, Shift+클릭으로 더하거나 빼기, 더블 클릭으로 같은 일 하는 사람 모두, Ctrl+A로 모두. 고른 뒤 일할 곳을 오른쪽 클릭해요. 빈 땅 왼쪽 클릭·Esc는 고르기 풀기.', 'Ctrl+1~4로 지금 고른 사람을 무리로 저장하고, 1~4를 누르면 다시 골라요(두 번 빨리 누르면 그쪽을 봐요). 방향키나 화면 가장자리의 마우스로 화면을 옮기고, 오른쪽 버튼을 끌어도 옮겨져요. WASD는 나를 걷게 해요.', '폰: 사람을 탭하면 고르고, 다른 사람을 탭하면 더해져요. 일할 곳을 탭하면 고른 사람들이 가요.', '여럿에게 나무를 맡기면 서로 다른 나무를 베고, 빈 땅으로 보내면 한 칸씩 떨어져 서요.'] },
+      { ic: sp('fence', 0), name: '줄지어 짓기와 예약', lines: ['울타리·밭·양어장·전등은 짓기에서 고른 뒤 끌면 여러 칸을 한 번에 놓아요. 밭과 양어장은 비스듬히 끌면 네모로 채워지고, 전등은 4칸마다 하나씩 서요.', '끄는 동안 놓을 수 있는 칸은 초록, 못 놓는 칸은 빨강으로 보이고, 칸 수와 드는 재료가 옆에 떠요.', '놓은 칸은 짓기 예약이에요(말뚝). 재료는 지을 때 들고, 모자라면 빨간 리본이 달린 채 기다렸다가 재료가 모이는 대로 지어요.', '컴퓨터에선 Shift를 누른 채 놓으면 계속 놓고, 그냥 놓으면 끝나요. 끝나면 고른 사람이 가서 지어요(아무도 안 골랐으면 나).', '주민을 고르고 예약한 칸을 가리키면 짓기를 맡아 예약한 칸을 차례로 지어요. 예약을 같은 카드로 다시 끌면 지워지고, 낸 재료는 돌려받아요.'] },
       { ic: sp('vfront', 0), name: '부르기', lines: [`오두막 → 주민 부르기. 한 명 늘 때마다 더 들어요: ${CALLS.map((C, k) => `${k + 1}번째 ${callStr(C)}`).join(' / ')}. ${MAX_FOLK}명까지(${NAMES.join(', ')}).`, `주민 한 명은 하루에 식량 ${Math.round(HUNGER.folkWork * DAY * .75 / YIELD.folkEat * 10) / 10}쯤 먹어요. 사람이 늘면 나무보다 밭과 낚시에 손이 더 가야 해요.`, '주민을 탭하고 일할 곳을 탭하면 그 근처에서 계속 일해요.'] },
       { ic: it(14), name: '배와 일 속도', lines: [`일할 때 1초에 ${HUNGER.folkWork}, 쉬면 ${HUNGER.folkIdle}씩 배가 줄어요. ${HUNGER.folkEatBelow} 아래면 창고로 가서 식량을 먹어요. 하나에 배 +${YIELD.folkEat}, 배가 70이 안 되면 하나 더(최대 2개). 식량이 없으면 날생선(배 +${YIELD.folkEat / 2})이라도 먹어요.`, '배 80 이상 115% · 50 이상 100% · 25 이상 75% · 25 미만 50% · 0이면 30%. 겨울에 굶은 채 90초면 섬을 떠나요.', `목도 있어서, ${WATER.folkBelow} 아래면 가까운 우물이나 샘으로 마시러 가요. 목이 마를수록 일이 느려져요.`] },
       { ic: it(0), name: '기다리는 동안 거들기', lines: ['맡은 일이 잠깐 없으면(당근이 자라는 중, 겨울 열매, 물고기가 자라는 중, 구울 생선 없음) 10초쯤 뒤 마을 가까이에서 나무를 하거나, 통나무가 쌓였으면 장작을 패요.', '맡은 일이 다시 생기면 곧바로 돌아가요. 일을 바꾸고 싶으면 주민을 탭해 다른 곳을 맡겨요.'] },
@@ -5520,18 +5743,28 @@ const ptrs = new Map(); let drag = null, pinch = null;
 cv.addEventListener('pointerdown', e => {
   audio(); try { cv.setPointerCapture(e.pointerId); } catch (er) {} const x = toX(e), y = toY(e); ptrs.set(e.pointerId, [x, y]);
   if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, z: Z }; drag = null; return; }
-  if (ptrs.size === 1) drag = { fence: g.place === 'fence' && !g.card && !g.book && !g.menu && y < BY && y > 62, x0: x, y0: y, lx: x, ly: y, moved: false, book: !!g.book && y > BOOK_TOP, world: !g.book && !g.card && (y < BY || x < BX0 || x > BXR) && !(g.menu && cardRects().some(r => x > r.x && x < r.x + r.w && y > r.y && y < r.y + 84)) };
+  MOUSE.on = e.pointerType === 'mouse'; PT.btn = e.button; PT.shift = e.shiftKey; PT.mouse = MOUSE.on;
+  if (ptrs.size === 1 && MOUSE.on && e.button !== 0) { drag = { pan: true, right: e.button === 2, x0: x, y0: y, lx: x, ly: y, moved: false }; return; }   // right or middle button: drag slides the view, a right click sends
+  const inWorld = !g.card && !g.book && !g.menu && y < BY && y > 62 && !viewButtons().some(b => x > b.x - 4 && x < b.x + b.w + 4 && y > b.y - 4 && y < b.y + b.h + 4) && !miniTile(x, y);
+  if (ptrs.size === 1) drag = { fence: false, line: !!g.place && LINE.has(g.place) && !AUTO.on && !g.away && inWorld, box: MOUSE.on && !g.place && crowd() && !AUTO.on && !g.sleep && !g.inside && inWorld, x0: x, y0: y, lx: x, ly: y, moved: false, book: !!g.book && y > BOOK_TOP, world: !g.book && !g.card && (y < BY || x < BX0 || x > BXR) && !(g.menu && cardRects().some(r => x > r.x && x < r.x + r.w && y > r.y && y < r.y + 84)) };
 });
 cv.addEventListener('pointermove', e => {
   if (!ptrs.has(e.pointerId)) return; const x = toX(e), y = toY(e); ptrs.set(e.pointerId, [x, y]);
   if (pinch && ptrs.size >= 2) { const [a, b] = [...ptrs.values()]; setZoom(pinch.z * Math.hypot(a[0] - b[0], a[1] - b[1]) / pinch.d); return; }
   if (drag && drag.book) { if (!drag.moved && Math.abs(y - drag.y0) > 6) drag.moved = true; if (drag.moved) { g.book.scroll -= y - drag.ly; drag.ly = y; } return; }
-  if (!drag || !(drag.world || drag.fence)) return;
-  if (!drag.moved && Math.hypot(x - drag.x0, y - drag.y0) > 12) drag.moved = true;
-  if (drag.moved && drag.fence) { if (!drag.ft) fenceDrag(drag.x0, drag.y0); fenceDrag(x, y); return; }
+  if (drag && drag.pan) { if (!drag.moved && Math.hypot(x - drag.x0, y - drag.y0) > 8) drag.moved = true; if (drag.moved) { g.camX -= (x - drag.lx) / Z; g.camY -= (y - drag.ly) / Z; g.freeCam = true; drag.lx = x; drag.ly = y; } return; }
+  if (!drag || !(drag.world || drag.line || drag.box)) return;
+  if (!drag.moved && Math.hypot(x - drag.x0, y - drag.y0) > (MOUSE.on ? 6 : 12)) drag.moved = true;
+  if (drag.moved && drag.line) { lineDrag(x, y); return; }
+  if (drag.moved && drag.box) { drag.lx = x; drag.ly = y; return; }
   if (drag.moved) { g.camX -= (x - drag.lx) / Z; g.camY -= (y - drag.ly) / Z; g.freeCam = true; drag.lx = x; drag.ly = y; }
 });
-const lift = e => { ptrs.delete(e.pointerId); if (pinch) { if (!ptrs.size) pinch = null; drag = null; return; } const d = drag; drag = null; if (d && !d.moved && e.type === 'pointerup') onTap(d.x0, d.y0); };
+const lift = e => { ptrs.delete(e.pointerId); if (pinch) { if (!ptrs.size) pinch = null; drag = null; return; } const d = drag; drag = null; if (!d || e.type !== 'pointerup') return; PT.shift = e.shiftKey;
+  if (d.pan) { if (d.right && !d.moved) rightClick(d.x0, d.y0); return; }
+  if (d.moved && d.line) { if (d.tiles && g.place) lineCommit(g.place, d.tiles, d.erase); return; }
+  if (d.moved && d.box) return boxPick(d.x0, d.y0, d.lx, d.ly, e.shiftKey);
+  if (!d.moved) onTap(d.x0, d.y0); };
+cv.addEventListener('contextmenu', e => e.preventDefault());
 cv.addEventListener('pointerup', lift); cv.addEventListener('pointercancel', lift);
 cv.addEventListener('wheel', e => { e.preventDefault(); if (g.book) { g.book.scroll += e.deltaY; return; } setZoom(Z * (e.deltaY < 0 ? 1.12 : 1 / 1.12)); }, { passive: false });
 function onTap(x, y) {
@@ -5562,18 +5795,18 @@ function onTap(x, y) {
   if (hitC) {                                                      // the build / craft / hut cards
     const b = hitC.b, kind = g.menu; g.menu = false;
     const mv = kind === 'build' && moveOf[b.id] && moveOf[b.id]();
-    if (mv) { if (g.act && g.act.target === mv) g.act = null; g.place = b.id; g.moveObj = mv; return say(MOVE_HINT[b.id]); }
+    if (mv) { if (g.act && g.act.target === mv) g.act = null; g.place = b.id; g.moveObj = mv; g.pin = null; return say(MOVE_HINT[b.id]); }
     if (!b.can()) { FX.no(); return say(b.why()); }
     uiSnd('select-soft');
     if (kind === 'hut' || kind === 'pond' || kind === 'coop' || kind === 'mill' || kind === 'harbor' || b.run) return b.run();
     if (kind === 'craft') { for (const [k, v] of Object.entries(b.need)) g.inv[k] -= v; startAct('craft', g.bench, { tool: b.id }); return say(`${josa(b.name)} 만드는 중… 뚝딱`); }
-    g.place = b.id; return say(b.hint);
+    g.place = b.id; g.pin = null; return say(LINE.has(b.id) && !AUTO.on ? lineHint(b.id) : b.hint);
   }
   if (g.menu) { g.menu = false; }
   if (y > y0 && x > BX0 && x < BXR) {                              // the bottom bar
-    if (x > BXR - 70) { if (g.place) { const was = g.place; if (was === 'fence' || was === 'gate') kickPlans(); g.place = false; g.pondChain = false; g.moveObj = null; uiSnd('menu-close'); return say(was === 'fence' ? '울타리 치기 끝!' : was === 'pond' ? '양어장 칸 놓기 끝! 다 파면 물을 부어요' : '취소했어요'); } uiSnd('menu-open'); g.menu = 'build'; return; }
+    if (x > BXR - 70) { if (g.place) { const was = g.place; g.place = false; g.pondChain = false; g.moveObj = null; g.pin = null; if (LINE.has(was) || was === 'gate') { if (AUTO.on) kickPlans(); else startPlans(); } uiSnd('menu-close'); const left = plans().filter(o => o.what === was || (was === 'fence' && o.what === 'gate')).length; return say(LINE.has(was) ? (left ? `${planInfo(was).name} 놓기 끝 · 예약 ${left}칸을 차례로 지어요` : `${planInfo(was).name} 놓기 끝!`) : '취소했어요'); } uiSnd('menu-open'); g.menu = 'build'; return; }
     const S = slotAt(x, y); if (!S) return; const [k, name, tool] = S; uiSnd('click-soft', .6);
-    if (k === 'spear' && g.sel) { const f = g.sel; if (!g.inv.spear) return say('창이 없어요 — 작업대에서 만들어요'); g.inv.spear--; g.sel = null;
+    if (k === 'spear' && pickedFolk().length) { const f = pickedFolk()[0]; if (!g.inv.spear) return say('창이 없어요 — 작업대에서 만들어요'); g.inv.spear--; g.picks = g.picks.filter(q => q !== f);
       f.job = { kind: 'hunt', ai: Math.round(f.i), aj: Math.round(f.j) }; f.act = null; f.path = []; f.then = null; f.flee = false; f.running = false; f.think = 0; g.got.job = true; FX.got(); return say(`${f.name}: 창을 받았어요! 낮엔 덫 사냥, 밤엔 여기서 늑대를 잡을게요`); }
     if (tool) return say(g.tools[k] ? ({ pick: `곡괭이: 바위를 탭하면 돌을 캐요 · 남은 ${toolHp('pick')}/${TOOL.pick}번`, hoe: `괭이: 짓기 → 밭 일구기 · 남은 ${toolHp('hoe')}/${TOOL.hoe}번`, net: '그물: 물을 탭하면 던져요 (2~3마리)' }[k]) : k === 'hoe' ? '괭이: 작업대에서 만들어요 (없으면 밭을 손으로 3배 오래 일궈요)' : `${name}: 작업대에서 만들어요`);
     const tip = { gold: '금! 반짝반짝, 소중히 모아 둬요', spear: '창: 주민을 탭한 뒤 이 칸을 탭하면 그 자리에서 사냥꾼이 돼요', wine: '포도주: 고기와 함께 저녁 식탁에 오르면 마을 잔치!', wood: '통나무는 모탕에서 장작으로 패요', split: '장작으로 모닥불을 피우거나 불에 넣어요', stone: '돌: 곡괭이·괭이 재료예요', fish: null, gold: '금! 반짝반짝, 소중히 모아 둬요', seed: '씨앗: 일군 밭을 탭하면 심어요' }[k];
@@ -5585,8 +5818,7 @@ function onTap(x, y) {
   }
   if (g.inside && y < BY) { if (AUTO.on) return autoToggle(); return tapInside(x, y); }
   if (AUTO.on && y < BY) { if (performance.now() - (AUTO.cardShut || 0) < 900) return; autoToggle(); }   // a tap meant for a card that auto play just closed is not a stop
-  const [wx, wy] = wld(x, y);
-  tapWorld(wx, wy + 10);
+  worldTap(x, y);
 }
 function pickFish() { let r = Math.random() * FISH.reduce((a, f) => a + f.w, 0); for (const f of FISH) if ((r -= f.w) < 0) return f; return FISH[0]; }
 
@@ -5595,27 +5827,34 @@ const KEYS = new Set(), FINE = typeof matchMedia === 'function' && matchMedia('(
 let hover = null;
 const slotXY = c => [BX0 + 6 + c * SW + SW / 2, BY + 24];
 addEventListener('keydown', e => {
+  if (e.key === 'Shift') PT.shift = true;
+  if ((e.ctrlKey || e.metaKey) && e.code === 'KeyA' && crowd() && !g.card && !g.book) { e.preventDefault(); g.picks = [ME, ...g.folk]; return say(pickLine()); }
+  if (e.ctrlKey && /^Digit[1-4]$/.test(e.code) && crowd() && !g.card && !g.book) { e.preventDefault(); const n = e.code.slice(5); GROUPS[n] = picks().slice(); return say(`${n}번 무리로 저장했어요 (${GROUPS[n].map(p => p === ME ? '나' : p.name).join(' · ')}) · ${n}을 누르면 다시 골라요`); }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const c = e.code; audio();
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(c)) e.preventDefault();
-  if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(c)) { KEYS.add(c); return; }
+  if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(c)) { KEYS.add(c); return; }   // WASD walks me, the arrows slide the view
   if (e.repeat) return;
-  if (c === 'Escape') { if (g.book) g.book = null; else if (g.card && !g.card.btns) g.card = null; else if (g.menu) g.menu = false; else if (g.place) onTap(BXR - 39, BY + 40); else if (g.sel) { g.sel = null; say('선택을 풀었어요'); } else if (g.card && g.card.keep) { const B = g.card.btns, E = g.card.esc; g.card = null; (E || B[0][1])(); } else if (!g.card) menuCard(); return; }
+  if (c === 'Escape') { if (g.book) g.book = null; else if (g.card && !g.card.btns) g.card = null; else if (g.menu) g.menu = false; else if (g.place) onTap(BXR - 39, BY + 40); else if (pickedFolk().length) unpick(); else if (g.card && g.card.keep) { const B = g.card.btns, E = g.card.esc; g.card = null; (E || B[0][1])(); } else if (!g.card) menuCard(); return; }
   if (g.card) { if ((c === 'Enter' || c === 'Space') && !g.card.btns) g.card = null; else if (g.card.btns && /^Digit[1-4]$/.test(c) && cardArmed()) { const n = +c.slice(5) - 1, B = g.card.btns; if (B[n]) { g.card = null; B[n][1](); } } return; }
   if (g.book) return;
-  const d = /^Digit([1-7])$/.exec(c); if (d) return onTap(...slotXY(+d[1] - 1));
+  const d = /^Digit([1-7])$/.exec(c);
+  if (d && GROUPS[d[1]] && crowd()) { const G = GROUPS[d[1]].filter(p => p === ME || g.folk.includes(p)); if (G.length) { const now = performance.now(), again = PICKT.grp === d[1] && now - PICKT.gt < 450; PICKT.grp = d[1]; PICKT.gt = now; g.picks = G.slice();
+      if (again) { const f = G.find(p => p !== ME); const [x, y] = f ? toW(f.i, f.j) : toW(g.pi, g.pj); g.camX = x; g.camY = y - 40; g.freeCam = true; }   // twice quickly: look at them
+      return say(`${d[1]}번 무리 · ${pickLine()}`); } }
+  if (d) return onTap(...slotXY(+d[1] - 1));
   if (c === 'KeyB') return onTap(BXR - 39, BY + 40);
   if (c === 'Space' && g.act && g.act.kind === 'fish') return onTap(W / 2, H / 2);
   if (c === 'KeyC') { g.freeCam = false; return; }
   if (c === 'Equal' || c === 'NumpadAdd') return setZoom(Z * 1.25);
   if (c === 'Minus' || c === 'NumpadSubtract') return setZoom(Z / 1.25);
 });
-addEventListener('keyup', e => KEYS.delete(e.code)); addEventListener('blur', () => KEYS.clear());
-function keyMove() {           // WASD / arrows: one tile at a time, queued so walking is smooth
-  if (!KEYS.size || g.card || g.book || g.sleep || AUTO.on) return;
+addEventListener('keyup', e => { KEYS.delete(e.code); if (e.key === 'Shift') PT.shift = false; }); addEventListener('blur', () => KEYS.clear());
+function keyMove() {           // WASD: one tile at a time, queued so walking is smooth
+  if (!['KeyW', 'KeyA', 'KeyS', 'KeyD'].some(c => KEYS.has(c)) || g.card || g.book || g.sleep || AUTO.on) return;
   const k = c => KEYS.has(c); let di = 0, dj = 0;
-  if (k('KeyW') || k('ArrowUp')) { di--; dj--; } if (k('KeyS') || k('ArrowDown')) { di++; dj++; }
-  if (k('KeyD') || k('ArrowRight')) { di++; dj--; } if (k('KeyA') || k('ArrowLeft')) { di--; dj++; }
+  if (k('KeyW')) { di--; dj--; } if (k('KeyS')) { di++; dj++; }
+  if (k('KeyD')) { di++; dj--; } if (k('KeyA')) { di--; dj++; }
   di = Math.sign(di); dj = Math.sign(dj); if (!di && !dj) return;
   if (!g.kp && g.path.length) { g.path = g.path.slice(0, 1); g.then = null; g.act = null; g.kp = true; }   // a key takes over a walk you tapped
   if (g.path.length > 1) return;
@@ -5636,8 +5875,10 @@ function hoverName(x, y) {      // what the mouse is over, in a word
   return isWater(g, i, j) ? '물 (낚시)' : null;
 }
 function drawHover() {
-  if (FINE && W > 560 && BX0 > 300 && !g.card && !g.book) { ctx.textAlign = 'left'; const f = '"Noto Sans KR", sans-serif', c = 'rgba(255,255,255,.75)'; ctx.fillStyle = 'rgba(20,14,30,.5)'; ctx.beginPath(); ctx.roundRect(8, BY + 34, Math.min(BX0 - 20, 270), 44, 10); ctx.fill(); txt('⌨ WASD 이동 · 1~7 가방 · B 짓기', 16, BY + 50, 11, c, f); txt('스페이스 낚아채기 · C 내 위치 · 휠 확대', 16, BY + 68, 11, c, f); }
-  if (!hover || g.card || g.book || g.menu || drag) return; const [hx, hy] = hover;
+  if (FINE && W > 560 && BX0 > 300 && !g.card && !g.book) { ctx.textAlign = 'left'; const f = '"Noto Sans KR", sans-serif', c = 'rgba(255,255,255,.75)'; ctx.fillStyle = 'rgba(20,14,30,.5)'; ctx.beginPath(); ctx.roundRect(8, BY + 34, Math.min(BX0 - 20, 270), 44, 10); ctx.fill(); if (crowd()) { txt('왼쪽 클릭·끌기: 고르기 · 오른쪽 클릭: 시키기', 16, BY + 50, 11, c, f); txt('Ctrl+A 모두 · Ctrl+1~4 무리 · 방향키 화면', 16, BY + 68, 11, c, f); }
+    else { txt('⌨ WASD 이동 · 방향키 화면 · 1~7 가방 · B 짓기', 16, BY + 50, 11, c, f); txt('스페이스 낚아채기 · C 내 위치 · 휠 확대', 16, BY + 68, 11, c, f); } }
+  drawPicks();
+  if (!hover || g.card || g.book || g.menu || drag || g.place) return; const [hx, hy] = hover;
   if (viewButtons().some(b => hx >= b.x - 4 && hx <= b.x + b.w + 4 && hy >= b.y - 4 && hy <= b.y + b.h + 4) || miniTile(hx, hy)) return;   // over a button or the map: nothing behind it counts
   const n = hoverName(hx, hy); if (!n) return;
   ctx.font = '700 12px "Noto Sans KR", sans-serif'; const tw = ctx.measureText(n).width + 16, th = 22, left = hx > W - 140;   // near the right-hand buttons the tag opens to the left of the pointer
@@ -5648,13 +5889,14 @@ function drawHover() {
 }
 cv.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') hover = [toX(e), toY(e)]; });
 cv.addEventListener('pointerleave', () => { hover = null; });
+addEventListener('blur', () => { PT.shift = false; });
 
 // ---------- loop ----------
 let last = performance.now();
 // a card that pops up while you sleep must not freeze the night: update keeps running while g.sleep
-function frame(now) { const dt = Math.min(.05, (now - last) / 1000); last = now; keyMove(); try { ambTick(dt); } catch (e) {} for (let k = 0; k < (AUTO.on ? AUTO.speed : 1); k++) { if (g.book) break; if (!g.card || g.sleep) update(dt); else if (AUTO.on) autoTick(dt); } draw(); requestAnimationFrame(frame); }
+function frame(now) { const dt = Math.min(.05, (now - last) / 1000); last = now; keyMove(); edgePan(dt); try { ambTick(dt); } catch (e) {} for (let k = 0; k < (AUTO.on ? AUTO.speed : 1); k++) { if (g.book) break; if (!g.card || g.sleep) update(dt); else if (AUTO.on) autoTick(dt); } draw(); requestAnimationFrame(frame); }
 requestAnimationFrame(frame);
-window.__isl = { setAC: a => { AC = a; AB = null; MG = null; }, ambTick, scr, skipTo2, guideTarget, folkHiding, fishAt, interact, pondGroups, menuCards, restRain, migratePond, trySleepX: h => trySleep(h), freeSpot, spawnBoar, openBook, bookData, AUTO, autoToggle, get g() { return g; }, get Z() { return Z; }, skipTo3, skipTo4, hunt, tryKill, safeAt, cards: () => cardRects().map(r => ({ id: r.b.id, x: r.x, y: r.y })), callFolk, foodPts, isWater, update, tapWorld, toW, besideTile, blocked, save, load, skipTo2, startCard };
+window.__isl = { picks, order, worldTap, rightClick, boxPick, lineCommit, lineTiles, plans, nextPlan, startPlans, MOUSE, PT, GROUPS, setAC: a => { AC = a; AB = null; MG = null; }, ambTick, scr, skipTo2, guideTarget, folkHiding, fishAt, interact, pondGroups, menuCards, restRain, migratePond, trySleepX: h => trySleep(h), freeSpot, spawnBoar, openBook, bookData, AUTO, autoToggle, get g() { return g; }, get Z() { return Z; }, skipTo3, skipTo4, hunt, tryKill, safeAt, cards: () => cardRects().map(r => ({ id: r.b.id, x: r.x, y: r.y })), callFolk, foodPts, isWater, update, tapWorld, toW, besideTile, blocked, save, load, skipTo2, startCard };
 if (!load()) startIntro(); else titleCard();
 
 // keep 360x640 logic, fit the window, draw sharp on high-density screens
