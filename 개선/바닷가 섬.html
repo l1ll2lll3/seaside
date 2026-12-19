@@ -185,7 +185,7 @@ function besideTile(g, i, j, w = 1) {
 
 // ---------- state ----------
 const DAY = 420, NIGHT1 = 412;   // a day is 7 minutes: night from 5:40 (4:00 in winter) to 6:52
-const N0 = () => g && g.season === 'winter' ? 240 : g && g.day === 1 && g.stage === 1 ? 365 : 340;
+const N0 = () => g && g.season === 'winter' ? 240 : g && g.day === 1 && g.stage === 1 ? 300 : 340;   // the first day is short: fire and rain cover before dark
 const LUNCH = () => Math.round(N0() * .45);   // lunch time: a little before the middle of the day   // the very first day gets a longer afternoon
 const FISH = [{ n: '망둥어', w: 6, food: 30 }, { n: '전어', w: 4, food: 35 }, { n: '우럭', w: 1.5, food: 50 }];
 const GOALS = [
@@ -199,10 +199,39 @@ const GOALS2 = [
 const GOALS3 = [
   ['창고 짓기 (짓기 → 창고)', g => g.got.store], ['마을 옆에 우물 파기 (짓기 → 우물)', g => g.got.well], ['오두막을 탭해 주민 부르기', g => g.folk.length > 0], ['주민 탭 → 일할 곳 탭', g => g.got.job],
   ['작업대에서 식탁 만들기', g => g.got.table], [g => `주민 ${Math.min(g.folk.length, 3)}/3명`, g => g.folk.length >= 3], ['오두막 → 모두 모여 같이 먹기', g => g.got.feast]];
-const goalsOf = g => g.stage === 1 ? GOALS : g.stage === 2 ? GOALS2 : g.stage === 3 ? GOALS3 : GOALS4;
+const goalsOf = g => chapterGoals().map(G => [G[0], G[1]]);
+// a goal: [what it says, done?, why it matters, progress [have, need] or null]
+function chapterGoals(n = g.stage) {
+  const I = g.inv, G = g.got;
+  if (n === 1) return [['모닥불 피우기', g => !!G.fire, '해가 지면 추워져요'], ['비 가림 만들기', g => !!(g.fire && g.fire.canopy) || G.slept, '밤비에 불이 꺼지고 몸이 젖어요'], ['첫 밤 자기', g => !!G.slept, '비 가림 아래 모닥불 곁에서 자요']];
+  if (n === 2) return [['오두막 짓기', g => !!G.hut, '비바람을 막고 푹 쉬는 집이에요', g => g.hut ? [g.hut.prog, HUT_WORK] : null], ['작업대에서 곡괭이 만들기', g => !!(g.tools.pick || G.stone), '돌을 캐야 더 많은 걸 지어요'], ['첫 당근 거두기', g => G.carrot > 0, '밭에서 먹을 것이 나와요']];
+  if (n === 3) return [['창고 짓기', g => !!G.store, `재료를 ${STOCK.store}개씩 더 쌓아요`, g => { const S = g.obj.find(o => o.kind === 'store'); return S ? [S.prog, WORK.store] : null; }], [g => `주민 ${Math.min(g.folk.length, 3)}/3명`, g => g.folk.length >= 3, '일손이 늘면 마을이 커져요', g => [g.folk.length, 3]], ['식탁에 모여 같이 먹기', g => !!G.feast, '같이 먹으면 마을이 화목해져요']];
+  if (n === 4) return [[g => `식량 ${Math.min(I.food + (I.bread || 0) * MILL.meal, NEED.food)}/${NEED.food} 모아 두기`, g => I.food + (I.bread || 0) * MILL.meal >= NEED.food || g.season !== 'autumn', '겨울엔 밭이 얼고 열매가 없어요', g => [I.food + (I.bread || 0) * MILL.meal, NEED.food]],
+    [g => `장작 ${Math.min(I.split, NEED.split)}/${NEED.split} 모아 두기`, g => I.split >= NEED.split || g.season !== 'autumn', '긴 겨울밤 불을 지켜요', g => [I.split, NEED.split]], ['겨울옷 만들기', g => I.coat > 0 || g.season === 'spring', '밖에서 일해도 덜 추워요']];
+  if (n === 5) return [['항구 짓기', g => g.obj.some(o => o.kind === 'harbor' && o.prog >= BIG.harbor.work), '바다로 나갈 길이에요'], ['배 짓기', g => !!G.sailed || g.obj.some(o => o.kind === 'harbor' && o.ship && o.ship.prog >= BIG.ship.work), '다른 섬에 닿을 배예요'], [g => `지도 조각 ${Math.min(g.pieces || 0, PIECES)}/${PIECES}`, g => (g.pieces || 0) >= PIECES, '조각을 맞추면 등대섬 가는 길이 보여요', g => [g.pieces || 0, PIECES]]];
+  return [['등대섬에 큰 등대 세우기', g => g.obj.some(o => o.kind === 'lighthouse' && o.paid && o.prog >= LIGHT.work) || !!G.ending, '먼 바다에서도 보이는 불빛이에요'], ['등대에 불 밝히기', g => !!G.ending, '불빛을 보고 배가 와요']];
+}
+const CHAP = {
+  1: { name: '1장 표류', diary: ['1일째', '정신을 차려 보니 혼자예요. 같은 배에 탔던 네 사람은 보이지 않아요.', '울어도 소용없어요. 해가 지기 전에 불을 피우고, 비를 피할 자리부터 만들어요.'],
+    endTitle: '첫 아침', end: ['눈을 뜨니 바닷가에 부서진 배 조각이 떠밀려 와 있어요. 우리 배의 것이에요.', '다른 사람들도 어딘가 살아 있을지 몰라요. 오늘은 제대로 된 집부터 지어요.'] },
+  2: { name: '2장 정착', diary: ['2일째', '불 곁에서 잔 밤은 길었어요. 이 섬에서 한동안 살아야 해요.', '오두막을 짓고, 돌을 캐 연장을 만들고, 밭을 일궈요.'],
+    endTitle: '첫 수확', end: ['내 손으로 키운 당근으로 저녁상을 차렸어요.', '이제 혼자서도 살 수 있어요. 하지만 혼자는 외로워요.'] },
+  3: { name: '3장 마을', diary: ['마을 일기', '섬 여기저기에서 사람들이 하나둘 모여들었어요.', '창고를 짓고, 함께 일하고, 한 식탁에 둘러앉아요.'],
+    endTitle: '집들이', end: ['식탁에 모두 둘러앉으니 섬이 작은 마을이 됐어요.', '그런데 바람이 차가워지기 시작했어요. 겨울이 와요.'] },
+  4: { name: '4장 첫 겨울', get diary() { return ['가을 일기', `${AUTUMN_DAYS}일 뒤면 눈이 온대요. 밭이 얼고 열매도 없어져요.`, '먹을 것과 장작을 넉넉히 모으고, 겨울옷을 지어요.']; } },
+  5: { name: '5장 바다', diary: ['봄 일기', '겨울을 함께 버텼어요. 이제 바다 건너를 봐요.', '항구와 배를 지어 다른 섬에 가 봐요. 섬마다 지도 조각이 숨어 있대요.'],
+    endTitle: '지도가 맞춰졌어요', end: ['세 조각을 맞추니 먼 바다의 섬 하나가 보여요. 옛 등대가 서 있던 곳이에요.', '거기에 불을 밝히면 지나가는 배가 우리를 찾을 거예요.'] },
+  6: { name: '6장 등대', diary: ['마지막 장', '등대섬에 큰 등대를 세워요. 돌과 수정이 많이 들어요.', '불을 밝히면… 그다음은 우리가 골라요.'] },
+};
+function diaryCard(n) { const D = CHAP[n]; if (!D) return; g.card = { title: D.name, lines: [`📖 ${D.diary[0]}`, ...D.diary.slice(1), `이번 장 할 일: ${chapterGoals(n).map(x => typeof x[0] === 'function' ? x[0](g) : x[0]).join(' · ')}`], btns: [['시작하기', () => { g.chapAt = g.t; }]] }; }
+function endChapter(title, lines) {   // the little scene at the end of a chapter, then the next chapter's diary page
+  const n = g.stage, E = CHAP[n]; g.stage = n + 1; if (g.stage === 4) startAutumn(); FX.got(); save();
+  g.card = { title: title || E.endTitle, lines: lines || E.end, btns: [['다음 장 ›', () => diaryCard(g.stage)]] };
+}
+function chapterTick() { if (g.away || g.card || g.sleep || g.stage >= 4 && g.stage !== 5) return; if (chapterGoals().every(x => x[1](g))) endChapter(); }
 const STORE_COST = { plank: 6, stone: 6 }, WORK = { hut: 30, bench: 8, store: 12, well: 20, pond: 10, coop: 8, sawh: 6 }, WELL_COST = { stone: 6, plank: 2 };
 const SAWH_COST = { wood: 3 }, PLANK = { per: 2, t: .5 };   // the sawhorse: 1 log → 2 planks
-const AXE = { wood: 2, stone: 1, t: 2.6, slow: 2.6 };                   // a stone axe: 2 logs and a pebble; without it you hack small trees with a bare stone, 2.6× slower
+const AXE = { wood: 0, stone: 2, t: 2.6, slow: 2.6 };                   // a stone axe: two pebbles bound to a stick                   // a stone axe: 2 logs and a pebble; without it you hack small trees with a bare stone, 2.6× slower
 const WOOD1 = 12;                                                        // first day: 6 logs + 2 for planks for the hut, 3 for the sawhorse, and some firewood
 const FIRE_COST = 4, HUT_COST = { wood: 6, plank: 4 }, HUT_WORK = 30, BIG_HITS = 20, BENCH_COST = { wood: 3 }, BENCH_WORK = 8, GROW = 35;
 const MINE = { rock: { need: 12, every: 3 }, gold: { need: 20, every: 5 }, vein: { need: 120, every: 10 } };   // a vein: 12 gold, but a long dig
@@ -210,7 +239,8 @@ const FIREV = { start: 90, add: 40, max: 300, big: 180, mid: 60, relight: 4 };  
 const FIRE_NAME = ['꺼짐', '작은 불', '중간 불', '큰 불'], FIRE_RATE = [0, .8, 1, 1.35], FIRE_SAFE = [0, 2.2, 2.9, 3.8], FIRE_GLOW = [0, .7, 1, 1.3], FIRE_K = [1, .72, 1, 1.32];
 const fireLv = f => !f || !(f.fuel > 0) ? 0 : f.fuel < FIREV.mid ? 1 : f.fuel < FIREV.big ? 2 : 3;
 const fireBurn = f => FIRE_RATE[fireLv(f)] * (winter() ? 1.3 : 1) * (g.rain && !f.canopy ? 2.5 : 1);   // rain eats an open fire fast
-const TARP = { cost: { plank: 2 }, t: 3 };                                           // a canopy over the fire: keeps the rain off it (and off whoever sits under it)
+const TARP = { cost: { wood: 2 }, t: 3 };                                // the rain cover over the fire: two logs of branches
+const FIRE_WOOD = 2;                                                       // a fire is built from two logs; it is fed with split wood (or a log)                                           // a canopy over the fire: keeps the rain off it (and off whoever sits under it)
 const EATV = { fishRaw: [10, 2], hot: [35, 12], raw: [12, 3], meatHot: [70, 45], meatRaw: [35, 20] };   // [배, 기력] per bite
 const YIELD = { fish: 2, berry: 2, carrot: 3, trap: 2, folkFish: 1, wood: 2, perWood: 6, log: 4, folkEat: 40 };
 const REGROW = { tree: 420 * 10, big: 420 * 10, bush: 70 };   // a stump comes back on its own only after 10 days
@@ -759,7 +789,7 @@ function interact(o) {           // what a tap on a thing does: walk up to it an
     if (o.kind === 'trap') { if (!o.caught) return say(`덫: 사냥꾼${o.by ? ' ' + o.by : ''}이 놓았어요. 토끼가 걸리면 거둬요 · 늑대·멧돼지가 밟으면 몇 초 묶여요 · 사람은 안 걸려요`);
       return goTo(b[0], b[1], () => { if (!o.caught) return; o.caught = false; o.t = 0; o.next = trapNext(); const [x, y] = toW(o.i, o.j); gain('food', YIELD.trap, x, y - 16, 'food'); startAct('look', o); say(`덫에 걸린 토끼! 식량 +${YIELD.trap}`); }); }
     if (o.kind === 'tree' || o.kind === 'pine' || o.kind === 'big') {
-      if (!g.tools.axe && o.kind === 'big') { FX.no(); return say(`큰 소나무는 도끼가 있어야 베요 · 통나무 ${AXE.wood}와 돌멩이 ${AXE.stone}로 돌도끼를 만들어요 (짓기 → 돌도끼)`); }
+      if (!g.tools.axe && o.kind === 'big') { FX.no(); return say(`큰 소나무는 도끼가 있어야 베요 · 돌멩이 ${AXE.stone}개로 돌도끼를 만들어요 (짓기 → 돌도끼)`); }
       if (!g.tools.axe && g.inv.stone < 1) { FX.no(); return say('맨손으로는 나무를 못 베요 · 바닷가에서 돌멩이를 주워요'); }
       return goTo(b[0], b[1], () => { startAct('chop', o); if (!g.tools.axe) say('돌멩이로 작은 나무를 내리쳐요… 오래 걸려요'); }); }
     if (o.kind === 'log') return goTo(b[0], b[1], () => { startAct('saw', o); say('쓰러진 나무를 통나무로 자르는 중'); });
@@ -784,7 +814,7 @@ function interact(o) {           // what a tap on a thing does: walk up to it an
     if (o.kind === 'crop') { if (o.st >= 3) return goTo(b[0], b[1], () => startAct('harvest', o)); if (!(o.wet > 0) && !g.rain && !winter()) return g.inv.water > 0 ? goTo(b[0], b[1], () => { startAct('look', o); waterCrop(o); }) : say('밭이 말랐어요! 샘이나 우물에서 물을 길어 와요'); return say(['씨앗이 흙 속에서 잠자는 중', '싹이 텄어요!', '잎이 무성해요. 조금만 더'][o.st] + ` (${Math.ceil(GROW - o.grow)}초)`); }
     if (o.kind === 'bush' && winter()) return say('겨울엔 덤불에 열매가 없어요');
     if (o.kind === 'bush') return o.berries ? goTo(b[0], b[1], () => startAct('pick', o)) : say('열매가 다시 열리길 기다려요');
-    if (o.kind === 'fire') return goTo(b[0], b[1], () => useFire(o));
+    if (o.kind === 'fire') return goTo(b[0], b[1], () => { const eve = g.t % DAY > N0() - 40 || g.t % DAY < 8; if (eve && !(g.hut && g.hut.prog >= HUT_WORK) && !g.inv.fish) return trySleep(o); useFire(o); });
   }
 function fishAt(i, j) { const b = besideTile(g, i, j); if (!b) return false; return goTo(b[0], b[1], () => startFishing(i, j)); }
 function plantAt(i, j) { const b = besideTile(g, i, j); if (!b) return false; return goTo(b[0], b[1], () => startAct('plant', { i, j })); }
@@ -976,9 +1006,9 @@ function edgePan(dt) {            // arrow keys, or the mouse resting at the edg
 }
 const EDGE = { on: true };
 function buildFire(i, j) {
-  if (g.inv.split < FIRE_COST || blocked(g, i, j)) { say('장작이 부족해요'); return; }
-  g.inv.split -= FIRE_COST; const f = { kind: 'fire', i, j, fuel: FIREV.start }; g.obj.push(f); g.fire = f; g.got.fire = true; g.occ = null;
-  FX.fire(); say('모닥불을 피웠다! 장작을 넣으면 더 오래 타요'); startAct('look', f);
+  if (g.inv.wood < FIRE_WOOD || blocked(g, i, j)) { say(`통나무 ${FIRE_WOOD}개가 있어야 불을 피워요`); return; }
+  g.inv.wood -= FIRE_WOOD; const f = { kind: 'fire', i, j, fuel: FIREV.start }; g.obj.push(f); g.fire = f; g.got.fire = true; g.occ = null;
+  FX.fire(); say(g.stage === 1 ? '모닥불을 피웠다! 이제 통나무 2개로 비 가림을 만들어요' : '모닥불을 피웠다! 장작을 넣으면 더 오래 타요'); startAct('look', f);
 }
 function nightFire(o, gap, nap) {   // while you sleep: the fire burns on; a villager on watch keeps it fed from the store
   if (!(o.fuel > 0)) return; const need = gap * (winter() ? 1.3 : 1) * (g.rain && !o.canopy ? 1.6 : 1), W = g.folk.length ? (g.folk.find(f => f.job && f.job.kind === 'hunt') || g.folk[0]) : null; let used = 0;
@@ -987,12 +1017,12 @@ function nightFire(o, gap, nap) {   // while you sleep: the fire burns on; a vil
   if (o === g.fire && !nap) g.fireNote = o.fuel <= 0 ? `밤새 모닥불이 꺼졌어요 · 다시 피우려면 장작 ${FIREV.relight}개 (자기 전에 넉넉히 넣어 두면 아침까지 타요)` : used ? `${W.name}${josa2(W.name)} 밤새 불을 지켰어요 (장작 ${used}개) · 아침 불: ${FIRE_NAME[fireLv(o)]}` : `모닥불이 밤새 버텼어요 · 아침 불: ${FIRE_NAME[fireLv(o)]}`;
 }
 function makeAxe() {               // sit down and bind a sharp stone to a stick
-  if (g.tools.axe) return say('돌도끼가 이미 있어요'); if (g.inv.wood < AXE.wood || g.inv.stone < AXE.stone) { FX.no(); return say(`돌도끼에는 통나무 ${AXE.wood}와 돌멩이 ${AXE.stone}가 들어요`); }
+  if (g.tools.axe) return say('돌도끼가 이미 있어요'); if (g.inv.wood < AXE.wood || g.inv.stone < AXE.stone) { FX.no(); return say(`돌도끼에는 돌멩이 ${AXE.stone}개가 들어요`); }
   g.inv.wood -= AXE.wood; g.inv.stone -= AXE.stone; g.path = []; g.then = null; g.act = { kind: 'knap', t: 0, n: 0 }; say('뾰족한 돌을 나무 자루에 묶어요…');
 }
 function startTarp() {             // walk to the fire and put a canopy over it
   const F = g.fire; if (!F || !g.obj.includes(F)) return say('모닥불이 먼저 있어야 해요'); payAll(TARP.cost);
-  const b = besideTile2({ i: g.pi, j: g.pj }, F); if (!b || !goTo(b[0], b[1], () => startAct('tarp', F))) { g.inv.plank += TARP.cost.plank; F.tarpFail = g.t; return say('모닥불 곁으로 갈 수 없어요'); } say('모닥불에 천막을 치러 가요');
+  const b = besideTile2({ i: g.pi, j: g.pj }, F); if (!b || !goTo(b[0], b[1], () => startAct('tarp', F))) { for (const [k, v] of Object.entries(TARP.cost)) g.inv[k] += v; F.tarpFail = g.t; return say('모닥불 곁으로 갈 수 없어요'); } say('모닥불 위에 비 가림을 치러 가요');
 }
 function drawAxeIcon(x, y) {      // a stick with a stone bound to it
   ctx.save(); ctx.translate(x, y); ctx.rotate(-.5); ctx.fillStyle = '#8a5a32'; ctx.fillRect(-2.5, -26, 5, 34); ctx.fillStyle = '#8f949c'; ctx.beginPath(); ctx.moveTo(-3, -28); ctx.lineTo(14, -24); ctx.lineTo(13, -14); ctx.lineTo(-3, -16); ctx.closePath(); ctx.fill();
@@ -1004,11 +1034,12 @@ function drawTarp(x, y, k) {        // two poles and a sagging cloth over the fi
   ctx.strokeStyle = 'rgba(90,58,34,.45)'; ctx.beginPath(); ctx.moveTo(-8, -37); ctx.lineTo(-7, -30); ctx.moveTo(6, -40); ctx.lineTo(7, -33); ctx.stroke(); ctx.restore();
 }
 function useFire(f, mode) {        // a tap on the fire: grill the fish you carry; otherwise (or mode 'fuel') put wood on
-  if (f.fuel <= 0) { if (g.inv.split >= FIREV.relight) { g.inv.split -= FIREV.relight; f.fuel = FIREV.add * 2; FX.fire(); say(`불씨까지 꺼져서 처음부터 다시 피웠어요 (장작 ${FIREV.relight}) · 꺼지기 전에 넣으면 1개면 돼요`); if (mode === 'fuel' || !g.inv.fish) return; }
-    else { FX.no(); say(`꺼진 불을 다시 피우려면 장작 ${FIREV.relight}개가 필요해요 (지금 ${g.inv.split})`); return; } }
+  if (f.fuel <= 0) { if (g.inv.split >= FIREV.relight || g.inv.wood >= FIRE_WOOD) { if (g.inv.split >= FIREV.relight) g.inv.split -= FIREV.relight; else g.inv.wood -= FIRE_WOOD; f.fuel = FIREV.add * 2; FX.fire(); say(`불씨까지 꺼져서 처음부터 다시 피웠어요 · 꺼지기 전에 넣으면 장작 1개면 돼요`); if (mode === 'fuel' || !g.inv.fish) return; }
+    else { FX.no(); say(`꺼진 불을 다시 피우려면 장작 ${FIREV.relight}개나 통나무 ${FIRE_WOOD}개가 필요해요`); return; } }
   if (mode !== 'fuel' && g.inv.fish > 0) { if (f.fuel < 20 && g.inv.split > 0) { g.inv.split--; f.fuel = Math.min(FIREV.max, f.fuel + FIREV.add); }
     startAct('cook', f); FX.sizzle(); return say(`생선 ${g.inv.fish}마리 굽는 중… 지글지글 (1마리 → 식량 ${GRILL.food})`); }
   if (g.inv.split > 0) { if (f.fuel >= FIREV.max - 5) return say(`불이 이미 가장 커요 (${FIRE_NAME[3]} · ${Math.ceil(f.fuel)}초)`); g.inv.split--; f.fuel = Math.min(FIREV.max, f.fuel + FIREV.add); FX.fire(); say(`장작을 넣었다 → ${FIRE_NAME[fireLv(f)]} (${Math.ceil(f.fuel)}초)`); return; }
+  if (g.inv.wood > 0) { if (f.fuel >= FIREV.max - 5) return say('불이 이미 가장 커요'); g.inv.wood--; f.fuel = Math.min(FIREV.max, f.fuel + FIREV.add); FX.fire(); return say(`통나무를 통째로 넣었다 → ${FIRE_NAME[fireLv(f)]} (모탕에서 패면 장작 2개가 돼요)`); }
   say('넣을 장작이 없어요. 생선을 들고 탭하면 구워요');
 }
 const byFire = () => (g.inside && stoveOn()) || g.obj.some(o => o.kind === 'fire' && o.fuel > 0 && Math.hypot(o.i - g.pi, o.j - g.pj) < 3.2);
@@ -1149,17 +1180,16 @@ function freeSpot(w, ci, cj) {     // the nearest w x w patch of open land to (c
 }
 function skipTo2() {      // for players who already finished the first day once
   g.tools.axe = true; g.got.pebble = Math.max(g.got.pebble || 0, 1);
-  const [hi, hj] = freeSpot(2, 15 + OFF, 16 + OFF); const h = { kind: 'hut', i: hi, j: hj, w: 2, prog: HUT_WORK }; g.obj.push(h); g.hut = h; g.occ = null;
-  const [fi, fj] = freeSpot(1, 20 + OFF, 19 + OFF); const f = { kind: 'fire', i: fi, j: fj, fuel: 120 }; g.obj.push(f); g.fire = f; g.occ = null;
-  Object.assign(g.inv, { wood: 10, split: 6, food: 6 });
-  Object.assign(g.got, { wood: 12, split: 8, fish: 1, felled: true, fire: true, ate: true, hut: true, slept: true, drank: true });
-  g.stage = 2; g.day = 2; g.t = DAY + 8; g.lastTod = undefined; say('2단계부터! 모래밭의 돌멩이를 탭해서 주워요'); save();
+  const [fi, fj] = freeSpot(1, 20 + OFF, 19 + OFF); const f = { kind: 'fire', i: fi, j: fj, fuel: 120, canopy: true }; g.obj.push(f); g.fire = f; g.occ = null;
+  Object.assign(g.inv, { wood: 6, split: 4, food: 6, stone: 2 });
+  Object.assign(g.got, { wood: 6, fish: 1, fire: true, ate: true, slept: true });
+  g.stage = 2; g.day = 2; g.t = DAY + 8; g.lastTod = undefined; say('2장부터! 지금 할 일을 따라 오두막을 지어요'); save();
 }
 // ---------- save: this device only ----------
 const SAVE = 'island-save-2', OLD_SAVES = ['island-save-1'];   // step 2 changed the rules: older saves don't carry over
 function save() {
   if (g.sleep || g.obj.some(o => o.kind === 'falling')) return;
-  const keep = ['breakDay', 'lunchDay', 'dogs', 'pigs', 'autoRing', 'hens', 'thirst', 'rainDay', 'wet', 'sick', 'veins', 'map', 'fields', 'obj', 't', 'day', 'hunger', 'energy', 'inv', 'got', 'tools', 'stage', 'lastTod', 'litThisNight', 'dir', 'harmony', 'season', 'seasonDay', 'winterDay', 'left', 'buff', 'isles', 'away', 'home', 'pieces'], d = { v: 1, pi: Math.round(g.pi), pj: Math.round(g.pj) };
+  const keep = ['cardSeen', 'winterLog', 'chapAt', 'breakDay', 'lunchDay', 'dogs', 'pigs', 'autoRing', 'hens', 'thirst', 'rainDay', 'wet', 'sick', 'veins', 'map', 'fields', 'obj', 't', 'day', 'hunger', 'energy', 'inv', 'got', 'tools', 'stage', 'lastTod', 'litThisNight', 'dir', 'harmony', 'season', 'seasonDay', 'winterDay', 'left', 'buff', 'isles', 'away', 'home', 'pieces'], d = { v: 1, pi: Math.round(g.pi), pj: Math.round(g.pj) };
   for (const k of keep) d[k] = g[k];
   d.auto = AUTO.on ? AUTO.speed : 0;
   d.wolves = g.wolves.map(w => ({ ...w }));
@@ -1186,19 +1216,19 @@ function load() {
   if (!Array.isArray(g.veins)) { g.veins = []; hideVein(); }
   if (!Array.isArray(g.hens)) g.hens = []; if (!Array.isArray(g.dogs)) g.dogs = []; if (!Array.isArray(g.pigs)) g.pigs = [];
   if (!g.obj.some(o => o.kind === 'spring')) placeSpring(); if (g.inv.water === undefined) g.inv.water = 0;
-  if (!g.buff) g.buff = {}; g.seen = {}; for (const k in g.inv) if (g.inv[k] > 0) g.seen[k] = -99; for (const k in g.tools) if (g.tools[k]) g.seen[k] = -99; if (g.stage > 1) g.got.grilled = true; migratePond();
+  if (!g.buff) g.buff = {}; if (g.cardSeen) for (const k in g.cardSeen) g.cardSeen[k] = -1; g.seen = {}; for (const k in g.inv) if (g.inv[k] > 0) g.seen[k] = -99; for (const k in g.tools) if (g.tools[k]) g.seen[k] = -99; if (g.stage > 1) g.got.grilled = true; migratePond();
   if (!g.isles || typeof g.isles !== 'object') g.isles = {}; g.pieces = g.pieces || 0;
   if (g.away && g.isles[g.away] && g.home) Object.assign(g.isles[g.away], { map: g.map, obj: g.obj, veins: g.veins, fields: g.fields });   // the island you stand on is the world itself
   else if (g.away) { g.away = null; g.home = null; }
   g.occ = null; g.path = []; g.act = null; const [x, y] = toW(g.pi, g.pj); g.camX = x; g.camY = y - 40; say(g.away ? `이어서 해요 · ${ISLE[g.away].name}` : '이어서 해요'); return true;
 }
 function skipTo3() {
-  skipTo2(); const [bi, bj] = freeSpot(1, 19 + OFF, 15 + OFF); const bn = { kind: 'bench', i: bi, j: bj, prog: BENCH_WORK }; g.obj.push(bn); g.bench = bn; g.occ = null;
+  skipTo2(); { const [hi, hj] = freeSpot(2, 15 + OFF, 16 + OFF); const h = { kind: 'hut', i: hi, j: hj, w: 2, prog: HUT_WORK }; g.obj.push(h); g.hut = h; g.occ = null; Object.assign(g.got, { hut: true, felled: true }); } const [bi, bj] = freeSpot(1, 19 + OFF, 15 + OFF); const bn = { kind: 'bench', i: bi, j: bj, prog: BENCH_WORK }; g.obj.push(bn); g.bench = bn; g.occ = null;
   g.tools.pick = g.tools.hoe = true; const [fi, fj] = freeSpot(3, 14 + OFF, 20 + OFF);
   for (let k = 0; k < 3; k++) { g.map[fi + k][fj + 1] = T_TILL; g.obj.push({ kind: 'crop', i: fi + k, j: fj + 1, st: k + 1, grow: 0, wet: WATER.wet }); } g.occ = null; g.got.watered = true; g.inv.water = 4;
   Object.assign(g.inv, { wood: 16, split: 6, stone: 8, gold: 2, food: 14 });
   Object.assign(g.got, { pebble: 3, bench: true, stone: 10, gold: 2, tilled: true, planted: true, carrot: 2 });
-  g.stage = 3; g.day = 3; g.t = DAY * 2 + 8; say('3단계부터! 짓기 → 창고'); save();
+  g.stage = 3; g.day = 3; g.t = DAY * 2 + 8; say('3장부터! 짓기 → 창고'); save();
 }
 function skipTo4() {
   skipTo3(); const [si, sj] = freeSpot(1, 21 + OFF, 14 + OFF); const st = { kind: 'store', i: si, j: sj, prog: WORK.store }; g.obj.push(st); g.store = st;
@@ -1210,10 +1240,10 @@ function skipTo4() {
 }
 // ---------- the opening: four short scenes of how you came to the island (tap to go on, or skip) ----------
 const INTRO = [
-  ['폭풍이 몰아친 밤, 작은 배가 부서졌어요.'],
-  ['널빤지 하나를 붙잡고 밤새 떠내려갔어요.'],
+  ['폭풍이 몰아친 밤, 다섯 사람이 탄 작은 배가 부서졌어요.'],
+  ['널빤지 하나를 붙잡고 밤새 떠내려갔어요. 다른 사람들의 목소리가 파도에 묻혔어요.'],
   ['눈을 뜨니 낯선 섬의 바닷가. 가진 것은 젖은 옷 한 벌뿐이에요.'],
-  ['살아남자. 나무를 베어 오두막을 짓고, 불을 피우고… 언젠가 이 섬에 마을이 설 때까지.'],
+  ['살아남자. 그리고 흩어진 일행을 찾자. 언젠가 모두 함께 이 섬을 떠나든, 여기서 살든.'],
 ];
 function startIntro() { g.card = { title: '', lines: [], scene: 0, at: performance.now(), keep: true, btns: [['다음 ›', nextIntro]], esc: endIntro }; }
 function nextIntro() { const n = (g.card && g.card.scene !== undefined ? g.card.scene : 0) + 1; if (n >= INTRO.length) return endIntro(); g.card = { title: '', lines: [], scene: n, at: performance.now(), keep: true, btns: [[n === INTRO.length - 1 ? '시작하기' : '다음 ›', nextIntro]], esc: endIntro }; }
@@ -1262,8 +1292,7 @@ function drawIntro(C) {
   ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(255,244,220,.5)'; for (let k = 0; k < INTRO.length; k++) { ctx.beginPath(); ctx.arc(bx + 22 + k * 14, by + 115, 3.5, 0, TAU); ctx.fillStyle = k === n ? '#ffe27a' : 'rgba(255,244,220,.35)'; ctx.fill(); }
   ctx.globalAlpha = 1; ctx.textAlign = 'right'; txt('건너뛰기 ›', W - 16, 36, 14, 'rgba(255,255,255,.8)', '"Noto Sans KR", sans-serif');
 }
-function startCard() { g.card = { title: '바닷가 섬', lines: ['큰 나무를 베어 오두막을 짓고 첫날 밤을 버텨요. 그다음엔 돌을 캐고, 밭을 일궈 당근을 키워요.', '진행은 이 기기에 자동으로 저장돼요.'],
-  btns: [['시작하기', () => {}]] }; }
+function startCard() { diaryCard(1); g.card.lines.push('진행은 이 기기에 자동으로 저장돼요.'); }
 function flushSave() {            // called when the page is hidden or closed, and by '저장하고 끝내기'
   if (!g || g.card && g.card.title === '새로 시작할까요?') return false;
   let n = 0; while ((g.sleep || (g.gather && g.gather.st !== 'done') || g.obj.some(o => o.kind === 'falling')) && n++ < 900) update(.1);
@@ -1274,7 +1303,7 @@ addEventListener('pagehide', flushSave);
 const savedWhen = () => { if (!g.savedAt) return '아직 저장 안 됨'; const s = (Date.now() - g.savedAt) / 1000, d = new Date(g.savedAt); if (s < 15) return '방금 저장'; if (s < 3600) return `${Math.max(1, Math.round(s / 60))}분 전 저장`;
   const hm = `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`, today = new Date().toDateString() === d.toDateString(); return `${today ? '오늘' : `${d.getMonth() + 1}월 ${d.getDate()}일`} ${hm} 저장`; };
 const SEASON_KO = { autumn: '가을', winter: '겨울', spring: '봄' };
-const islandLine = () => `${g.day}일째 · ${g.season ? SEASON_KO[g.season] || '' : `${g.stage}단계`} · ${g.folk.length ? `주민 ${g.folk.length}명` : '아직 혼자'}`;
+const islandLine = () => `${g.day}일째 · ${g.season ? SEASON_KO[g.season] || '' : `${CHAP[g.stage] ? CHAP[g.stage].name : g.stage + "장"}`} · ${g.folk.length ? `주민 ${g.folk.length}명` : '아직 혼자'}`;
 function titleCard() {            // the first thing you see when a saved island is waiting
   g.card = { keep: true, title: '바닷가 섬', lines: [`저장된 섬: ${islandLine()} (${savedWhen()})`, '이어하기를 누르면 저장한 그 순간부터 다시 시작해요. 새로 시작하면 첫날 바닷가부터예요.'],
     btns: [['이어하기', () => { say('이어서 해요'); }], ['새로 시작', () => confirmNew(titleCard)]] }; }
@@ -1782,6 +1811,7 @@ const GOALS4 = [
   [g => g.season === 'autumn' ? `눈이 오기까지 ${Math.max(1, g.seasonDay + AUTUMN_DAYS - g.day)}일` : g.season === 'winter' ? `겨울 버티기 · 봄까지 ${Math.max(1, g.winterDay + WINTER_DAYS - g.day)}일` : '봄이 왔다!', g => g.season === 'spring'],
 ];
 const winter = () => g.season === 'winter';
+const SPRING_TALK = ['손가락이 다 얼 뻔했어요. 그래도 같이 있어서 버텼어요.', '봄 냄새가 나요! 올해는 밭을 두 배로 일궈요.', '겨울 내내 장작 패느라 팔이 굵어졌어요.', '이 섬이 조금씩 집처럼 느껴져요.', '다음 겨울엔 더 잘할 수 있어요.'];
 function startAutumn() { g.season = 'autumn'; g.seasonDay = g.day; g.left = 0; }
 function seasonMorning() {          // called each morning: the seasons turn over
   if (g.stage !== 4) return;
@@ -1789,9 +1819,11 @@ function seasonMorning() {          // called each morning: the seasons turn ove
     g.card = { title: '눈이 온다', lines: ['겨울이 시작됐어요. 밭이 얼고 덤불에 열매가 열리지 않아요. 물고기도 잘 안 잡혀요.', '불이나 오두막 곁을 떠나면 낮에도 추워 기력이 빠져요(겨울옷을 입으면 덜해요). 밤이 길고, 굶주린 늑대가 낮에도 나와요.', `${WINTER_DAYS}일만 버티면 봄이에요.`] }; FX.howl(); }
   else if (g.season === 'winter' && g.day >= g.winterDay + WINTER_DAYS) { g.season = 'spring'; g.stage = 5;
     const stars = 1 + (g.left === 0 ? 1 : 0) + (g.inv.food >= 20 ? 1 : 0);
-    g.card = { title: `첫 봄! ${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}`, lines: ['눈이 녹고 첫 싹이 났어요. 겨울을 버텼어요!',
-      `★ 봄을 맞았다  ${g.left === 0 ? '★' : '☆'} 아무도 떠나지 않았다${g.left ? ` (${g.left}명 떠남)` : ''}  ${g.inv.food >= 20 ? '★' : '☆'} 식량 20 이상 남겼다 (${g.inv.food})`,
-      '섬은 계속할 수 있어요. 다른 시나리오는 준비 중이에요.'] }; FX.fest(); save(); }
+    g.winterLog = { stars, left: g.left || 0, food: g.inv.food };
+    const talk = g.folk.slice(0, 4).map(f => `${f.name}: "${SPRING_TALK[(f.name.charCodeAt(0) + f.name.length) % SPRING_TALK.length]}"`);
+    g.card = { title: `첫 봄 잔치 ${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}`, lines: ['눈이 녹고 첫 싹이 났어요. 모두 모닥불에 모여 봄을 맞았어요.', ...talk,
+      `★ 봄을 맞았다  ${g.left === 0 ? '★' : '☆'} 아무도 떠나지 않았다${g.left ? ` (${g.left}명 떠남)` : ''}  ${g.inv.food >= 20 ? '★' : '☆'} 식량 20 이상 남겼다 (${g.inv.food})`],
+      btns: [['다음 장 ›', () => diaryCard(5)]] }; FX.fest(); save(); }
 }
 const coatIdx = p => p.me ? 0 : 1 + g.folk.indexOf(p);
 const hasCoat = p => coatIdx(p) < (g.inv.coat || 0);
@@ -4021,23 +4053,27 @@ function autoGoal() {
     if (!I.spear && g.folk.some(f => f.job && f.job.kind === 'hunt' && !hasSpear(f)) && I.stone >= 4 && I.wood >= 2 && craft('spear', '사냥꾼에게 줄 새 창을 만들어요')) return true; }
   if (g.got.fire && I.split < 4 && I.wood > 0 && (!g.fire || !g.obj.includes(g.fire) || g.fire.fuel < 90) && split('불 땔 장작을 패요')) return true;   // keep the fire fed first
   if (g.fire && g.obj.includes(g.fire) && g.fire.fuel <= 0 && I.split >= FIREV.relight) return goNear(g.fire, () => useFire(g.fire, 'fuel'), '꺼진 불을 처음부터 다시 피워요');
-  if (g.fire && g.obj.includes(g.fire) && !g.fire.canopy && !(g.fire.tarpFail > g.t - 30) && !(g.act && g.act.kind === 'tarp') && g.stage >= 2 && I.plank >= TARP.cost.plank + 2 && (g.rainDay || g.rain || g.stage >= 3)) { startTarp(); note('모닥불에 천막을 쳐요'); return true; }
+  if (g.fire && g.obj.includes(g.fire) && !g.fire.canopy && !(g.fire.tarpFail > g.t - 30) && !(g.act && g.act.kind === 'tarp') && g.stage >= 2 && I.wood >= TARP.cost.wood + 4 && (g.rainDay || g.rain || g.stage >= 3)) { startTarp(); note('모닥불에 천막을 쳐요'); return true; }
   if (I.fish >= (s === 1 ? 1 : 2) && g.fire && g.obj.includes(g.fire) && g.fire.fuel > 0 && !g.folk.some(f => f.job && f.job.kind === 'cook')) return goNear(g.fire, () => useFire(g.fire), '생선을 모닥불에 구워요');
   const ripe = nearestTo(o => o.kind === 'crop' && o.st >= 3); if (ripe && s >= 2 && I.food < 150 && !g.folk.some(f => f.job && f.job.kind === 'farm')) return act(ripe, '당근을 거두러 가요');
-  // --- stage 1: the first day
+  // --- chapter 1: the first day
   if (s === 1) {
     if (!g.tools.axe) { if (g.act && g.act.kind === 'knap') return true;
-      if (I.wood >= AXE.wood && I.stone >= AXE.stone) { makeAxe(); note('돌도끼를 만들어요'); return true; }
-      if (I.stone < AXE.stone) { const p = nearestTo(o => o.kind === 'pebble'); if (p) return act(p, '바닷가 돌멩이를 주워요'); }
-      const t = nearestTo(o => o.kind === 'tree' || o.kind === 'pine'); if (t) return act(t, '돌멩이로 작은 나무를 베요'); }
-    if (!G.felled) { const b = nearestTo(o => o.kind === 'big'); if (b) return act(b, '큰 소나무를 베러 가요'); }
-    if (!G.hut) { if (g.hut && g.hut.prog < HUT_WORK) return act(g.hut, '오두막을 마저 지어요'); if (hasAll(HUT_COST)) return placeAt('hut', 2, 15 + OFF, 16 + OFF, '오두막을 지어요'); return autoStuff(HUT_COST, '오두막에 쓸'); }
-    if (g.hut.prog < HUT_WORK) return act(g.hut, '오두막을 지어요');
-    if (G.split < 4 || (!G.fire && I.split < FIRE_COST)) return I.wood > 0 ? split() : gatherWood('팰 통나무를 구해요');
-    if (!G.fire) return placeAt('fire', 1, g.hut.i + 3, g.hut.j + 1, '모닥불을 피워요');
-    if (!G.fish || !G.grilled) return gatherFood();
-    if (!G.ate && I.food > 0) return goNear(g.fire, () => eat('food'), '구운 생선을 먹어요');
-    if (!G.drank) return goDrink('옹달샘에서 물을 마셔요');
+      if (I.stone >= AXE.stone) { makeAxe(); note('돌도끼를 만들어요'); return true; }
+      const p = nearestTo(o => o.kind === 'pebble'); if (p) return act(p, '바닷가 돌멩이를 주워요'); }
+    if (!G.fire) return I.wood >= FIRE_WOOD ? placeAt('fire', 1, 17 + OFF, 18 + OFF, '모닥불을 피워요') : gatherWood('불 피울 나무를 베요');
+    if (!g.fire.canopy) { if (g.act && g.act.kind === 'tarp') return true; if (I.wood >= TARP.cost.wood) { startTarp(); note('모닥불 위에 비 가림을 쳐요'); return true; } return gatherWood('비 가림에 쓸 나무를 베요'); }
+    if (tod > N0() - 40) return goNear(g.fire, () => trySleep(g.fire), '비 가림 아래에서 자요');
+    if (g.hunger < 60) return gatherFood();
+    if (I.wood < 4) return gatherWood('불에 넣을 나무를 해 둬요');
+    if (g.fire.fuel < 120 && I.wood > 0) return goNear(g.fire, () => useFire(g.fire, 'fuel'), '불에 통나무를 넣어요');
+    return gatherFood();
+  }
+  if (s === 2 && !G.hut) {
+    if (g.hut && g.hut.prog < HUT_WORK) return act(g.hut, '오두막을 마저 지어요');
+    if (hasAll(HUT_COST)) return placeAt('hut', 2, 15 + OFF, 16 + OFF, '오두막을 지어요');
+    if (!G.felled) { const b2 = nearestTo(o => o.kind === 'big'); if (b2) return act(b2, '큰 소나무를 베러 가요'); }
+    return autoStuff(HUT_COST, '오두막에 쓸');
   }
   // --- stage 2: stones and the field
   if (s === 2) {
@@ -4115,7 +4151,7 @@ const TOUR = [
   ['auto', () => true, '▶ 자동', '첫 사람이 할 일을 스스로 해요. 한 번의 겨울 동안 섬의 모든 일을 차례로 보여 줘요. 화면을 탭하면 멈춰요.'],
   ['pebble', () => g.got.pebble > 0, '맨손에서 시작', '배가 부서져 아무것도 없어요. 바닷가 돌멩이를 주우면 그 돌로 작은 나무를 내리칠 수 있어요(오래 걸려요).'],
   ['chop', doing('chop'), '나무 베기', '나무를 탭하면 가서 베어요. 돌멩이로는 작은 나무만, 그것도 느리게. 큰 소나무는 쓰러지면 잘라서 통나무 4개가 돼요.'],
-  ['axe', () => !!g.tools.axe, '돌도끼', () => `통나무 ${AXE.wood}와 돌멩이 ${AXE.stone}로 만들어요(짓기 → 돌도끼). 돌멩이보다 ${AXE.slow}배 빠르게 베고, 큰 소나무도 쓰러뜨려요.`],
+  ['axe', () => !!g.tools.axe, '돌도끼', () => `돌멩이 ${AXE.stone}개로 만들어요(짓기 → 돌도끼). 돌멩이보다 ${AXE.slow}배 빠르게 베고, 큰 소나무도 쓰러뜨려요.`],
   ['hut', has('hut'), '오두막', () => BOOK_DESC.hut],
   ['split', doing('split'), '모탕과 장작', '통나무를 모탕에서 패면 장작 2개. 장작으로 불을 피우고, 불에 넣어 오래 태워요.'],
   ['fire', () => !!(g.fire && g.fire.fuel > 0), '모닥불', () => BOOK_DESC.fire],
@@ -4245,7 +4281,6 @@ function autoTick(dt) {
   if (g.hunger < 45 && (I.food > 0 || I.meat > 0)) { const k = g.hunger < 25 && I.meat > 0 ? 'meat' : I.food > 0 ? 'food' : 'meat';
     if (fireOn && !byFire()) return goNear(g.fire, () => eat(k), '배고파요. 불 곁에서 구워 먹어요'); note('먹어요'); return eat(k); }
   if (g.hunger < 30 && !I.food && !I.fish) { gatherFood(); return; }
-  if (g.thirst < 45) { if (I.water > 0 && g.thirst < 30) { note('물을 마셔요'); return drink(); } if (goDrink()) return; }
   // worn out: rest by the fire, or nap in the hut
   if (g.energy < 10) { if (hutDone && tod < N0() - 40) return goNear(g.hut, () => trySleep(g.hut), '지쳤어요. 낮잠을 자요', 2);
     if (fireOn && !byFire()) return goNear(g.fire, null, '지쳤어요. 불 곁에서 쉬어요'); note('쉬는 중'); AUTO.wait = 12; return; }
@@ -4606,7 +4641,7 @@ function update(dt) {
       if (!S.nap && FEAT.tame) { for (const w of [...g.wolves]) if (w.pen) tameWolf(w); for (const b of [...g.boars]) if (b.pen) tameBoar(b); }
       for (const o of g.obj) if (o.age !== undefined) o.age += gap;
       if (S.faint) { const H = g.hut && g.hut.prog >= HUT_WORK ? g.hut : g.fire && g.obj.includes(g.fire) ? g.fire : null, b = H && besideTile(g, H.i, H.j, H.w || 1); if (b) { g.pi = b[0]; g.pj = b[1]; } }
-      g.wolves = g.wolves.filter(w => w.pen && S.nap); g.boars = g.boars.filter(b => b.pen && S.nap); if (S.nap) { g.energy = Math.min(100, g.energy + (S.task ? 30 : 60)); g.hunger = Math.max(5, g.hunger - 8); g.thirst = Math.max(5, g.thirst - 6); } else { g.energy = 100; g.hunger = Math.max(5, g.hunger - 25); g.thirst = Math.max(5, g.thirst - 20); g.got.slept = true; if (g.sick) { g.sick = false; setTimeout(() => say('감기가 나았어요!'), 2600); } if (S.faint) g.energy = 60; } g.wet = 0; }
+      g.wolves = g.wolves.filter(w => w.pen && S.nap); g.boars = g.boars.filter(b => b.pen && S.nap); if (S.nap) { g.energy = Math.min(100, g.energy + (S.task ? 30 : 60)); g.hunger = Math.max(5, g.hunger - 8); } else { g.energy = 100; g.hunger = Math.max(5, g.hunger - 25); g.got.slept = true; if (g.sick) { g.sick = false; setTimeout(() => say('감기가 나았어요!'), 2600); } if (S.faint) g.energy = 60; } g.wet = 0; }
     if (S.t > 2.6) { g.sleep = null; endGather(); seasonMorning(); say(S.rainRest ? rainDone(S) : S.nap ? '낮잠을 잤다. 기력 +60' : S.faint ? `${g.day}일째 아침. 쓰러졌다가 깨어났어요 (기력 60) · 기력이 바닥나기 전에 쉬어요` : `${g.day}일째 아침. 푹 잤다! 기력이 가득`); if (g.fireNote) { const n = g.fireNote; g.fireNote = null; setTimeout(() => say(n), 2600); }
       if (!S.nap && !S.rainRest && winter()) { if (S.warm) setTimeout(() => say('난로 덕에 따뜻하게 잤어요'), 5200); else { g.energy = Math.min(g.energy, 70); setTimeout(() => say('난로가 꺼진 추운 밤이었어요 (기력 70) · 겨울엔 자기 전에 오두막 난로에 장작을 넣어요'), 5200); } } }
     if (!S.skipped) return;
@@ -4616,7 +4651,7 @@ function update(dt) {
   const tod = g.t % DAY, night = tod > N0() && tod < NIGHT1;
   if (night && g.fire && g.fire.fuel > 0) g.litThisNight = true;
   if (g.lastTod !== undefined && tod < g.lastTod) { g.day++; if (g.litThisNight) g.got.night = true; say(`${g.day}일째 아침`); g.litThisNight = false; washUp(3); endGather(); seasonMorning(); coopMorning(); tameMorning(); rollRain(); if (g.recall) { ringBell(); say('아침이에요. 다들 일하러 가요'); } }
-  if (g.lastTod !== undefined && g.lastTod < N0() && tod >= N0()) say(g.away ? '밤이 왔어요. 배를 탭해서 자요' : g.hut && g.hut.prog >= HUT_WORK ? '밤이 왔어요. 오두막을 탭해서 자요' : '밤이 왔어요. 모닥불 곁에 있거나 오두막을 지어요');
+  if (g.lastTod !== undefined && g.lastTod < N0() && tod >= N0()) say(g.away ? '밤이 왔어요. 배를 탭해서 자요' : g.hut && g.hut.prog >= HUT_WORK ? '밤이 왔어요. 오두막을 탭해서 자요' : g.fire && g.obj.includes(g.fire) ? (g.fire.canopy ? '밤이 왔어요. 비 가림 아래 모닥불을 탭해서 자요' : '밤이 왔어요. 모닥불을 탭해서 자요 (비 가림이 있으면 비에도 끄떡없어요)') : '밤이 왔어요. 모닥불을 피워야 해요');
   g.lastTod = tod;
   g.hunger = Math.max(0, g.hunger - dt * HUNGER.decay); g.thirst = Math.max(0, g.thirst - dt * WATER.thirst);
   if (g.thirst < WATER.low && !g.thirstSaid) { g.thirstSaid = true; say(g.inv.water > 0 ? '목말라요 — 물 칸을 탭해 마셔요' : '목말라요 — 샘이나 우물에 가서 마셔요'); } if (g.thirst > 35) g.thirstSaid = false;
@@ -4737,11 +4772,7 @@ function update(dt) {
   }
   for (const p of g.parts) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; if (!p.smoke) p.vy += 300 * dt; }
   g.parts = g.parts.filter(p => p.t < p.life); landTick(dt); workTick(dt); for (const p of g.pops) p.t += dt; g.pops = g.pops.filter(p => p.t < 1); if (g.flies) { for (const q of g.flies) q.t += dt * 1.8; g.flies = g.flies.filter(q => q.t < 1); }
-  if (g.stage < 4 && goalsOf(g).every(([, ok]) => ok(g))) {
-    if (g.stage === 1) { g.stage = 2; g.card = { title: '첫날 완성!', lines: ['큰 나무를 베어 오두막을 짓고, 장작을 패 불을 피우고, 생선을 구워 먹고, 내 집에서 잤어요.', '2단계가 열렸어요: 바닷가 돌멩이 → 작업대 → 곡괭이로 돌·금 캐기 → 괭이로 밭 → 당근 키우기. 왼쪽 위 할 일을 따라가요.'] }; say('모래밭의 돌멩이를 탭해서 주워요'); }
-    else if (g.stage === 2) { g.stage = 3; g.card = { title: '섬 개척 완료!', lines: ['돌을 캐고 금을 찾고, 밭을 일궈 당근까지 거뒀어요.', '3단계: 마을. 창고를 짓고, 오두막에서 주민을 불러 일을 맡겨요. 저녁엔 식탁에 모여 같이 먹어요.'] }; say('짓기 → 창고'); }
-    else { g.stage = 4; startAutumn(); g.card = { title: '마을이 생겼어요!', lines: ['주민들이 나무를 하고, 밭을 돌보고, 물고기를 낚아 창고에 모아요.', `시나리오 · 첫 겨울: 하늘이 점점 차가워져요. ${AUTUMN_DAYS}일 뒤면 눈이 와요. 식량 ${NEED.food}, 장작 ${NEED.split}을 모아 두고 겨울옷을 만들어요. 겨울 ${WINTER_DAYS}일을 버티면 봄이에요.`] }; }
-    FX.got(); save(); }
+  chapterTick();
   g.shake = Math.max(0, g.shake - dt * 18); stockTick();
   // camera
   if (!g.freeCam) { const [x, y] = toW(g.pi, g.pj); g.camX += (x - g.camX) * Math.min(1, dt * 4); g.camY += (y - 40 - g.camY) * Math.min(1, dt * 4); }
@@ -5323,18 +5354,18 @@ function drawTorch(x, y, k, card) {      // a pole, a pitch-wrapped head and a f
 }
 function txt(s, x, y, size, col = '#fff', font = '"Do Hyeon", sans-serif') { ctx.font = `400 ${size}px ${font}`; ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(20,14,30,.75)'; ctx.strokeText(s, x, y); ctx.fillStyle = col; ctx.fillText(s, x, y); }
 const BUILD = [
-  { id: 'fire', name: '모닥불', cost: `장작 ${FIRE_COST}`, spr: 'fire', fr: 2, k: .9, show: () => true, can: () => g.inv.split >= FIRE_COST && !(g.fire && g.obj.includes(g.fire)),
-    why: () => g.fire && g.obj.includes(g.fire) ? '모닥불은 하나만 피울 수 있어요' : `장작 ${FIRE_COST}개가 필요해요. 통나무를 모탕에서 패요`, hint: '모닥불 놓을 자리를 탭하세요' },
-  { id: 'hut', name: '오두막', cost: costStr(HUT_COST), spr: 'hut', fr: 3, k: .45, show: () => true, can: () => hasAll(HUT_COST) && !g.hut,
+  { id: 'fire', name: '모닥불', cost: `통나무 ${FIRE_WOOD}`, spr: 'fire', fr: 2, k: .9, show: () => true, can: () => g.inv.wood >= FIRE_WOOD && !(g.fire && g.obj.includes(g.fire)),
+    why: () => g.fire && g.obj.includes(g.fire) ? '모닥불은 하나만 피울 수 있어요' : `통나무 ${FIRE_WOOD}개가 필요해요`, hint: '모닥불 놓을 자리를 탭하세요' },
+  { id: 'hut', name: '오두막', cost: costStr(HUT_COST), spr: 'hut', fr: 3, k: .45, show: () => g.stage >= 2 || !!g.hut, can: () => hasAll(HUT_COST) && !g.hut,
     why: () => g.hut ? '오두막은 하나면 충분해요' : `${iga(costStr(HUT_COST))} 필요해요 (지금 통나무 ${g.inv.wood}, 판자 ${g.inv.plank}) · 판자는 톱질대에서 켜요`, hint: '오두막 자리를 탭하세요 (빈 땅 2×2칸, 탭한 칸이 뒤쪽 모서리)' },
-  { id: 'sawh', name: '톱질대', cost: costStr(SAWH_COST), spr: null, draw: (x, y) => drawSawh(x, y + 34, 1, .9), k: 1, show: () => g.tools.axe || g.got.hut, can: () => hasAll(SAWH_COST) && !g.obj.some(o => o.kind === 'sawh'),
+  { id: 'sawh', name: '톱질대', cost: costStr(SAWH_COST), spr: null, draw: (x, y) => drawSawh(x, y + 34, 1, .9), k: 1, show: () => g.stage >= 2, can: () => hasAll(SAWH_COST) && !g.obj.some(o => o.kind === 'sawh'),
     why: () => g.obj.some(o => o.kind === 'sawh') ? '톱질대는 하나면 충분해요' : `통나무 ${SAWH_COST.wood}개가 필요해요 (지금 ${g.inv.wood})`, hint: '톱질대 놓을 자리를 탭하세요 (통나무 하나로 판자 둘을 켜요)' },
   { id: 'bench', name: '작업대', cost: costStr(BENCH_COST), spr: 'bench', fr: 0, k: 1.1, show: () => g.stage >= 2, can: () => hasAll(BENCH_COST) && !g.bench,
     why: () => g.bench ? '작업대는 하나면 충분해요' : `통나무 ${BENCH_COST.wood}개가 필요해요 (지금 ${g.inv.wood})`, hint: '작업대 놓을 자리를 탭하세요' },
-  { id: 'store', name: '창고', cost: costStr(STORE_COST), spr: 'store', fr: 1, k: .75, show: () => g.stage >= 2 || !!g.store, can: () => hasAll(STORE_COST),
+  { id: 'store', name: '창고', cost: costStr(STORE_COST), spr: 'store', fr: 1, k: .75, show: () => g.stage >= 3 || !!g.store, can: () => hasAll(STORE_COST),
     why: () => `${iga(costStr(STORE_COST))} 필요해요 (지금 판자 ${g.inv.plank}, 돌 ${g.inv.stone})`, hint: `창고 놓을 자리를 탭하세요 · 창고 하나에 재료마다 ${STOCK.store}개씩 더 쌓여요` },
   { id: 'table', name: '식탁', cost: '작업대에서', spr: 'table', fr: 0, k: 1, show: () => g.inv.table > 0 || !!g.table, can: () => g.inv.table > 0 && !g.table, why: () => '식탁은 작업대에서 만들어요', hint: '식탁 놓을 자리를 탭하세요 (모닥불 가까이)' },
-  { id: 'well', name: '우물', cost: costStr(WELL_COST), spr: 'well', fr: 0, k: .8, show: () => g.stage >= 2, can: () => !g.obj.some(o => o.kind === 'well') && g.tools.pick && hasAll(WELL_COST),
+  { id: 'well', name: '우물', cost: costStr(WELL_COST), spr: 'well', fr: 0, k: .8, show: () => g.stage >= 3 || g.obj.some(o => o.kind === 'well'), can: () => !g.obj.some(o => o.kind === 'well') && g.tools.pick && hasAll(WELL_COST),
     why: () => g.obj.some(o => o.kind === 'well') ? '우물은 하나면 충분해요' : !g.tools.pick ? '곡괭이로 파야 해요' : `${iga(costStr(WELL_COST))} 필요해요`, hint: '우물 팔 자리를 탭하세요 (마을 가까이)' },
   { id: 'pond', name: '양어장', cost: `한 칸 ${costStr(POND.cost)}`, spr: 'pondt', fr: 2, k: 1.1, show: () => g.tools.net, can: () => g.tools.pick && (!AUTO.on || hasAll(POND.cost)),
     why: () => !g.tools.pick ? '곡괭이로 파야 해요' : `한 칸에 ${iga(costStr(POND.cost))} 필요해요`, hint: '양어장 칸을 탭하세요 · 옆 칸을 이어서 탭하면 하나로 넓어져요' },
@@ -5353,12 +5384,12 @@ const BUILD = [
     can: () => (!AUTO.on || g.inv.stone >= LAMP.cost.stone) && lampsUsed() < lampMax(),
     why: () => lampsUsed() >= lampMax() ? `전등은 풍차 하나에 ${LAMP.max}개씩, 지금은 ${lampMax()}개까지예요 · 풍차를 더 지으면 늘어요` : `돌 ${LAMP.cost.stone}개가 필요해요`,
     hint: `전등 세울 곳을 탭하세요 (어느 풍차든 ${LAMP.reach}칸 안 · 세운 전등을 탭하면 뽑아요)` },
-  { id: 'torch', name: '횃불', cost: `장작 ${TORCH.cost}`, spr: null, draw: (x, y) => drawTorch(x, y + 30, .9, true), k: 1, show: () => !!g.got.fire, can: () => g.inv.split >= TORCH.cost && g.obj.filter(o => o.kind === 'torch').length < TORCH.max,
+  { id: 'torch', name: '횃불', cost: `장작 ${TORCH.cost}`, spr: null, draw: (x, y) => drawTorch(x, y + 30, .9, true), k: 1, show: () => g.stage >= 2, can: () => g.inv.split >= TORCH.cost && g.obj.filter(o => o.kind === 'torch').length < TORCH.max,
     why: () => g.obj.filter(o => o.kind === 'torch').length >= TORCH.max ? `횃불은 ${TORCH.max}개까지예요` : `장작 ${TORCH.cost}개가 필요해요. 통나무를 모탕에서 패요`, hint: '횃불 꽂을 곳을 탭하세요 (밤에 주변이 밝아져요 · 꽂힌 횃불을 탭하면 뽑아요)' },
-  { id: 'axe', name: '돌도끼', cost: `통나무 ${AXE.wood} · 돌 ${AXE.stone}`, spr: null, draw: (x, y) => drawAxeIcon(x, y + 26), k: 1, show: () => !g.tools.axe, can: () => g.inv.wood >= AXE.wood && g.inv.stone >= AXE.stone,
-    why: () => `통나무 ${AXE.wood}와 돌멩이 ${AXE.stone}가 필요해요 (지금 ${g.inv.wood}, ${g.inv.stone})`, run: () => makeAxe() },
-  { id: 'tarp', name: '천막', cost: costStr(TARP.cost), spr: null, draw: (x, y) => drawTarp(x, y + 34, .8), k: 1, show: () => !!g.got.fire, can: () => !!(g.fire && g.obj.includes(g.fire) && !g.fire.canopy && hasAll(TARP.cost)),
-    why: () => !(g.fire && g.obj.includes(g.fire)) ? '모닥불이 먼저 있어야 해요' : g.fire.canopy ? '모닥불에 이미 천막이 있어요' : `판자 ${TARP.cost.plank}개가 필요해요`, run: () => startTarp() },
+  { id: 'axe', name: '돌도끼', cost: `돌멩이 ${AXE.stone}`, spr: null, draw: (x, y) => drawAxeIcon(x, y + 26), k: 1, show: () => !g.tools.axe, can: () => g.inv.wood >= AXE.wood && g.inv.stone >= AXE.stone,
+    why: () => `돌멩이 ${AXE.stone}개가 필요해요 (지금 ${g.inv.stone})`, run: () => makeAxe() },
+  { id: 'tarp', name: '비 가림', cost: costStr(TARP.cost), spr: null, draw: (x, y) => drawTarp(x, y + 34, .8), k: 1, show: () => !!g.got.fire, can: () => !!(g.fire && g.obj.includes(g.fire) && !g.fire.canopy && hasAll(TARP.cost)),
+    why: () => !(g.fire && g.obj.includes(g.fire)) ? '모닥불이 먼저 있어야 해요' : g.fire.canopy ? '모닥불에 이미 비 가림이 있어요' : lack(TARP.cost), run: () => startTarp() },
   { id: 'gate', name: '문', cost: '판자 2', spr: 'gate', fr: 0, k: 1.1, show: () => g.got.hut, can: () => g.inv.plank >= 2, why: () => '판자 2개가 필요해요', hint: '울타리 사이에 문 달 곳을 탭하세요 (사람은 지나가고 늑대는 못 지나가요)' },
   { id: 'farm', name: '밭 일구기', get cost() { return g.tools.hoe ? '괭이로 빨리' : '손으로 (3배 오래)'; }, spr: 'tiles', fr: 4, k: .7, show: () => g.stage >= 2, can: () => true,
     why: () => '', hint: '밭으로 만들 풀밭이나 그루터기를 탭하세요' },
@@ -5388,6 +5419,16 @@ function drawPlankIcon(x, y, a = 1) {  // two boards, one over the other
   ctx.save(); ctx.globalAlpha *= a; ctx.translate(Math.round(x), Math.round(y)); for (const [dx, dy] of [[-2, 2], [2, -5]]) { ctx.fillStyle = '#2a1f2d'; ctx.fillRect(dx - 12, dy - 4, 24, 9); ctx.fillStyle = '#d9a86a'; ctx.fillRect(dx - 11, dy - 3, 22, 7); ctx.fillStyle = '#f0c890'; ctx.fillRect(dx - 11, dy - 3, 22, 2); ctx.fillStyle = '#a8743e'; ctx.fillRect(dx - 6, dy + 1, 5, 1); ctx.fillRect(dx + 4, dy, 4, 1); }
   ctx.restore();
 }
+const SRC = {   // where each thing comes from: a few words, and the nearest place on the island
+  wood: ['나무를 베어요', () => nearestTo(o => o.kind === 'log') || nearestTo(o => o.kind === 'tree' || o.kind === 'pine')], plank: ['톱질대에서 통나무를 켜요', () => g.obj.find(o => o.kind === 'sawh')],
+  split: ['모탕에서 통나무를 패요', () => g.obj.find(o => o.kind === 'block')], stone: [g => g.tools.pick ? '바위를 캐요' : '바닷가 돌멩이를 주워요', () => g.tools.pick ? nearestTo(o => o.kind === 'rock') : nearestTo(o => o.kind === 'pebble')],
+  gold: ['금 바위를 캐요', () => nearestTo(o => o.kind === 'gold' || o.kind === 'vein')], food: ['열매를 따거나 낚시해요', () => nearestTo(o => o.kind === 'bush' && o.berries)], fish: ['물가에서 낚시해요', () => null], crystal: ['바위섬 수정 바위', () => null] };
+function lack(c) {                // "통나무 2개 더 · 나무를 베어요 ↗": what a cost still needs, and an arrow to the nearest source
+  const miss = Object.entries(c).filter(([k, v]) => (g.inv[k] || 0) < v); if (!miss.length) return '';
+  const k = miss[0][0], S = SRC[k]; g.wantSrc = { k, t: g.t };
+  return `${miss.map(([k, v]) => `${ITEM_KO[k] || k} ${v - (g.inv[k] || 0)}개 더`).join(' · ')}${S ? ` · ${typeof S[0] === 'function' ? S[0](g) : S[0]} ↗` : ''}`;
+}
+const CARD_COST = { fire: () => ({ wood: FIRE_WOOD }), axe: () => ({ stone: AXE.stone }), hut: () => HUT_COST, sawh: () => SAWH_COST, bench: () => BENCH_COST, store: () => STORE_COST, well: () => WELL_COST, coop: () => COOP.cost, tarp: () => TARP.cost, mill: () => BIG.mill.cost, harbor: () => BIG.harbor.cost, torch: () => ({ split: TORCH.cost }) };
 function drawClearIcon(x, y) {        // a fence post with a red cross over it
   ctx.save(); ctx.translate(x, y + 24); ctx.scale(.8, .8); spr('fence', 0, 0, 0); ctx.restore();
   ctx.strokeStyle = '#e5484d'; ctx.lineWidth = 4; ctx.lineCap = 'round';
@@ -5534,48 +5575,61 @@ function panelShade(c) { const pw = Math.min(W, PANEL), ox = Math.round((W - pw)
 let SLOTS = [[['wood', '통나무'], ['plank', '판자'], ['split', '장작'], ['stone', '돌'], ['gold', '금'], ['fish', '생선'], ['food', '식량'], ['water', '물']],
                [['pick', '곡괭이', 1], ['hoe', '괭이', 1], ['net', '그물', 1], ['sapling', '묘목'], ['spear', '창'], ['meat', '고기'], ['egg', '달걀'], ['bread', '빵']]];
 const slotAt = (x, y) => { if (x < BX0 + 6) return null; const r = Math.floor((y - BY - 6) / 40), c = Math.floor((x - BX0 - 6) / SW); return SLOTS[r] && SLOTS[r][c]; };
-function guideTarget() {        // where the next goal is: something on the island, or a button on the screen (first two stages only)
-  if (g.stage > 2 || g.card || g.book || g.sleep || g.place || AUTO.on || g.gather) return null;
-  const gl = goalsOf(g), k = gl.findIndex(([, ok]) => !ok(g)); if (k < 0) return null;
+function nowStep() {              // the one thing to do now: a line, the reason, and what to point at
+  const gl = chapterGoals(), k = gl.findIndex(x => !x[1](g)); if (k < 0) return null;
   const I = g.inv, near = (...kinds) => nearestTo(o => kinds.includes(o.kind)), O = o => o && { o };
-  const build = id => g.menu === 'build' ? { card: id } : { ui: 'build' }, wood = () => O(near('log')) || O(near('tree', 'pine'));
+  const build = id => g.menu === 'build' ? { card: id } : { ui: 'build' }, small = () => O(near('log')) || O(near('tree', 'pine'));
   const water = () => { let w = null, bd = 1e9; for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) if (isWater(g, i, j) && besideTile(g, i, j)) { const d = Math.hypot(i - g.pi, j - g.pj); if (d < bd) { bd = d; w = { i, j }; } } return w && { spot: w }; };
-  const fireOn = g.fire && g.obj.includes(g.fire) && g.fire.fuel > 0;
+  const st = (t, why, tgt) => ({ t, why, tgt }), eve = g.t % DAY > N0() - 40, goal = gl[k];
+  const lbl = typeof goal[0] === 'function' ? goal[0](g) : goal[0];
+  if (g.stage === 1) {
+    if (!g.tools.axe) return I.stone < AXE.stone ? st(`바닷가에서 돌멩이를 주워요 (${I.stone}/${AXE.stone})`, '맨손으로는 나무를 못 베요', O(near('pebble'))) : st('돌도끼를 만들어요', '짓기 → 돌도끼 · 돌멩이 둘을 막대에 묶어요', build('axe'));
+    if (!g.got.fire) return I.wood < FIRE_WOOD ? st(`작은 나무를 베어요 (통나무 ${I.wood}/${FIRE_WOOD + TARP.cost.wood})`, '불을 피우고 비 가림을 만들 나무예요', small()) : st('모닥불을 피워요', '해가 지면 추워져요 · 짓기 → 모닥불', build('fire'));
+    if (!(g.fire && g.fire.canopy) && !g.got.slept) return I.wood < TARP.cost.wood ? st(`작은 나무를 하나 더 베어요 (통나무 ${I.wood}/${TARP.cost.wood})`, '비 가림에 쓸 나뭇가지예요', small()) : st('모닥불 위에 비 가림을 만들어요', '밤비에 불이 꺼지고 몸이 젖어요 · 짓기 → 비 가림', build('tarp'));
+    if (g.hunger < 50 && !eve) return I.food > 0 ? st('식량 칸을 탭해 먹어요', '배가 고프면 기력이 빨리 닳아요', { slot: 'food' }) : st('열매를 따거나 물가에서 낚시해요', '배가 고프면 기력이 빨리 닳아요', O(nearestTo(o => o.kind === 'bush' && o.berries)) || water());
+    if (!eve) return st('해가 질 때까지 둘러봐요', '불이 작으면 통나무를 넣고, 열매를 따 둬요', null);
+    return st('모닥불을 탭해서 자요', '비 가림 아래라 따뜻해요', O(g.fire));
+  }
+  if (g.stage === 2) {
+    if (k === 0) { const S = g.obj.find(o => o.kind === 'sawh');
+      if (g.hut && g.hut.prog < HUT_WORK) return st('오두막을 마저 지어요', '망치질 몇 번이면 내 집이에요', O(g.hut));
+      if (hasAll(HUT_COST)) return st('오두막을 지어요', `짓기 → 오두막 (${costStr(HUT_COST)})`, build('hut'));
+      if (I.plank < HUT_COST.plank) { if (!S) return I.wood < SAWH_COST.wood ? st(`톱질대 만들 통나무를 모아요 (${I.wood}/${SAWH_COST.wood})`, '판자는 톱질대에서 켜요', small()) : st('톱질대를 지어요', '통나무 하나를 판자 둘로 켜는 곳이에요', build('sawh'));
+        if (S.prog < WORK.sawh) return st('톱질대를 마저 지어요', '거의 다 됐어요', O(S));
+        return I.wood > HUT_COST.wood || I.wood > 0 && I.plank + 2 >= HUT_COST.plank ? st(`톱질대에서 판자를 켜요 (${I.plank}/${HUT_COST.plank})`, '판자로 지으면 나무를 덜 베요', O(S)) : st('통나무를 모아요', `큰 소나무는 통나무 ${YIELD.log}개예요`, O(near('big')) || small()); }
+      return st(`통나무를 모아요 (${I.wood}/${HUT_COST.wood})`, `큰 소나무 한 그루면 통나무 ${YIELD.log}개`, O(near('log')) || O(near('big')) || small()); }
+    if (k === 1) { if (!g.bench) return hasAll(BENCH_COST) ? st('작업대를 지어요', `짓기 → 작업대 (${costStr(BENCH_COST)})`, build('bench')) : st('통나무를 모아요', '작업대에 쓸 나무예요', small());
+      if (g.bench.prog < BENCH_WORK) return st('작업대를 마저 지어요', '연장을 만드는 곳이에요', O(g.bench));
+      return I.stone < 3 ? st(`바닷가 돌멩이를 주워요 (${I.stone}/3)`, '곡괭이 날이 될 돌이에요', O(near('pebble'))) : I.wood < 2 ? st('통나무를 모아요', '곡괭이 자루예요', small()) : st('작업대에서 곡괭이를 만들어요', '바위에서 돌을 캐요', O(g.bench)); }
+    if (!g.tools.hoe) return I.stone < 2 || I.wood < 2 ? st('괭이 만들 돌과 통나무를 모아요', '곡괭이로 바위를 캐요', I.stone < 2 ? O(near('rock')) : small()) : st('작업대에서 괭이를 만들어요', '밭을 일구는 연장이에요', O(g.bench));
+    const crop = g.obj.filter(o => o.kind === 'crop');
+    if (!crop.length) { const T = (() => { for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) if (g.map[i][j] === T_TILL && !g.obj.some(q => covers(q, i, j))) return { i, j }; return null; })();
+      return T ? st('밭에 당근을 심어요', '식량 하나가 씨앗이 돼요', { spot: T }) : st('밭을 일궈요', '짓기 → 밭 일구기 · 끌면 여러 칸', build('farm')); }
+    const ripe = crop.find(o => o.st >= 3); if (ripe) return st('당근을 거둬요', '첫 수확이에요!', O(ripe));
+    const dry = crop.find(o => !(o.wet > 0) && !g.rain); if (dry) return I.water > 0 ? st('마른 밭에 물을 줘요', '물을 받아야 자라요', O(dry)) : st('샘에서 물을 길어요', '밭에 줄 물이에요', O(near('spring', 'well')));
+    return st('당근이 자라길 기다려요', '그동안 나무를 하거나 돌을 캐요', null);
+  }
+  const tg = { 0: null }; let tgt = null;
+  if (g.stage === 3) tgt = k === 0 ? (hasAll(STORE_COST) ? build('store') : null) : k === 1 ? O(g.hut) : O(g.table || g.bench);
+  if (g.stage === 5) tgt = k < 2 ? O(g.obj.find(o => o.kind === 'harbor')) || build('harbor') : O(g.obj.find(o => o.kind === 'harbor'));
+  return st(lbl, goal[2] || '', tgt);
+}
+function focusStep() {           // slide the view to the thing the step is about, and flash the line
+  uiSnd('click-soft', .7); g.focusT = g.t; const S = nowStep(), T = S && S.tgt; if (!T) return say(S ? `${S.t}${S.why ? ' — ' + S.why : ''}` : '이번 장 할 일을 다 했어요');
+  const o = T.o || T.spot; if (o) { const w = o.w || 1, [x, y] = toW(o.i + (w - 1) / 2, o.j + (w - 1) / 2); g.camX = x; g.camY = y - 30; g.freeCam = true; g.focusO = { o, t: g.t }; }
+  else if (T.ui === 'build') say('아래 짓기 버튼을 눌러요'); else if (T.slot) say('아래 칸을 탭해요');
+  say(`${S.t}${S.why ? ' — ' + S.why : ''}`);
+}
+function guideTarget() {        // where the arrow points: what you just found missing, food when starving, else the next step
+  if (g.card || g.book || g.sleep || g.place || AUTO.on || g.gather || g.away) return null;
   if (g.menu && g.menu !== 'build') return null;
-  if (g.hunger < 25 && !(g.stage === 1 && k === 8 && I.fish > 0 && (fireOn || I.split > 0))) {   // hungry: eat first (unless the fire to grill on is right there)             // hungry: eat before the next goal
-    if (I.food > 0) return { slot: 'food' };
-    if (I.fish > 0) return fireOn ? { o: g.fire } : { slot: 'fish' };
-    const ripe = nearestTo(o => o.kind === 'bush' && o.berries);    // nothing in the bag: berries, else fishing
-    if (ripe && Math.hypot(ripe.i - g.pi, ripe.j - g.pj) < 14) return O(ripe);
-    return water();
-  }
-  if (g.stage === 1 && k < 3) return k === 0 ? O(near('pebble')) : k === 1 ? (I.stone < 1 ? O(near('pebble')) : O(near('tree', 'pine'))) : build('axe');
-  if (g.stage === 1) switch (k - 3) {
-    case 0: return O(near('big'));
-    case 1: return hasAll(HUT_COST) && !g.got.hut ? build('hut') : wood();
-    case 2: return hasAll(HUT_COST) ? build('hut') : wood();
-    case 3: return I.wood > 0 ? O(near('block')) : wood();
-    case 4: return I.split >= FIRE_COST ? build('fire') : I.wood > 0 ? O(near('block')) : wood();
-    case 5: if (g.got.grilled && I.food > 0) return { slot: 'food' };
-      if (I.fish > 0) { if (fireOn) return { o: g.fire };
-        if (g.fire && g.obj.includes(g.fire)) return I.split >= FIREV.relight ? { o: g.fire } : I.wood > 0 ? O(near('block')) : wood(); }   // the fire went out: firewood, then relight it
-      return water();
-    case 6: return O(near('spring', 'well'));
-    case 7: return g.t % DAY > N0() - 25 ? O(g.hut) : null;
-  }
-  switch (k) {
-    case 0: return O(near('pebble'));
-    case 1: return build('bench');
-    case 2: case 5: return g.tools.pick && k === 2 ? null : g.tools.hoe && k === 5 ? null : O(g.bench);
-    case 3: return O(near('rock'));
-    case 4: return O(near('gold'));
-    case 7: return I.water > 0 ? O(nearestTo(o => o.kind === 'crop' && (o.wet || 0) < 5)) : O(near('spring', 'well'));
-    case 8: return O(nearestTo(o => o.kind === 'crop' && o.st >= 3));
-  }
-  return null;
+  if (g.wantSrc && g.t - g.wantSrc.t < 10) { const S = SRC[g.wantSrc.k], o = S && S[1](); if (o) return { o }; }
+  const I = g.inv, fireOn = g.fire && g.obj.includes(g.fire) && g.fire.fuel > 0;
+  if (g.hunger < 25) { if (I.food > 0) return { slot: 'food' }; if (I.fish > 0) return fireOn ? { o: g.fire } : { slot: 'fish' }; const ripe = nearestTo(o => o.kind === 'bush' && o.berries); if (ripe && Math.hypot(ripe.i - g.pi, ripe.j - g.pj) < 14) return { o: ripe }; }
+  const S = nowStep(); return S && S.tgt;
 }
 function drawGuide() {           // a bouncing arrow over the next thing to tap; at the screen edge when it is off screen
-  const T = guideTarget(); if (!T || g.act || g.path.length) return;
+  const T = guideTarget(); if (!T || ((g.act || g.path.length) && !(g.focusO && g.t - g.focusO.t < 4))) return;
   const b = Math.sin(g.t * 5) * 4; ctx.save(); ctx.fillStyle = '#ffe27a'; ctx.strokeStyle = '#2a1f2d'; ctx.lineWidth = 2;
   const ring = (x, y, w, h) => { ctx.strokeStyle = `rgba(255,226,122,${.6 + .4 * Math.sin(g.t * 6)})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.roundRect(x - 3, y - 3, w + 6, h + 6, 12); ctx.stroke(); };
   const down = (x, y) => { ctx.beginPath(); ctx.moveTo(x, y + b); ctx.lineTo(x - 11, y - 14 + b); ctx.lineTo(x - 4, y - 14 + b); ctx.lineTo(x - 4, y - 26 + b); ctx.lineTo(x + 4, y - 26 + b); ctx.lineTo(x + 4, y - 14 + b); ctx.lineTo(x + 11, y - 14 + b); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#2a1f2d'; ctx.lineWidth = 2; ctx.stroke(); };
@@ -5605,13 +5659,17 @@ function hud(tod) {
   { const st = `${g.sick ? '🤧 감기  ' : ''}${g.wet > 1 ? `💧 젖음 ${Math.round(g.wet)}%  ` : ''}${buffOn('weave') ? '🧺 +1  ' : ''}${buffOn('tools') ? '🪓 +25%' : ''}`; if (st) { ctx.textAlign = 'left'; txt(st, 110, 52, 10.5, g.sick ? '#ffb0a0' : g.wet > 1 ? '#bfe6ff' : '#ffd9a0', '"Noto Sans KR", sans-serif'); } }
   // goals
   if (g.away) awayBox(); else {
-  const gl = goalsOf(g).map(([t, ok]) => [typeof t === 'function' ? t(g) : t, ok(g)]), next = gl.findIndex(x => !x[1]);
-  const done = gl.filter(x => x[1]).length, show = g.goalsOpen || next < 0 ? gl.map((x, i) => [x, i]) : gl.map((x, i) => [x, i]).filter(([, i]) => i === next || i === next + 1);   // folded: just what's now and what's next
-  ctx.font = '400 12.5px "Noto Sans KR", sans-serif'; const gw = Math.max(200, ...show.map(([[t]]) => ctx.measureText('▶ ' + t).width + 24)), gh = 22 + show.length * 17 + 22;
-  ctx.fillStyle = 'rgba(20,14,30,.5)'; ctx.beginPath(); ctx.roundRect(10, 62, gw, gh, 10); ctx.fill(); ctx.textAlign = 'left'; g.goalBox = { x: 10, y: 62, w: gw, h: gh };
-  txt(`${['', '첫날: 살아남기', '2단계: 돌과 밭', '3단계: 마을', g.season === 'winter' ? '첫 겨울 · 겨울' : '첫 겨울 · 가을', '첫 봄!'][g.stage]}  ${done}/${gl.length}`, 20, 80, 14, '#ffe27a');
-  show.forEach(([[t, ok], i], n) => txt(`${ok ? '✓' : i === next ? '▶' : '·'} ${t}`, 20, 98 + n * 17, i === next ? 13 : 12, ok ? '#a8e28a' : i === next ? '#fff' : 'rgba(255,255,255,.62)', '"Noto Sans KR", sans-serif'));
-  txt(g.goalsOpen ? '▲ 접기' : '▼ 할 일 모두 보기', 20, 62 + gh - 8, 10, 'rgba(255,255,255,.5)', '"Noto Sans KR", sans-serif'); seaHint(62 + gh); }
+  const gl = chapterGoals().map(x => [typeof x[0] === 'function' ? x[0](g) : x[0], x[1](g), x[3] && x[3](g)]), S = nowStep(), done = gl.filter(x => x[1]).length;
+  const title = `${CHAP[g.stage] ? CHAP[g.stage].name : ''}${g.stage === 4 ? (g.season === 'winter' ? ` · 봄까지 ${Math.max(1, g.winterDay + WINTER_DAYS - g.day)}일` : g.season === 'autumn' ? ` · 눈까지 ${Math.max(1, g.seasonDay + AUTUMN_DAYS - g.day)}일` : '') : ''}  ${done}/${gl.length}`;
+  ctx.font = '700 13.5px "Noto Sans KR", sans-serif'; const sw = S ? ctx.measureText('▶ ' + S.t).width : 0; ctx.font = '400 11.5px "Noto Sans KR", sans-serif'; const ww = S && S.why ? ctx.measureText('— ' + S.why).width : 0; ctx.font = '400 12px "Noto Sans KR", sans-serif';
+  const gw = Math.min(W - 160, Math.max(210, sw + 30, ww + 56, ...gl.map(([t]) => ctx.measureText('· ' + t).width + 76))), gh = 26 + (S ? (S.why ? 38 : 22) : 0) + gl.length * 17 + 6;
+  ctx.fillStyle = 'rgba(20,14,30,.55)'; ctx.beginPath(); ctx.roundRect(10, 62, gw, gh, 10); ctx.fill(); ctx.textAlign = 'left'; g.goalBox = { x: 10, y: 62, w: gw, h: gh };
+  txt(title, 20, 80, 13.5, '#ffe27a'); let y = 80;
+  if (S) { const pulse = g.t - (g.focusT || -9) < .6; ctx.fillStyle = pulse ? 'rgba(255,226,122,.3)' : 'rgba(255,226,122,.12)'; ctx.beginPath(); ctx.roundRect(14, y + 5, gw - 8, S.why ? 36 : 21, 7); ctx.fill();
+    txt(`▶ ${S.t}`, 20, y + 20, 13.5, '#fff', '"Noto Sans KR", sans-serif'); if (S.why) txt(`— ${S.why}`, 30, y + 36, 11.5, 'rgba(255,240,200,.85)', '"Noto Sans KR", sans-serif'); y += S.why ? 40 : 24; }
+  gl.forEach(([t, ok, pr], n) => { txt(`${ok ? '✓' : '·'} ${t}`, 20, y + 15 + n * 17, 12, ok ? '#a8e28a' : 'rgba(255,255,255,.75)', '"Noto Sans KR", sans-serif');
+    if (pr && !ok) { const q = clamp(pr[0] / pr[1], 0, 1); ctx.fillStyle = 'rgba(255,255,255,.18)'; ctx.fillRect(gw - 50, y + 8 + n * 17, 44, 5); ctx.fillStyle = '#ffe27a'; ctx.fillRect(gw - 50, y + 8 + n * 17, 44 * q, 5); } });
+  seaHint(62 + gh); }
   if (g.fire) { const lv = fireLv(g.fire), blink = lv === 1 && Math.floor(performance.now() / 500) % 2; ctx.textAlign = 'right'; txt(lv ? `${g.fire.canopy ? '⛺ ' : ''}${FIRE_NAME[lv]} ${Math.ceil(g.fire.fuel)}초` : '모닥불 꺼짐', W - 14, 158, 13, !lv ? '#bbb' : lv === 1 ? (blink ? '#ff6a5a' : '#ffb070') : lv === 3 ? '#ffd27a' : '#ffb070'); }
   if (g.stage >= 3) { ctx.textAlign = 'right'; txt(`주민 ${g.folk.length}/${MAX_FOLK}`, W - 14, 202, 12, '#ffe27a', '"Noto Sans KR", sans-serif'); if (g.harmony > g.t) txt('♥ 화목 (일 +30%)', W - 14, 220, 12, '#ff9ad0', '"Noto Sans KR", sans-serif'); }
   { ctx.fillStyle = 'rgba(20,14,30,.6)'; ctx.beginPath(); ctx.roundRect(W - 106, 168, 30, 20, 7); ctx.fill(); ctx.textAlign = 'center'; txt(SND.mode === 'all' ? '♫' : SND.mode === 'nomusic' ? '♪̶' : '✕', W - 91, 183, 13, SND.mode === 'off' ? '#bbb' : '#ffe27a', '"Noto Sans KR", sans-serif'); }
@@ -5636,6 +5694,7 @@ function hud(tod) {
   ctx.textAlign = 'center'; txt(g.place ? '놓을 곳 탭' : '짓기', bx + 31, y0 + 70, 12, '#fff', '"Noto Sans KR", sans-serif');
   if (g.menu) cardRects().forEach(({ b, x, y, w }) => { const mv = g.menu === 'build' && moveOf[b.id] && moveOf[b.id](), ok = mv || b.can(); ctx.fillStyle = 'rgba(20,14,30,.85)'; ctx.beginPath(); ctx.roundRect(x, y, w, 84, 12); ctx.fill();
       if (b.draw) b.draw(x + w / 2, y + 46); else { ctx.save(); ctx.translate(x + w / 2, y + 46); ctx.scale(b.k, b.k); spr(b.spr, b.fr, 0, b.spr === 'vfront' ? 16 : 0, 1, ok ? 1 : .4); ctx.restore(); }
+      if (!g.cardSeen) g.cardSeen = {}; const key = g.menu + ':' + b.id; if (g.cardSeen[key] === undefined) g.cardSeen[key] = g.t; if (g.t - g.cardSeen[key] < 6 && g.cardSeen[key] > 0) { ctx.fillStyle = '#ff6b5a'; ctx.beginPath(); ctx.roundRect(x + w - 26, y - 6, 26, 16, 8); ctx.fill(); ctx.textAlign = 'center'; txt('새', x + w - 13, y + 6, 10.5, '#fff', '"Noto Sans KR", sans-serif'); }
       ctx.textAlign = 'center'; txt(b.name, x + w / 2, y + 18, 14, ok ? '#fff' : 'rgba(255,255,255,.5)'); txt(mv ? '↔ 옮기기' : typeof b.cost === 'function' ? b.cost() : b.cost, x + w / 2, y + 76, 10.5, mv ? '#9ad0ff' : ok ? '#ffe27a' : '#ff9a8a', '"Noto Sans KR", sans-serif'); });
   drawGuide(); drawHover();
   // message
@@ -5668,8 +5727,8 @@ function drawCard() {      // wrap the lines first, then size the card around th
 // ---------- 도감: every entry is written from the numbers the game itself runs on, so it never goes stale ----------
 const costTxt = need => Object.entries(need).map(([k, v]) => `${{ wood: '통나무', stone: '돌', gold: '금', food: '식량', split: '장작' }[k]} ${v}`).join(' · ');
 const BOOK_DESC = {
-  fire: `장작 ${FIRE_COST}개로 피우면 ${FIREV.start}초 타요. 장작 1개에 +${FIREV.add}초, 최대 ${FIREV.max}초. ${FIREV.big}초 이상은 큰 불, ${FIREV.mid}초 이상은 중간 불, 그 아래는 꺼지기 전의 작은 불이에요. 큰 불일수록 장작이 빨리 줄고 늑대가 멀리서부터 못 와요(큰 불 ${FIRE_SAFE[3]}칸 · 중간 ${FIRE_SAFE[2]}칸 · 작은 불 ${FIRE_SAFE[1]}칸). 꺼진 불은 장작 ${FIREV.relight}개로 처음부터 다시 피워요. 비가 오면 2.5배 빨리 줄어요 — 짓기 → 천막을 치면 막아 줘요. 주민이 있으면 가까운 사람이 불이 작아질 때 장작을 넣고, 밤엔 사냥꾼이 불을 지켜요.`,
-  hut: `망치질 ${HUT_WORK}번(2×2칸). 낮잠·밤잠을 자요. 3단계부터 탭하면 주민 부르기 · 모두 모이기 · 자기. 둘레는 늑대가 못 들어와요.`,
+  fire: `통나무 ${FIRE_WOOD}개로 피우면 ${FIREV.start}초 타요. 장작 1개에 +${FIREV.add}초, 최대 ${FIREV.max}초. ${FIREV.big}초 이상은 큰 불, ${FIREV.mid}초 이상은 중간 불, 그 아래는 꺼지기 전의 작은 불이에요. 큰 불일수록 장작이 빨리 줄고 늑대가 멀리서부터 못 와요(큰 불 ${FIRE_SAFE[3]}칸 · 중간 ${FIRE_SAFE[2]}칸 · 작은 불 ${FIRE_SAFE[1]}칸). 꺼진 불은 장작 ${FIREV.relight}개로 처음부터 다시 피워요. 비가 오면 2.5배 빨리 줄어요 — 짓기 → 천막을 치면 막아 줘요. 주민이 있으면 가까운 사람이 불이 작아질 때 장작을 넣고, 밤엔 사냥꾼이 불을 지켜요.`,
+  hut: `망치질 ${HUT_WORK}번(2×2칸). 낮잠·밤잠을 자요. 3장부터 탭하면 주민 부르기 · 모두 모이기 · 자기. 둘레는 늑대가 못 들어와요.`,
   bench: `망치질 ${BENCH_WORK}번. 탭하면 만들기 메뉴가 떠요.`,
   store: `망치질 ${WORK.store}번. 주민이 모은 것을 나르고, 배고픈 주민이 먹으러 와요.`,
   table: '모두 모여 같이 아침·점심·저녁을 먹는 자리예요. 작업대에서 만들어요.',
@@ -5719,7 +5778,7 @@ function bookData() {
     ] },
     { name: '재료', items: [
       { ic: it(0), name: '통나무', lines: [`나무 한 그루에 ${YIELD.wood}개(도끼질 ${YIELD.perWood}번에 1개), 쓰러진 큰 소나무에서 ${YIELD.log}개.`, '짓기·만들기·주민 부르기에 써요. 모탕에서 패면 장작이 돼요.'] },
-      { ic: it(6), name: '장작', lines: ['모탕에서 통나무 1개 → 장작 2개.', `모닥불 피우기 ${FIRE_COST}, 불에 넣기 1개당 +${FIREV.add}초(최대 ${FIREV.max}초), 꺼진 불 다시 피우기 ${FIREV.relight}.`] },
+      { ic: it(6), name: '장작', lines: ['모탕에서 통나무 1개 → 장작 2개.', `모닥불은 통나무 ${FIRE_WOOD}로 피우고, 불에 넣기 1개당 +${FIREV.add}초(최대 ${FIREV.max}초), 꺼진 불 다시 피우기 ${FIREV.relight}.`] },
       { ic: it(3), name: '돌', lines: ['바닷가 돌멩이(1개씩), 곡괭이로 바위(바위 하나에 4개).', '곡괭이·괭이·창·창고에 써요.'] },
       { ic: it(4), name: '금', lines: ['처음 있는 금 바위 3개(하나에 2개), 숨은 금맥(찾으면 12개).', '겨울옷에 써요.'] },
       { ic: it(1), name: '생선', lines: [`낚시 1마리, 그물 ${NET.min}~${NET.max}마리, 양어장에서 건지기. 모닥불을 탭하면 한 마리씩(${GRILL.t}초) 구워서 생선 1 → 식량 ${GRILL.food}.`, `날로 먹으면 배 +${EATV.fishRaw[0]}뿐이에요. 양어장에 풀어 넣는 씨물고기도 생선이에요. 저녁 모임에 식량이 모자라면 창고 생선을 구워 상에 올려요.`] },
@@ -5852,7 +5911,7 @@ function onTap(x, y) {
     if (n >= 0) { uiSnd('select-soft'); g.card = null; B[n][1](); } return; }
   if (g.sleep) return;
   if (x > W - 140 && y > 14 && y < 54) return hungerHelp();
-  { const B = g.goalBox; if (B && x > B.x && x < B.x + B.w && y > B.y && y < B.y + B.h) { g.goalsOpen = !g.goalsOpen; uiSnd(g.goalsOpen ? 'menu-open' : 'menu-close', .7); return; } }   // the goal box folds and unfolds
+  { const B = g.goalBox; if (B && !g.away && x > B.x && x < B.x + B.w && y > B.y && y < B.y + B.h) { focusStep(); return; } }   // the goal box: tap to look at the next step's place
   const vb = viewButtons().find(b => x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h);
   if (vb) { if (vb.id !== 'bell') uiSnd(vb.id === 'book' ? 'page-turn' : 'click-soft'); if (vb.id === 'in') setZoom(Z * 1.25); else if (vb.id === 'out') setZoom(Z / 1.25); else if (vb.id === 'book') openBook(); else if (vb.id === 'bell') ringBell(); else if (vb.id === 'auto') autoToggle(); else if (vb.id === 'speed') { AUTO.speed = AUTO.speed >= 8 ? 1 : AUTO.speed * 2; say(`${AUTO.speed}배 빠르게`); } else { g.freeCam = false; say('다시 나를 따라가요'); } return; }
   const mt = miniTile(x, y); if (mt) { const [cx, cy] = toW(mt[0], mt[1]); g.camX = cx; g.camY = cy; g.freeCam = true; return; }
@@ -5872,7 +5931,7 @@ function onTap(x, y) {
     const b = hitC.b, kind = g.menu; g.menu = false;
     const mv = kind === 'build' && moveOf[b.id] && moveOf[b.id]();
     if (mv) { if (g.act && g.act.target === mv) g.act = null; g.place = b.id; g.moveObj = mv; g.pin = null; return say(MOVE_HINT[b.id]); }
-    if (!b.can()) { FX.no(); return say(b.why()); }
+    if (!b.can()) { FX.no(); const C = CARD_COST[b.id] ? CARD_COST[b.id]() : b.need, w = b.why(); return say(C && !hasAll(C) && /필요/.test(w) ? lack(C) : w); }
     uiSnd('select-soft');
     if (kind === 'hut' || kind === 'pond' || kind === 'coop' || kind === 'mill' || kind === 'harbor' || b.run) return b.run();
     if (kind === 'craft') { for (const [k, v] of Object.entries(b.need)) g.inv[k] -= v; startAct('craft', g.bench, { tool: b.id }); return say(`${josa(b.name)} 만드는 중… 뚝딱`); }
@@ -5889,7 +5948,7 @@ function onTap(x, y) {
     if (k === 'water') return drink();
     if (k === 'sapling') { if (!g.inv.sapling) return say('묘목: 나무를 베면 가끔 나와요. 그루터기나 빈 땅에 심으면 숲이 돌아와요'); if (g.away) return say('묘목은 우리 섬에 심어요'); g.place = 'sapling'; g.pin = null; return say(`묘목 ${g.inv.sapling}개 · 심을 그루터기나 빈 풀밭을 탭해요 (${SAPLING.small / DAY}일 뒤 작은 나무, ${SAPLING.big / DAY}일 뒤 큰 나무)`); }
     const how = { stone: '돌: 곡괭이로 바위를 캐요 (바닷가 돌멩이도 주워요)', gold: '금: 곡괭이로 금 바위나 금맥을 캐요', fish: '생선: 물가를 탭해서 낚시해요', food: '식량: 열매를 따거나, 생선을 굽거나, 당근을 거둬요', split: '장작: 모탕을 탭해서 통나무를 패요', wood: '통나무: 나무를 탭해서 베요',
-      spear: `창: 작업대에서 만들어요(통나무 2 · 돌 2${g.stage < 3 ? ' · 3단계부터' : ''}). 주민을 탭한 뒤 이 칸을 탭하면 그 주민이 사냥꾼이 돼요`, meat: '고기: 늑대나 멧돼지를 잡으면 얻어요', wine: '포도주: 작업대에서 담가요(식량 6). 고기(또는 달걀 2)와 함께 저녁 상에 오르면 마을 잔치!', egg: FEAT.coop ? '달걀: 짓기 → 닭장(3단계부터). 닭이 낳은 달걀을 거둬요' : '달걀: 아직 얻을 수 없어요', bread: `빵: 풍차를 탭해 식량 ${MILL.food}으로 빵 ${MILL.bread}를 빻아요. 모여 먹을 때 한 덩이가 두 사람 몫 (짓기 → 풍차, 3단계부터)` }[k];
+      spear: `창: 작업대에서 만들어요(통나무 2 · 돌 2${g.stage < 3 ? ' · 3장부터' : ''}). 주민을 탭한 뒤 이 칸을 탭하면 그 주민이 사냥꾼이 돼요`, meat: '고기: 늑대나 멧돼지를 잡으면 얻어요', wine: '포도주: 작업대에서 담가요(식량 6). 고기(또는 달걀 2)와 함께 저녁 상에 오르면 마을 잔치!', egg: FEAT.coop ? '달걀: 짓기 → 닭장(3단계부터). 닭이 낳은 달걀을 거둬요' : '달걀: 아직 얻을 수 없어요', bread: `빵: 풍차를 탭해 식량 ${MILL.food}으로 빵 ${MILL.bread}를 빻아요. 모여 먹을 때 한 덩이가 두 사람 몫 (짓기 → 풍차, 3단계부터)` }[k];
     if (!g.inv[k] && how) return say(how);
     if (tip) return say(tip); if (!g.inv[k]) return say(`${name}: 가진 게 없어요`); eat(k); return;
   }
