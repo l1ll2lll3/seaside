@@ -964,6 +964,8 @@ function order(wx, wy) {            // send whoever is picked to the spot
   const [fi, fj] = toT(wx, wy), i = Math.round(fi), j = Math.round(fj), o = targetAt(wx, wy, i, j);
   let line = ''; F.forEach((f, k) => { const t = assign(f, o, i, j, k, true); if (!k) line = t; });
   if (F.length > 1 && line) line = line.replace(F[0].name, `${F[0].name} 외 ${F.length - 1}명`);
+  const hunt = F.every(f => f.job && f.job.kind === 'hunt'), later = !line || line.includes('쉴게요') || line.includes('있어야') ? '' : g.gather ? ' · 다 먹고 나서 가요' : g.rain ? ' · 비가 그치면 가요' : g.recall && !hunt ? ' · 종이 울려 모닥불에 피했다가 가요' : night() && !hunt ? ' · 밤이라 아침에 가요' : '';
+  line += later;
   if (line) say(me ? `나도 같이 · ${line}` : line);
   pingAt(i, j);
   if (!MOUSE.on) g.picks = [ME];                                    // a touch screen: the pick is used up, the next tap is mine again
@@ -1305,7 +1307,7 @@ function load() {
   if (g.map.length < N) { for (let i = 0; i < N; i++) { g.map[i] = g.map[i] || []; for (let j = 0; j < N; j++) if (g.map[i][j] === undefined) g.map[i][j] = T_WATER; } }   // a save from the 36-tile island: same island, sea around it
   if (!(d.tools && 'axe' in d.tools)) g.tools.axe = g.stage > 1 || !!g.got.felled || !!g.got.hut;   // saves from before the stone axe: they had one
   g.fire = g.obj.find(o => o.kind === 'fire') || null; g.hut = g.obj.find(o => o.kind === 'hut') || null; g.bench = g.obj.find(o => o.kind === 'bench') || null; g.store = g.obj.find(o => o.kind === 'store') || null; g.table = g.obj.find(o => o.kind === 'table') || null;
-  if (d.auto) { AUTO.on = true; AUTO.speed = d.auto; setTimeout(() => say('자동 진행을 이어서 해요 (화면을 탭하면 멈춰요)'), 1500); }
+  if (d.auto) { AUTO.on = true; AUTO.speed = d.auto; setTimeout(() => { if (AUTO.on) say('자동 진행을 이어서 해요 (화면을 탭하면 멈춰요)'); }, 1500); }
   g.folk = (d.folk || []).map(f => ({ ...f, path: [], act: null, walk: 0, think: 0 })); g.picks = [ME]; g.gather = null;
   g.wolves = Array.isArray(d.wolves) ? d.wolves : []; g.boars = (Array.isArray(d.boars) ? d.boars : []).map(b => { if (b.cropAt) b.crop = g.obj.find(o => o.kind === 'crop' && o.i === b.cropAt[0] && o.j === b.cropAt[1]) || null; delete b.cropAt; if (b.st === 'eat' && !b.crop) b.st = 'roam'; return b; });
   g.recall = !!d.recall; if (d.zoom) setZoom(d.zoom); g.face = d.face || 'front'; g.savedAt = d.savedAt || null;
@@ -1433,7 +1435,7 @@ function callFolk() {
   const k = g.folk.length, b = besideTile(g, g.hut.i, g.hut.j, 2) || [g.hut.i - 1, g.hut.j];
   const f = { name: NAMES[k % NAMES.length], look: k % 4, i: b[0], j: b[1], path: [], job: null, act: null, carry: {}, hunger: 80, dir: 1, face: 'front', walk: 0, think: 0 };
   const C = callCost(k); g.folk.push(f); g.inv.plank = Math.max(0, g.inv.plank - C.plank); g.inv.stone = Math.max(0, g.inv.stone - C.stone); spendFood(C.food); FX.got(); g.got.folk = g.folk.length;
-  say(`${f.name}${josa2(f.name)} 왔어요! ${MOUSE.on ? `${josa(f.name)} 클릭해서 고르고, 일할 곳을 오른쪽 클릭해요 (끌면 여럿)` : `${josa(f.name)} 탭하고 일할 곳을 탭해요`} · 이제 하루에 식량 ${dayFood()}쯤 먹어요`);
+  say(`${f.name}${josa2(f.name)} 왔어요! ${MOUSE.on ? `${josa(f.name)} 클릭해서 고르고, 일할 곳을 오른쪽 클릭(맥: Ctrl+클릭)해요 · 여럿은 빈 땅에서 끌어 상자로 묶어요` : `${josa(f.name)} 탭하고 일할 곳을 탭해요`} · 이제 하루에 식량 ${dayFood()}쯤 먹어요`);
 }
 const josa2 = w => { const c = w.charCodeAt(w.length - 1) - 0xAC00; return c >= 0 && c % 28 ? '이' : '가'; };
 function fGo(f, ti, tj, then) {
@@ -6238,7 +6240,7 @@ function bookData() {
     { name: '건물', items: BUILD.map(b => ({ ic: [b.spr || 'items', b.spr ? b.fr : 6], name: b.name, lines: [`비용: ${b.cost}`, BOOK_DESC[b.id] || ''] })).concat([{ ic: sp('block'), name: '모탕', lines: ['처음부터 있어요. 통나무를 장작으로 패요.'] }]) },
     { name: '만들기', items: CRAFT.map(c => ({ ic: [c.spr, c.fr], name: c.name, lines: [`재료: ${costTxt(c.need)}`, BOOK_DESC[c.id] || ''] })) },
     { name: '주민', items: [
-      { ic: sp('vfront', 0), name: '고르기와 시키기', lines: ['먼저 사람을 고르고, 그다음 일할 곳을 가리켜요. 아무도 고르지 않으면 내가 골라져 있어요.', '컴퓨터: 왼쪽 클릭으로 한 사람, 끌어서 상자로 여럿, Shift+클릭으로 더하거나 빼기, 더블 클릭으로 같은 일 하는 사람 모두, Ctrl+A로 모두. 고른 뒤 일할 곳을 오른쪽 클릭해요. 빈 땅 왼쪽 클릭·Esc는 고르기 풀기.', 'Ctrl+1~4로 지금 고른 사람을 무리로 저장하고, 1~4를 누르면 다시 골라요(두 번 빨리 누르면 그쪽을 봐요). 방향키나 화면 가장자리의 마우스로 화면을 옮기고, 오른쪽 버튼을 끌어도 옮겨져요. WASD는 나를 걷게 해요.', '폰: 사람을 탭하면 고르고, 다른 사람을 탭하면 더해져요. 일할 곳을 탭하면 고른 사람들이 가요.', '여럿에게 나무를 맡기면 서로 다른 나무를 베고, 빈 땅으로 보내면 한 칸씩 떨어져 서요.'] },
+      { ic: sp('vfront', 0), name: '고르기와 시키기', lines: ['먼저 사람을 고르고, 그다음 일할 곳을 가리켜요. 아무도 고르지 않으면 내가 골라져 있어요.', '컴퓨터: 왼쪽 클릭으로 한 사람, 끌어서 상자로 여럿, Shift+클릭으로 더하거나 빼기, 더블 클릭으로 같은 일 하는 사람 모두, Ctrl+A로 모두. 고른 뒤 일할 곳을 오른쪽 클릭해요(맥은 Ctrl+클릭이나 두 손가락 클릭도 돼요). 빈 땅 왼쪽 클릭·Esc는 고르기 풀기.', '밥 먹는 동안, 비 올 때, 밤에는 맡은 일을 미뤘다가 끝나면 가요.', 'Ctrl+1~4로 지금 고른 사람을 무리로 저장하고, 1~4를 누르면 다시 골라요(두 번 빨리 누르면 그쪽을 봐요). 방향키나 화면 가장자리의 마우스로 화면을 옮기고, 오른쪽 버튼을 끌어도 옮겨져요. WASD는 나를 걷게 해요.', '폰: 사람을 탭하면 고르고, 다른 사람을 탭하면 더해져요. 일할 곳을 탭하면 고른 사람들이 가요.', '여럿에게 나무를 맡기면 서로 다른 나무를 베고, 빈 땅으로 보내면 한 칸씩 떨어져 서요.'] },
       { ic: sp('fence', 0), name: '줄지어 짓기와 예약', lines: ['울타리·밭·양어장·전등은 짓기에서 고른 뒤 끌면 여러 칸을 한 번에 놓아요. 밭과 양어장은 비스듬히 끌면 네모로 채워지고, 전등은 4칸마다 하나씩 서요.', '끄는 동안 놓을 수 있는 칸은 초록, 못 놓는 칸은 빨강으로 보이고, 칸 수와 드는 재료가 옆에 떠요.', '놓은 칸은 짓기 예약이에요(말뚝). 재료는 지을 때 들고, 모자라면 빨간 리본이 달린 채 기다렸다가 재료가 모이는 대로 지어요.', '컴퓨터에선 Shift를 누른 채 놓으면 계속 놓고, 그냥 놓으면 끝나요. 끝나면 고른 사람이 가서 지어요(아무도 안 골랐으면 나).', '주민을 고르고 예약한 칸을 가리키면 짓기를 맡아 예약한 칸을 차례로 지어요. 예약을 같은 카드로 다시 끌면 지워지고, 낸 재료는 돌려받아요.'] },
       { ic: sp('vfront', 0), name: '부르기', lines: [`오두막 → 주민 부르기. 한 명 늘 때마다 더 들어요: ${CALLS.map((C, k) => `${k + 1}번째 ${callStr(C)}`).join(' / ')}. ${MAX_FOLK}명까지(${NAMES.join(', ')}).`, `주민 한 명은 하루에 식량 ${Math.round(HUNGER.folkWork * DAY * .75 / YIELD.folkEat * 10) / 10}쯤 먹어요. 사람이 늘면 나무보다 밭과 낚시에 손이 더 가야 해요.`, '주민을 탭하고 일할 곳을 탭하면 그 근처에서 계속 일해요.'] },
       { ic: it(14), name: '배와 일 속도', lines: [`일할 때 1초에 ${HUNGER.folkWork}, 쉬면 ${HUNGER.folkIdle}씩 배가 줄어요. ${HUNGER.folkEatBelow} 아래면 창고로 가서 식량을 먹어요. 하나에 배 +${YIELD.folkEat}, 배가 70이 안 되면 하나 더(최대 2개). 식량이 없으면 날생선(배 +${YIELD.folkEat / 2})이라도 먹어요.`, '배 80 이상 115% · 50 이상 100% · 25 이상 75% · 25 미만 50% · 0이면 30%. 겨울에 굶은 채 90초면 섬을 떠나요.', `목도 있어서, ${WATER.folkBelow} 아래면 가까운 우물이나 샘으로 마시러 가요. 목이 마를수록 일이 느려져요.`] },
@@ -6310,8 +6312,9 @@ cv.addEventListener('pointerdown', e => {
   audio(); try { cv.setPointerCapture(e.pointerId); } catch (er) {} const x = toX(e), y = toY(e); ptrs.set(e.pointerId, [x, y]);
   if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, z: Z }; drag = null; return; }
   MOUSE.on = e.pointerType === 'mouse'; PT.btn = e.button; PT.shift = e.shiftKey; PT.mouse = MOUSE.on;
-  if (ptrs.size === 1 && MOUSE.on && e.button !== 0) { drag = { pan: true, right: e.button === 2, x0: x, y0: y, lx: x, ly: y, moved: false }; return; }   // right or middle button: drag slides the view, a right click sends
   const inWorld = !g.card && !g.book && !g.menu && y < BY && y > 62 && !viewButtons().some(b => x > b.x - 4 && x < b.x + b.w + 4 && y > b.y - 4 && y < b.y + b.h + 4) && !miniTile(x, y);
+  const ctrlClick = MOUSE.on && e.button === 0 && e.ctrlKey && !e.metaKey && inWorld;   // a Mac's Control-click is its right click
+  if (ptrs.size === 1 && MOUSE.on && (e.button !== 0 || ctrlClick)) { drag = { pan: true, right: e.button === 2 || ctrlClick, x0: x, y0: y, lx: x, ly: y, moved: false }; return; }   // right or middle button: drag slides the view, a right click sends
   if (ptrs.size === 1) drag = { fence: false, line: !!g.place && LINE.has(g.place) && !AUTO.on && !g.away && inWorld, box: MOUSE.on && !g.place && crowd() && !AUTO.on && !g.sleep && !g.inside && inWorld, x0: x, y0: y, lx: x, ly: y, moved: false, book: !!g.book && y > BOOK_TOP, world: !g.book && !g.card && (y < BY || x < BX0 || x > BXR) && !(g.menu && cardRects().some(r => x > r.x && x < r.x + r.w && y > r.y && y < r.y + 84)) };
 });
 cv.addEventListener('pointermove', e => {
