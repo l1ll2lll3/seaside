@@ -1,0 +1,20 @@
+// 바닷가 섬 새 판 — 효과음과 파도. 소리 파일 없이 그 자리에서 만들어요
+(function () {
+'use strict';
+let AC = null, out = null, on = localStorage.getItem('seaside-new-sound') !== 'off'; const last = {};
+function wake() { if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; } out = AC.createGain(); out.gain.value = on ? .5 : 0; out.connect(AC.destination); sea(); } if (AC.state === 'suspended') AC.resume(); }
+function buf(sec) { const b = AC.createBuffer(1, AC.sampleRate * sec, AC.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return b; }
+function sea() { const s = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain(), l = AC.createOscillator(), lg = AC.createGain(); s.buffer = buf(4); s.loop = true; f.type = 'lowpass'; f.frequency.value = 420; g.gain.value = .05; l.frequency.value = .11; lg.gain.value = .03; l.connect(lg); lg.connect(g.gain); s.connect(f); f.connect(g); g.connect(out); s.start(); l.start(); }
+function tone(f, len, v, type = 'triangle', to = f, when = 0) { const t = AC.currentTime + when, o = AC.createOscillator(), g = AC.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(to, t + len); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .006); g.gain.exponentialRampToValueAtTime(.0004, t + len); o.connect(g); g.connect(out); o.start(t); o.stop(t + len + .02); }
+function thud(f, len, v, q = 1) { const t = AC.currentTime, s = AC.createBufferSource(), b = AC.createBiquadFilter(), g = AC.createGain(); s.buffer = thud.b || (thud.b = buf(.4)); b.type = 'bandpass'; b.frequency.value = f; b.Q.value = q; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0005, t + len); s.connect(b); b.connect(g); g.connect(out); s.start(t); s.stop(t + len); }
+const S = {
+  chop: (v, r) => { thud(900 * r, .09, .7 * v, 1.2); tone(170 * r, .09, .3 * v, 'triangle', 90); }, mine: (v, r) => { tone(1500 * r, .07, .13 * v, 'square', 1100); thud(2600 * r, .05, .4 * v, 2); },
+  knock: (v, r) => { tone(330 * r, .06, .3 * v, 'triangle', 210); thud(1300 * r, .05, .4 * v); }, dig: (v, r) => thud(420 * r, .12, .7 * v, .8), pick: (v, r) => thud(3200 * r, .07, .25 * v, .8),
+  get: (v, r) => { tone(620 * r, .09, .16 * v); tone(930 * r, .12, .14 * v, 'triangle', 930 * r, .06); }, mark: () => { tone(520, .06, .14); tone(700, .09, .14, 'triangle', 700, .05); }, put: () => { thud(500, .12, .6); tone(240, .1, .2, 'triangle', 170); }, no: () => tone(220, .13, .13, 'triangle', 160), tap: () => tone(760, .04, .08),
+  done: () => [523, 659, 784].forEach((f, k) => tone(f, .28, .17, 'triangle', f, k * .08)), join: () => [440, 554, 659, 880].forEach((f, k) => tone(f, .3, .16, 'triangle', f, k * .1)), goal: () => [659, 784, 1047].forEach((f, k) => tone(f, .34, .13, 'sine', f, .12 + k * .1)),
+  end: () => [392, 523, 659, 784, 1047].forEach((f, k) => tone(f, .7, .16, 'triangle', f, k * .16)), night: () => [440, 349, 294].forEach((f, k) => tone(f, .7, .09, 'sine', f, k * .24)), dawn: () => [392, 494, 587].forEach((f, k) => tone(f, .5, .09, 'sine', f, k * .16)),
+};
+function play(k, v = 1) { if (!AC || !on || AC.state !== 'running') return; const n = performance.now(); if (n - (last[k] || 0) < 55) return; last[k] = n; S[k](v, .93 + Math.random() * .14); }
+function near(k, x, y) { const V = APP.view; if (!V) return; const [px, py] = V.toScreen(x, y), d = Math.hypot(px - innerWidth / 2, py - innerHeight / 2) / Math.max(innerWidth, innerHeight); const v = SEA.clamp(1.15 - d * 1.5, 0, 1); if (v > .05) play(k, v * .7); }
+window.SOUND = { wake, play, near, isOn: () => on, toggle() { on = !on; localStorage.setItem('seaside-new-sound', on ? 'on' : 'off'); wake(); if (out) out.gain.value = on ? .5 : 0; return on; } };
+})();

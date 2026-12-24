@@ -1,0 +1,111 @@
+// 바닷가 섬 새 판 — 버튼, 안내, 사람 칸, 저장. 글자는 모두 HTML이라 어느 화면에서나 또렷해요
+(function () {
+'use strict';
+const { Sim, BUILD, GATHER, FOLK, GOALS, PREF } = SEA, SAVE = 'seaside-new-save';
+const $ = s => document.querySelector(s), el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
+const RES = { log: '통나무', stone: '돌', food: '먹을거리' }, ICON = { log: 0, stone: 3, food: 14, chop: 7, mine: 8, pick: 5 };
+const TOOLS = [['hand', '보기'], ['chop', '베기'], ['mine', '캐기'], ['pick', '따기'], ['build', '짓기'], ['erase', '지우기']];
+const HINT = { chop: ['벨 나무를 끌어서 칠해요', '한 그루만 눌러도 돼요'], mine: ['캘 바위와 돌멩이를 끌어서 칠해요', '하나만 눌러도 돼요'], pick: ['빨간 열매가 달린 덤불을 칠해요', '하나만 눌러도 돼요'], erase: ['지울 표시나 터를 끌어서 칠해요', '밭과 등불도 치울 수 있어요'] };
+const art = (key, fr, k = 2, cls = '') => { const S = APP.art[key]; return `<i class="art ${cls}" style="width:${S.w * k}px;height:${S.h * k}px;background-image:url(${S.img.src});background-size:${S.w * S.n * k}px ${S.h * k}px;background-position:-${fr * S.w * k}px 0"></i>`; };
+const item = (k, s = 2) => art('items', ICON[k], s);
+const need = L => Object.entries(L).map(([k, n]) => `${RES[k]} ${n}개`).join(', ');
+const ui = {
+  modal: true, labels: new Map(), tick: 0, need, faces: new Map(),
+  ready() {
+    if (this.up) { this.people(true); this.pick('hand'); this.goal(); return; } this.up = true;
+    $('#res').innerHTML = Object.keys(RES).map(k => `<div data-k="${k}" title="${RES[k]}">${item(k, 1.5)}<b>0</b></div>`).join('');
+    const bar = $('#tools'); for (const [k, name] of TOOLS) { const b = el('button', '', (k === 'build' ? `<i class="art" style="width:32px;height:32px;background:url(${APP.art.hut.img.src}) -103px -3px/170px 36px"></i>` : ICON[k] !== undefined ? item(k) : k === 'hand' ? '<svg viewBox="0 0 24 24"><path d="M9 11V5a1.6 1.6 0 0 1 3.200 0v5l5 1.200c1.200.3 1.900 1.300 1.700 2.500L18 19.500c-.2 1-1 1.500-2 1.500h-4.500c-.8 0-1.500-.4-2-1L5 14.600c-.9-1.300.7-2.900 2-2L9 14z"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg>') + `<span>${name}</span>`); b.dataset.k = k; b.onclick = () => { APP.sound.wake(); APP.sound.play('tap'); this.pick(k); }; bar.append(b); }
+    $('#speed').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; APP.sound.wake(); APP.sound.play('tap'); this.setSpeed(+b.dataset.s); });
+    $('#menuBtn').onclick = () => this.menu(); $('#finish').onclick = () => this.pick('hand'); $('#goal').onclick = () => this.goalGo(); $('#arrow').onclick = () => this.goalGo(); $('#idle').onclick = () => { const p = APP.sim.people.find(p => !p.job); if (p) this.personPop(p); };
+    addEventListener('keydown', e => { if (this.modal) { if (e.key === 'Escape' && this.canClose) this.close(); return; } if (e.ctrlKey || e.metaKey || e.altKey) return; const n = +e.key; if (n >= 1 && n <= TOOLS.length) this.pick(TOOLS[n - 1][0]); else if (e.key === 'Escape') this.pick('hand'); else if (e.key === ' ') { e.preventDefault(); this.setSpeed(APP.view.paused ? this.sp || 1 : 0); } });
+    addEventListener('visibilitychange', () => { if (document.hidden) this.save(); }); addEventListener('pagehide', () => this.save());
+    this.pick('hand'); this.people(true); this.goal(); this.setSpeed(1); this.title();
+  },
+  setSpeed(s) { const v = APP.view; v.paused = !s; if (s) { v.speed = s; this.sp = s; } for (const b of $('#speed').children) b.classList.toggle('on', +b.dataset.s === s); },
+
+  // ---------- 도구 ----------
+  unlocked() { return Object.keys(BUILD).filter(k => BUILD[k].opens <= APP.sim.goal); },
+  pick(k) {
+    const v = APP.view; this.closePop(); $('#tray').hidden = true;
+    if (k === 'build') { if (this.cur === 'build' && !v.what) { k = 'hand'; } else { this.cur = 'build'; v.setTool('hand'); this.tray(); this.sync(); return; } }
+    this.cur = k; v.setTool(k); this.sync();
+  },
+  tray() {
+    const T = $('#tray'), s = APP.sim, open = this.unlocked(); T.innerHTML = ''; T.hidden = false; const G = GOALS[s.goal];
+    if (!open.length) T.append(el('p', 'none', '아직 지을 것이 없어요. 위의 할 일을 먼저 해 보세요.'));
+    for (const k of open) { const B = BUILD[k], key = { dock: 'pier', field: 'crop' }[k] || k, S = APP.art[key], fr = { hut: 3, mill: 3, store: 1, dock: 1, fire: 2, lamp: 1, field: 2 }[k], z = Math.min(1.5, 50 / S.h, 56 / S.w);
+      const b = el('button', G && G.build === k ? 'want' : '', `<div class="pic">${art(key, fr, z)}</div><b>${B.name}</b><div class="cost">${Object.entries(B.cost).map(([r, n]) => `<span class="${s.res[r] < n ? 'short' : ''}">${item(r, 1)}${n}</span>`).join('') || '<span>재료 없이</span>'}</div><small>${B.say}</small>`); b.onclick = () => { APP.sound.play('tap'); T.hidden = true; this.cur = 'build'; APP.view.setTool('place', k); this.sync(); }; T.append(b); }
+    const w = T.querySelector('.want'); if (w) T.scrollLeft = w.offsetLeft - T.clientWidth / 2 + w.offsetWidth / 2;
+  },
+  sync() {
+    const v = APP.view; for (const b of $('#tools').children) b.classList.toggle('on', b.dataset.k === this.cur); const H = $('#hint'); let t = null;
+    if (v.what) { const B = BUILD[v.what]; t = B.area ? ['밭으로 만들 땅을 네모나게 끌어요', '한 번에 여러 칸이 돼요'] : B.water ? ['땅에 붙은 물 위를 눌러요', '초록이면 놓을 수 있어요'] : [`${B.name} 놓을 땅을 눌러요`, B.many ? '여러 개를 이어서 놓아도 돼요' : '초록이면 놓을 수 있어요']; } else t = HINT[v.tool];
+    H.hidden = !t; if (t) { $('#hint b').textContent = t[0]; $('#hint span').textContent = t[1]; }
+  },
+
+  // ---------- 할 일 ----------
+  goal() {
+    const s = APP.sim, G = GOALS[s.goal], box = $('#goal'); box.hidden = !G; if (!G) return; $('#goal b').textContent = G.title; $('#goal p').textContent = G.how; const P = G.prog && G.prog(s); $('#goal em').textContent = P ? `${Math.min(P[0], P[1])}/${P[1]}` : `${s.goal + 1}번째 할 일`; $('#goal u').hidden = !G.find;
+    for (const b of $('#tools').children) b.classList.toggle('want', b.dataset.k === G.tool && !(G.tool === 'build' && s.obj.some(o => o.kind === G.build) && G.build !== 'field'));
+  },
+  goalGo() { const p = APP.view.guidePoint(); if (p) { APP.view.goSee(p[0], p[1] + 20); return; } const G = GOALS[APP.sim.goal]; if (G && G.tool) this.pick(G.tool); },
+
+  // ---------- 사람 칸 ----------
+  people(all) {
+    const box = $('#people'), s = APP.sim; if (all) { box.innerHTML = ''; this.faces.clear(); }
+    for (const p of s.people) { let f = this.faces.get(p.id); if (!f) { const S = p.look < 0 ? 'pfront' : 'vfront'; f = el('button', '', `<div class="face">${art(S, p.look < 0 ? 0 : p.look * 13, 2)}</div><div class="who"><b>${p.name}</b><span></span></div>`); f.onclick = () => { APP.sound.play('tap'); APP.focus === p ? this.closePop() : this.personPop(p); }; box.append(f); this.faces.set(p.id, f); }
+      const t = s.doing(p), sp = f.querySelector('span'); if (sp.textContent !== t) sp.textContent = t; f.classList.toggle('rest', !p.job && !s.night); f.classList.toggle('hungry', p.hungry); f.classList.toggle('on', APP.focus === p); }
+    const n = s.idleCount(), I = $('#idle'); I.hidden = n === 0 || s.goal < 1; if (n) I.textContent = `손이 빈 사람 ${n}명 · 일을 더 칠해 주세요`;
+  },
+  personPop(p) {
+    this.closePop(); APP.focus = p; const [x, y] = VIEW.toW(p.i, p.j); APP.view.goSee(x, y); const P = $('#pop'); P.hidden = false; P.innerHTML = `<b>${p.name}</b><p>${p.hungry ? '배가 고파서 일이 느려요.' : p.rested ? '푹 자서 일이 빨라요.' : '무엇을 먼저 할지 정해 줄 수 있어요.'}</p>`; const R = el('div', 'prefs');
+    for (const k in PREF) { const b = el('button', p.pref === k ? 'on' : '', PREF[k]); b.onclick = () => { p.pref = k; APP.sound.play('mark'); if (p.job && p.job.what !== 'find' && p.st === 'walk') APP.sim.free(p); APP.sim.wake(); this.toast(k === 'any' ? `${p.name}: 가까운 일부터 해요` : `${p.name}: ${PREF[k]} 해요`); this.closePop(); }; R.append(b); } P.append(R); this.people();
+  },
+  closePop() { $('#pop').hidden = true; APP.focus = null; },
+  about(o) { const s = APP.sim, G = GATHER[o.kind], B = BUILD[o.kind]; let t; if (G) t = o.mark ? `${G.name} · 맡겨 둔 일이에요` : o.kind === 'bush' && !o.ripe ? '열매 덤불 · 며칠 뒤 다시 열려요' : `${G.name} · 「${TOOLS.find(t => t[0] === G.tool)[1]}」로 맡겨요`; else if (B) t = o.kind === 'field' && o.done ? (o.ripe ? '당근이 다 자랐어요. 손이 빈 사람이 거둬요' : `당근이 자라는 중 · ${Math.round(o.grow / SEA.GROW * 100)}%`) : o.done ? `${B.name} · ${B.say}` : s.lacks(o) ? `${B.name} 터 · ${need(s.lacks(o))} 더 필요해요` : `${B.name} 터 · 짓는 중`; else if (o.kind === 'stump') t = '그루터기 · 며칠 뒤 다시 자라요'; if (t) this.toast(t); },
+
+  // ---------- 알림과 표시 ----------
+  toast(t) { const T = $('#toast'); T.textContent = t; T.classList.remove('show'); void T.offsetWidth; T.classList.add('show'); },
+  tip(t) { const T = $('#tip'); T.hidden = !t; if (t) { T.textContent = t[0]; const w = T.offsetWidth; T.style.transform = `translate(${Math.round(SEA.clamp(t[1] - w / 2, 6, innerWidth - w - 6))}px,${Math.round(Math.max(6, t[2] - 44))}px)`; } },
+  fly(k, n, x, y) { if (x < -40 || y < -40 || x > innerWidth + 40 || y > innerHeight + 40) return; const f = el('div', 'fly', `${item(k, 1.5)}+${n}`), r = $(`#res [data-k=${k}]`).getBoundingClientRect(); f.style.left = x + 'px'; f.style.top = y + 'px'; document.body.append(f); const a = f.animate([{ transform: 'translate(-50%,-50%) scale(.6)', opacity: 0 }, { transform: 'translate(-50%,-130%) scale(1.1)', opacity: 1, offset: .25 }, { transform: 'translate(-50%,-140%) scale(1)', opacity: 1, offset: .5 }, { transform: `translate(${r.left + 14 - x}px,${r.top + 10 - y}px) scale(.7)`, opacity: .3 }], { duration: 950, easing: 'ease-in-out' }); a.onfinish = () => f.remove(); },
+  onEvent(e) {
+    const s = APP.sim;
+    if (e.type === 'joined') { this.people(); this.say(e.p.name, e.say); }
+    else if (e.type === 'goal') { this.goal(); const c = $('#goal'); c.classList.remove('new'); void c.offsetWidth; c.classList.add('new'); if (e.next) this.toast(`해냈어요 · ${e.G.title}`); this.save(); }
+    else if (e.type === 'built') { if (e.o.kind === 'store') this.toast('이제 종류마다 120개까지 쌓여요'); else if (e.o.kind === 'dock') this.toast('할 일이 없을 때 여기서 물고기를 잡아요'); }
+    else if (e.type === 'full') this.toast(`${RES[e.k]} 자리가 꽉 찼어요${s.built('store') ? '' : ' · 창고를 지으면 늘어나요'}`);
+    else if (e.type === 'dusk') { this.toast(s.built('fire') ? '저녁이에요. 모두 모닥불로 모여요' : '해가 져요. 오늘은 여기까지'); APP.sound.play('night'); }
+    else if (e.type === 'supper') this.toast(e.short ? `먹을거리가 ${e.short}개 모자라요. ${e.hungry}명은 내일 일이 느려요` : `저녁으로 ${e.need}개를 나눠 먹었어요`);
+    else if (e.type === 'morning') { this.toast(`${e.day}일째 아침${e.rested ? ` · ${e.rested}명이 오두막에서 푹 잤어요` : ''}`); APP.sound.play('dawn'); this.save(); }
+    else if (e.type === 'end') setTimeout(() => this.ending(), 1600);
+  },
+  say(name, t) { const S = $('#say'); S.innerHTML = `<b>${name}</b>${t}`; S.hidden = false; clearTimeout(this.sayT); this.sayT = setTimeout(() => S.hidden = true, 5200); },
+  label(id, html, x, y, cls) { let L = this.labels.get(id); if (!L) { L = { e: el('div', 'label'), h: '' }; $('#labels').append(L.e); this.labels.set(id, L); } L.seen = true; if (L.h !== html) { L.h = html; L.e.innerHTML = html; } if (L.c !== cls) { L.c = cls; L.e.className = 'label ' + (cls || ''); } L.e.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px) translate(-50%,-100%)`; },
+  frame() {
+    const v = APP.view, s = APP.sim; for (const L of this.labels.values()) L.seen = false;
+    for (const q of v.spr.values()) { const o = q.o, B = BUILD[o.kind], isSite = B && !o.done && o.kind !== 'field' && o.kind !== 'lamp'; if (!isSite && !FOLK[o.kind] && !o.stuck) continue; const [cx, cy] = v.center(o), [x, y] = v.toScreen(cx, cy - (isSite && o.kind === 'mill' ? (o.hp < B.beats * .5 ? 40 : 84) : FOLK[o.kind] ? 30 : isSite && o.w > 1 ? 34 : 18)); if (x < -80 || y < -40 || x > innerWidth + 80 || y > innerHeight + 80) continue;
+      if (FOLK[o.kind]) this.label(o.id, o.mark ? '가고 있어요' : o.kind === 'wreck' ? '살려 줘요!' : '여기요!', x, y, 'call');
+      else if (o.stuck && (o.mark || o.paid || !s.lacks(o))) this.label(o.id, '갈 길이 막혔어요', x, y, 'bad');
+      else if (isSite) { const lack = s.lacks(o), n = s.crewOf(o).length; this.label(o.id, lack ? `<b>${B.name}</b>${Object.entries(lack).map(([k, c]) => item(k, 1) + c).join(' ')} 더 필요` : `<b>${B.name}</b>일손 ${n}/${B.crew}<div class="prog"><i style="width:${Math.round(o.hp / B.beats * 100)}%"></i></div>`, x, y, 'site'); } }
+    for (const [id, L] of this.labels) if (!L.seen) { L.e.remove(); this.labels.delete(id); }
+    const G = v.guidePoint(), A = $('#arrow'); let show = false; if (G && !G[2].mark) { const [x, y] = v.toScreen(G[0], G[1] + 20), m = 46, top = 150, bot = innerHeight - 170; if (x < 10 || x > innerWidth - 10 || y < 60 || y > innerHeight - 90) { show = true; const cx = innerWidth / 2, cy = (top + bot) / 2, k = Math.min((innerWidth / 2 - m) / Math.max(1, Math.abs(x - cx)), (bot - top) / 2 / Math.max(1, Math.abs(y - cy))); A.style.transform = `translate(${cx + (x - cx) * k}px,${cy + (y - cy) * k}px)`; A.firstElementChild.style.transform = `rotate(${Math.atan2(y - cy, x - cx)}rad)`; } } A.hidden = !show || this.modal;
+    const D = $('#demo'); if (v.demo && !this.modal) { const [x, y] = v.toScreen(...v.demo); D.hidden = false; D.style.transform = `translate(${x - 8}px,${y - 4}px)`; } else D.hidden = true;
+    if ((this.tick = (this.tick + 1) % 12) === 0) { const c = s.cap(); for (const k in RES) { const e = $(`#res [data-k=${k}] b`), t = String(s.res[k]); if (e.textContent !== t) { e.textContent = t; const d = e.parentElement; d.classList.remove('up'); void d.offsetWidth; d.classList.add('up'); } e.parentElement.classList.toggle('full', s.res[k] >= c); }
+      const h = Math.floor(s.hour), nt = h < 6 || h >= 19; $('#clock b').textContent = `${s.day}일째`; $('#clock span').textContent = nt ? '밤' : h < 11 ? '아침' : h < 16 ? '낮' : '저녁 무렵'; $('#clock i').style.width = SEA.clamp((s.hour - 6) / 14 * 100, 0, 100) + '%'; this.people(); this.goal(); if (!$('#tray').hidden) for (const [n, b] of [...$('#tray').querySelectorAll('button')].entries()) { const B = BUILD[this.unlocked()[n]]; if (B) [...b.querySelectorAll('.cost span')].forEach((sp, q) => { const r = Object.keys(B.cost)[q]; if (r) sp.classList.toggle('short', s.res[r] < B.cost[r]); }); } }
+    if (performance.now() - (this.saved || 0) > 10000 && !this.modal) this.save();
+  },
+
+  // ---------- 카드 ----------
+  card(html, buttons, canClose) { const M = $('#modal'); this.modal = true; this.canClose = canClose; M.hidden = false; M.classList.remove('low'); const c = $('#card'); c.innerHTML = html; const r = el('div', 'row'); for (const [t, fn, main] of buttons) { const b = el('button', main ? 'main' : '', t); b.onclick = () => { APP.sound.wake(); APP.sound.play('tap'); fn(); }; r.append(b); } c.append(r); const m = c.querySelector('.main'); if (m) m.focus({ preventScroll: true }); },
+  close() { $('#modal').hidden = true; this.modal = false; },
+  title() {
+    const has = !!APP.loaded; this.card(`<h1>바닷가 섬</h1><p class="sub">새 판 · 만드는 중</p>${has ? `<p>${APP.sim.day}일째, ${APP.sim.people.length}명이 함께 지내고 있어요.</p>` : '<p>폭풍에 배가 부서졌어요. 섬에 떠밀려 온 건 나 혼자인 줄 알았는데, 멀리서 누가 부르는 소리가 들려요.</p>'}<p class="how"><b>사람을 고르지 않아도 돼요.</b> 할 일을 땅에 칠해 두면 손이 빈 사람이 알아서 가요.</p>`,
+      has ? [['이어하기', () => this.close(), 1], ['처음부터', () => this.fresh()]] : [['시작하기', () => this.close(), 1]]);
+  },
+  menu() { const t = APP.view.touch; this.card(`<h2>쉬어 가기</h2><ul>${(t ? ['한 손가락으로 끌면 칠하고, 두 손가락으로 섬을 움직이거나 키워요.', '「보기」일 때는 한 손가락으로 섬을 움직여요.'] : ['끌면 칠하고, 오른쪽 버튼으로 끌면 섬이 움직여요. W A S D로도 돼요.', '바퀴로 키우고 줄여요. 숫자 1~6은 도구, 스페이스는 멈춤이에요.']).concat(['아래쪽 얼굴을 누르면 그 사람이 먼저 할 일을 정할 수 있어요.', '저장은 저절로 돼요.']).map(x => `<li>${x}</li>`).join('')}</ul>`, [['계속하기', () => this.close(), 1], [APP.sound.isOn() ? '소리 끄기' : '소리 켜기', () => { APP.sound.toggle(); this.menu(); }], ['처음부터', () => this.card('<h2>처음부터 할까요?</h2><p>지금 섬은 지워져요.</p>', [['그만두기', () => this.menu(), 1], ['지우고 새로 시작', () => this.fresh()]], true)]], true); },
+  ending() { const s = APP.sim; APP.sound.play('end'); const m = s.obj.find(o => o.kind === 'mill'); if (m) { const [x, y] = VIEW.toW(m.i, m.j); APP.view.goSee(x, y + innerHeight * .14 / APP.view.zoom - 10); } this.card(`<h2>풍차가 돌아요</h2><div class="crowd">${s.people.map(p => art(p.look < 0 ? 'pfront' : 'vfront', p.look < 0 ? 0 : p.look * 13, 3)).join('')}</div><p>${s.day}일 만에 ${s.people.length}명이 함께 세웠어요. 나무 ${s.stat.tree}그루를 벴고, 밭은 ${s.fields()}칸이에요.</p><p class="sub">새 판은 지금 여기까지예요. 섬은 계속 가꿀 수 있어요.</p>`, [['계속 가꾸기', () => this.close(), 1], ['처음부터', () => this.fresh()]]); $('#modal').classList.add('low'); this.save(); },
+  fresh() { try { localStorage.removeItem(SAVE); } catch (e) {} APP.loaded = false; APP.sim = new Sim(1 + Math.floor(Math.random() * 9999)); this.closePop(); for (const L of this.labels.values()) L.e.remove(); this.labels.clear(); this.faces.clear(); this.close(); APP.view.scene.restart(); this.sp = 1; for (const b of $('#speed').children) b.classList.toggle('on', b.dataset.s === '1'); },
+  save() { try { localStorage.setItem(SAVE, APP.sim.save()); this.saved = performance.now(); } catch (e) {} },
+};
+window.UI = ui; window.SAVE_KEY = SAVE;
+})();
