@@ -22,6 +22,7 @@ class Ground {
     const [i0, j0, n] = this.area, K = this.kind, memo = new Map(), plain = (i, j) => { const q = i * 1000 + j; let v = memo.get(q); if (v === undefined) { const c = [[i, j], [i + 1, j], [i, j + 1], [i + 1, j + 1]].map(([a, b]) => { const g = this.sim.ground(a, b); return g === WATER ? 0 : g === SAND ? 1 : g === DIRT || g === TILL ? 9 : 2; }); v = c[0] < 9 && c.every(x => x === c[0]) ? c[0] : -1; memo.set(q, v); } return v; }, land = g => g !== WATER, grass = g => g !== WATER && g !== SAND, soil = g => g === DIRT || g === TILL;
     for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
       const X = (x + .5 + OX) / HW, Y = (y + .5 + OY) / HH, fi = (Y + X) / 2, fj = (Y - X) / 2, k = y * W + x; let v = 0;
+      if (fi <= i0 - 1.5 || fj <= j0 - 1.5 || fi >= i0 + n + .5 || fj >= j0 + n + .5) { K[k] = 0; continue; }       // 다른 섬의 땅은 그 섬이 칠해요
       const u = plain(Math.floor(fi), Math.floor(fj)); if (u >= 0) { K[k] = u; continue; }          // 네 귀퉁이가 모두 같은 땅이면 셈할 것이 없어요
       if (fi > i0 - 1.5 && fj > j0 - 1.5 && fi < i0 + n + .5 && fj < j0 + n + .5) {
         const a = (noise(x / 13, y / 7, 1) - .5) * .46 + (noise(x / 4, y / 3, 2) - .5) * .12;
