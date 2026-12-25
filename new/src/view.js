@@ -136,7 +136,7 @@ class Island extends Phaser.Scene {
   toWorld(px, py) { const c = this.cameras.main, d = APP.dpr; return [c.scrollX + c.width / 2 + (px * d - c.width / 2) / c.zoom, c.scrollY + c.height / 2 + (py * d - c.height / 2) / c.zoom]; }
   toScreen(x, y) { const c = this.cameras.main, d = APP.dpr; return [((x - c.scrollX - c.width / 2) * c.zoom + c.width / 2) / d, ((y - c.scrollY - c.height / 2) * c.zoom + c.height / 2) / d]; }
   pan(dx, dy) { const c = this.cameras.main, d = APP.dpr; this.fly = null; this.follow = false; c.scrollX -= dx * d / c.zoom; c.scrollY -= dy * d / c.zoom; this.keepIn(); }
-  keepIn() { const c = this.cameras.main, x = c.scrollX + c.width / 2, y = c.scrollY + c.height / 2; c.scrollX += Phaser.Math.Clamp(x, -1180, 600) - x; c.scrollY += Phaser.Math.Clamp(y, 40, x < -560 ? 860 : 664) - y; }
+  keepIn() { const c = this.cameras.main, x = c.scrollX + c.width / 2, y = c.scrollY + c.height / 2; c.scrollX += Phaser.Math.Clamp(x, -1150, 800) - x; c.scrollY += Phaser.Math.Clamp(y, 50, 900) - y; }
   goSee(x, y) { this.fly = [x, y]; }
 
   // ---------- 손: 끌면 칠하고, 도구가 손이면 섬을 밀어요 ----------

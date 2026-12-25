@@ -1,8 +1,8 @@
 // 바닷가 섬 새 판 — 게임 규칙. 화면을 전혀 모르므로 브라우저 없이 node로도 돌아가요 (tools/test_sim.js).
 (function (root) {
 'use strict';
-const N = 84, HOME = 44, C = (HOME - 1) / 2;      // 온 바다는 84×84칸. 우리 섬은 왼쪽 위 44×44, 갈대섬은 서쪽 바다에 있어요
-const REED = { i: 12, j: 66, r: 8.4 }, isleAt = (i, j) => j >= 50 ? 'reed' : 'home', ISLES = { home: '우리 섬', reed: '갈대섬' };
+const N = 100, HOME = 60, C = (HOME - 1) / 2, WIDE = 6.2;      // 온 바다는 100×100칸. 우리 섬은 왼쪽 위 60×60, 갈대섬은 서쪽 바다에 있어요
+const REED = { i: 20, j: 74, r: 8.4 }, isleAt = (i, j) => j >= 61 ? 'reed' : 'home', ISLES = { home: '우리 섬', reed: '갈대섬' };
 const WATER = 0, GRASS = 1, FLOWER = 2, SAND = 3, DIRT = 4, TILL = 5, BROOK = 6;   // BROOK: 개울. 물이지만 다리를 놓을 수 있어요
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -81,12 +81,16 @@ class Sim {
 
   // ---------- 섬 ----------
   zone(i, j) { const r = Math.hypot(i - C, j - C), a = Math.atan2(j - C, i - C); if (r < 6) return 'camp'; if (Math.cos(a - 3.7) > .55) return 'forest'; if (Math.cos(a - 5.4) > .6) return 'hill'; if (Math.cos(a - 1.5) > .5) return 'meadow'; return 'open'; }
+  // 섬 모양: 가운데에서 얼마나 먼지(해안의 굴곡까지), 개울은 어디를 지나는지. 씨앗이 같으면 늘 같아요
+  shape(seed) {
+    const R = mulberry32(seed), p1 = R() * 6, p2 = R() * 6, p3 = R() * 6;
+    return { R, line: t => Math.round(2 * C + 14 + 1.7 * Math.sin(t * .27 + p3)), far: (i, j) => { const a = Math.atan2(j - C, i - C); return Math.hypot(i - C, j - C) + 1.7 * Math.sin(a * 3 + p1) + 1.1 * Math.sin(a * 5 + p2) + .5 * Math.sin(a * 11); } };
+  }
   makeIsland(seed) {
-    const R = mulberry32(seed), m = this.map; this.camp = [Math.round(C), Math.round(C)];
-    const p1 = R() * 6, p2 = R() * 6, p3 = R() * 6, line = t => Math.round(2 * C + 14 + 1.7 * Math.sin(t * .27 + p3));       // 개울은 남쪽을 비스듬히 가로질러요
+    const { R, line, far } = this.shape(seed), m = this.map; this.camp = [Math.round(C), Math.round(C)];                 // 개울은 남쪽을 비스듬히 가로질러요
     for (let i = 0; i < N; i++) { m[i] = []; for (let j = 0; j < N; j++) { if (i >= HOME || j >= HOME) { m[i][j] = WATER; continue; }
-      const a = Math.atan2(j - C, i - C), d = Math.hypot(i - C, j - C) + 1.7 * Math.sin(a * 3 + p1) + 1.1 * Math.sin(a * 5 + p2) + .5 * Math.sin(a * 11);
-      m[i][j] = d > 18.4 ? WATER : d > 16.2 ? SAND : R() < (this.zone(i, j) === 'meadow' ? .3 : .05) ? FLOWER : GRASS;
+      const d = far(i, j);
+      m[i][j] = d > 18.4 + WIDE ? WATER : d > 16.2 + WIDE ? SAND : R() < (this.zone(i, j) === 'meadow' ? .3 : .05) ? FLOWER : GRASS;
       const q = i + j - line(i - j); if (m[i][j] !== WATER && (q === 0 || q === 1)) m[i][j] = BROOK;
     } }
     const south = (i, j) => i + j > line(i - j) + 1;
@@ -97,12 +101,12 @@ class Sim {
     for (const [k, a, b] of [['tree', -4, 0], ['tree', -4, 2], ['pine', -5, 1], ['tree', -3, 3], ['pine', -5, 3], ['pebble', 3, -2], ['pebble', 4, -1], ['pebble', 3, 0], ['rock', 5, -3], ['pebble', 5, 0], ['bush', 1, 5], ['bush', 3, 5], ['bush', 2, 6], ['bush', 0, 6]]) this.add(k, this.camp[0] + a, this.camp[1] + b, k === 'bush' ? { ripe: true } : null);
     // 찾아야 할 사람 셋
     const spot = (ok, score) => { let best = null, bs = 1e9; for (let i = 1; i < HOME - 1; i++) for (let j = 1; j < HOME - 1; j++) if (m[i][j] !== WATER && m[i][j] !== BROOK && !this.at(i, j) && ok(this.zone(i, j), m[i][j], i, j)) { const s = score(i, j); if (s < bs) { bs = s; best = [i, j]; } } return best; };
-    const w = spot((z, t, i, j) => t === SAND && !south(i, j), (i, j) => Math.abs(i - C - 15) + Math.abs(j - C + 7)); this.add('wreck', w[0], w[1]);
+    const w = spot((z, t, i, j) => t === SAND && !south(i, j), (i, j) => Math.abs(i - C - 20) + Math.abs(j - C + 9)); this.add('wreck', w[0], w[1]);
     const b = spot((z, t, i, j) => land(t) && south(i, j), (i, j) => Math.abs(i + j - 2 * C - 19) + Math.abs(i - j) * .7); this.add('lost1', b[0], b[1]);        // 바우: 개울 건너
-    put('bigpine', 9, (z, t) => land(t) && z === 'forest'); put('pine', 42, (z, t) => land(t) && z === 'forest'); put('tree', 16, (z, t) => land(t) && z === 'forest');
-    put('tree', 24, (z, t, r) => land(t) && (z === 'open' || z === 'meadow') && r > 7); put('pine', 8, (z, t) => land(t) && z === 'open');
-    put('rock', 14, (z, t) => land(t) && z === 'hill'); put('rock', 4, (z, t) => land(t) && z === 'open'); put('pebble', 12, (z, t) => t === SAND); put('pebble', 8, (z, t) => land(t) && z === 'hill');
-    put('bush', 9, (z, t) => land(t) && z === 'meadow', () => ({ ripe: true })); put('bush', 5, (z, t) => land(t) && z === 'open', () => ({ ripe: true }));
+    put('bigpine', 14, (z, t) => land(t) && z === 'forest'); put('pine', 64, (z, t) => land(t) && z === 'forest'); put('tree', 24, (z, t) => land(t) && z === 'forest');
+    put('tree', 46, (z, t, r) => land(t) && (z === 'open' || z === 'meadow') && r > 7); put('pine', 16, (z, t) => land(t) && z === 'open');
+    put('rock', 26, (z, t) => land(t) && z === 'hill'); put('rock', 8, (z, t) => land(t) && z === 'open'); put('pebble', 16, (z, t) => t === SAND); put('pebble', 14, (z, t) => land(t) && z === 'hill');
+    put('bush', 14, (z, t) => land(t) && z === 'meadow', () => ({ ripe: true })); put('bush', 10, (z, t) => land(t) && z === 'open', () => ({ ripe: true }));
     // 아무도 갇히지 않게: 찾을 사람까지 길이 없으면 막는 나무를 치워요 (개울은 다리를 놓을 테니 건널 수 있다고 봐요)
     this.wade = true; for (const o of this.obj.filter(o => FOLK[o.kind])) while (!this.reach(this.camp, o)) { const g = this.obj.filter(q => GATHER[q.kind] && Math.hypot(q.i - o.i, q.j - o.j) < 20).sort((x, y) => Math.hypot(x.i - o.i, x.j - o.j) - Math.hypot(y.i - o.i, y.j - o.j))[0]; if (!g) break; this.drop(g); } this.wade = false;
     this.makeReed(mulberry32(seed * 31 + 5));
@@ -110,9 +114,9 @@ class Sim {
   makeReed(R) {                                 // 갈대섬: 작은 섬 한가운데 꽃님이 갈대에 둘러싸여 있어요
     const m = this.map, p = R() * 6; for (let i = 0; i < N; i++) { m[i] = m[i] || []; for (let j = 0; j < N; j++) if (m[i][j] === undefined) m[i][j] = WATER; }
     const dist = (i, j) => Math.hypot(i - REED.i, j - REED.j), edge = (i, j) => dist(i, j) + .9 * Math.sin(Math.atan2(j - REED.j, i - REED.i) * 3 + p);
-    for (let i = 1; i < 24; i++) for (let j = 54; j < 79; j++) { const d = edge(i, j); if (d < REED.r) m[i][j] = d > REED.r - 1.7 ? SAND : R() < .16 ? FLOWER : GRASS; }
+    for (let i = REED.i - 11; i < REED.i + 12; i++) for (let j = REED.j - 12; j < REED.j + 13; j++) { const d = edge(i, j); if (d < REED.r) m[i][j] = d > REED.r - 1.7 ? SAND : R() < .16 ? FLOWER : GRASS; }
     this.add('lost3', REED.i, REED.j);
-    for (let i = 1; i < 24; i++) for (let j = 54; j < 79; j++) { const d = dist(i, j), t = m[i][j]; if (t === WATER || this.at(i, j)) continue; if (d > 1.5 && d < 3.5 || (d >= 3.5 && t !== SAND && R() < .34)) this.add('reed', i, j); else if (t !== SAND && d > 3.6 && R() < .30) this.add(R() < .62 ? 'bush' : R() < .6 ? 'tree' : 'pebble', i, j, { ripe: true }); }
+    for (let i = REED.i - 11; i < REED.i + 12; i++) for (let j = REED.j - 12; j < REED.j + 13; j++) { const d = dist(i, j), t = m[i][j]; if (t === WATER || this.at(i, j)) continue; if (d > 1.5 && d < 3.5 || (d >= 3.5 && t !== SAND && R() < .34)) this.add('reed', i, j); else if (t !== SAND && d > 3.6 && R() < .30) this.add(R() < .62 ? 'bush' : R() < .6 ? 'tree' : 'pebble', i, j, { ripe: true }); }
   }
   brook() { return this.map.some(r => r.includes(BROOK)); }
   raft() { return this.obj.find(o => o.kind === 'raft' && o.done) || null; }
@@ -371,8 +375,22 @@ class Sim {
   idleCount() { return this.night ? 0 : this.people.filter(p => !p.job && p.st !== 'aboard' && p.t > 1.5).length; }
 
   // ---------- 저장 ----------
-  save() { const { seed, nid, t, day, hour, goal, ended, res, stat, map, night, camp, razed } = this, trip = this.trip && this.trip.phase === 'sail' ? this.trip : null; return JSON.stringify({ v: 2, seed, nid, t, day, hour, goal, ended, res, stat, map, night, camp, razed, trip, obj: this.obj, people: this.people.map(p => Object.assign({}, p, { job: null, path: [], st: p.st === 'aboard' && !trip ? 'idle' : night || trip && p.st === 'aboard' ? p.st : 'idle' })) }); }
-  static load(s) { const d = JSON.parse(s); if (d.v !== 1 && d.v !== 2) return null; const g = Object.create(Sim.prototype); Object.assign(g, d); delete g.v; g.R = mulberry32(d.seed + Math.floor(d.t)); g.events = []; g.occ = new Map(); for (const o of g.obj) g.setOcc(o); g.addYard(); if (d.v === 1) g.upgrade(); return g; }
+  save() { const { seed, nid, t, day, hour, goal, ended, res, stat, map, night, camp, razed } = this, trip = this.trip && this.trip.phase === 'sail' ? this.trip : null; return JSON.stringify({ v: 3, seed, nid, t, day, hour, goal, ended, res, stat, map, night, camp, razed, trip, obj: this.obj, people: this.people.map(p => Object.assign({}, p, { job: null, path: [], st: p.st === 'aboard' && !trip ? 'idle' : night || trip && p.st === 'aboard' ? p.st : 'idle' })) }); }
+  static load(s) { const d = JSON.parse(s); if (![1, 2, 3].includes(d.v)) return null; const g = Object.create(Sim.prototype); Object.assign(g, d); delete g.v; g.R = mulberry32(d.seed + Math.floor(d.t)); g.events = []; g.occ = new Map(); g.trip = g.trip || null; if (d.v < 3) g.widen(); for (const o of g.obj) g.setOcc(o); if (d.v < 3) g.settle(); g.addYard(); if (d.v === 1) g.upgrade(); return g; }
+  // 작은 섬이던 저장(1, 2)을 넓혀요: 모두 여덟 칸 옮기고, 옛 바닷가 바깥에 땅을 여섯 칸 덧붙여요. 지은 것과 심은 것은 그대로예요
+  widen() {
+    const K = 8, old = this.map, m = this.map = []; for (let i = 0; i < N; i++) { m[i] = []; for (let j = 0; j < N; j++) { const r = old[i - K]; m[i][j] = r && r[j - K] !== undefined ? r[j - K] : WATER; } }
+    for (const o of this.obj) { o.i += K; o.j += K; if (o.cells) o.cells = o.cells.map(([i, j]) => [i + K, j + K]); if (o.berth) o.berth = null; } for (const p of this.people) { p.i += K; p.j += K; } this.camp = this.camp.map(q => q + K);
+    const { line, far } = this.shape(this.seed), brook = m.some(r => r.includes(BROOK)), R = mulberry32(this.seed * 17 + 3), fresh = this.fresh = []; for (let i = 0; i < HOME; i++) for (let j = 0; j < HOME; j++) { const d = far(i, j), q = i + j - line(i - j), was = m[i][j]; if (was !== WATER && was !== SAND || d > 18.4 + WIDE || was === WATER && Math.hypot(i - C, j - C) < 12) continue; const land = d > 16.2 + WIDE ? SAND : R() < (this.zone(i, j) === 'meadow' ? .3 : .05) ? FLOWER : GRASS; if (was === WATER) { m[i][j] = brook && (q === 0 || q === 1) ? BROOK : land; if (m[i][j] !== BROOK) fresh.push([i, j]); } else if (land !== SAND) m[i][j] = land; }
+  }
+  // 물가에 있던 것은 새 물가로 옮기고, 새 땅에는 나무와 바위를 심어요
+  settle() {
+    const R = mulberry32(this.seed * 23 + 9), shore = (o, kind) => { this.unOcc(o); let b = null, bd = 1e9; const a = Math.atan2(o.j - C, o.i - C); for (let i = 1; i < HOME; i++) for (let j = 1; j < HOME; j++) { const da = Math.abs(Math.atan2(Math.sin(Math.atan2(j - C, i - C) - a), Math.cos(Math.atan2(j - C, i - C) - a))), d = da * 40 + Math.hypot(i - o.i, j - o.j); if (d < bd && this.ground(i, j) === WATER && this.map[i][j] === WATER && !this.at(i, j) && this.sides({ i, j, w: 1 }).some(([x, y]) => Math.abs(x - i) + Math.abs(y - j) === 1 && !this.blocked(x, y)) && this.sides({ i, j, w: 1 }).filter(([x, y]) => this.map[x] && this.map[x][y] === WATER).length >= (kind === 'raft' ? 4 : 1)) { bd = d; b = [i, j]; } } if (b) { o.i = b[0]; o.j = b[1]; } this.setOcc(o); };
+    if (this.trip) { const f = this.raft(), to = this.trip.to; this.trip = null; if (f) { f.sailing = false; f.at = to; const q = to === 'home' ? null : this.moor(to); if (q) { f.i = q[0]; f.j = q[1]; } this.setOcc(f); } }        // 바다 위에 있었으면 가던 곳에 내려요
+    for (const o of this.obj) if (o.kind === 'dock' || o.kind === 'raft' && (o.at || 'home') === 'home') shore(o, o.kind); const f = this.raft(); for (const p of this.people) if (p.st === 'aboard' && f) this.ashore(p, f);
+    const free = this.fresh.filter(([i, j]) => !this.at(i, j) && !this.people.some(p => Math.hypot(p.i - i, p.j - j) < 1.5)), door = ([i, j]) => this.obj.some(o => BUILD[o.kind] && o.w > 1 && i >= o.i - 1 && j >= o.j - 1 && i <= o.i + 2 && j <= o.j + 2); delete this.fresh;
+    for (const [i, j] of free) { if (door([i, j])) continue; const z = this.zone(i, j), t = this.map[i][j], r = R(); let k = null; if (t === SAND) k = r < .05 ? 'pebble' : null; else if (z === 'forest') k = r < .05 ? 'bigpine' : r < .21 ? 'pine' : r < .30 ? 'tree' : null; else if (z === 'hill') k = r < .13 ? 'rock' : r < .19 ? 'pebble' : null; else if (z === 'meadow') k = r < .06 ? 'tree' : r < .12 ? 'bush' : null; else k = r < .10 ? 'tree' : r < .13 ? 'pine' : r < .155 ? 'rock' : r < .18 ? 'bush' : null; if (k) this.add(k, i, j, k === 'bush' ? { ripe: true } : null); }
+  }
   // 갈대섬이 없던 옛 저장: 바다에 갈대섬을 더하고, 이미 한 일은 건너뛰어요
   upgrade() { this.trip = null; this.makeReed(mulberry32(this.seed * 31 + 5)); for (const o of this.obj) if (o.kind === 'mill' && !o.done) o.hp = o.hp || 0; this.goal = 0; while (GOALS[this.goal] && GOALS[this.goal].done(this)) this.goal++; this.ended = !GOALS[this.goal]; }
   // 짐터가 없던 옛 저장: 모닥불 가까운 빈자리에 만들어요
