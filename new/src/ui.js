@@ -52,7 +52,7 @@ const ui = {
   // 뗏목으로 어디에 갈지, 장터에서 무엇을 바꿀지
   dealCard() {
     const s = APP.sim, show = o => Object.entries(o).map(([k, n]) => `${item(k, 1.5)}<b>${n}</b>`).join(' '), rows = SEA.DEALS.filter(D => !(D.once && s.got[D.id])).map(D => { const m = s.dealMax(D.id), L = D.once ? [1] : [...new Set([1, Math.ceil(m / 2), m])].filter(n => n > 0); return `<div class="deal"><span>${show(D.give)}</span><i>→</i><span>${D.get ? show(D.get) : `<b>${D.name}</b>`}</span><em>${m ? L.map(n => `<button data-d="${D.id}" data-n="${n}">${D.once ? '바꾸기' : `${Object.values(D.get)[0] * n}개`}</button>`).join('') : D.once ? '아직 모자라요' : '남는 게 모자라요'}</em></div>`; }).join('');
-    this.card(`<h2>장터섬에서 바꾸기</h2><p class="sub">사람들이 짐을 뗏목에 싣고, 둘이 건너가서 바꿔 와요. 저녁에 먹을 것은 남겨 둬요.${s.seaDay('market') ? '' : ' 오늘은 늦어서 짐만 싣고 내일 떠나요.'}</p>${rows}`, [['닫기', () => this.close(), 1]], true);
+    this.card(`<h2>장터섬에서 바꾸기</h2><p class="sub">사람들이 짐을 뗏목에 싣고, 둘이 건너가서 바꿔 와요. 한 배에 ${SEA.LOAD}개까지 실어요. 저녁에 먹을 것은 남겨 둬요.${s.seaDay('market') ? '' : ' 오늘은 늦어서 짐만 싣고 내일 떠나요.'}</p>${rows}`, [['닫기', () => this.close(), 1]], true);
     for (const b of document.querySelectorAll('.deal button')) b.onclick = () => { if (s.trade(b.dataset.d, +b.dataset.n)) { APP.sound.play('mark'); this.close(); this.toast('짐을 뗏목에 실어요. 다 실으면 떠나요'); const [x, y] = APP.view.center(s.raft()); APP.view.goSee(x, y); } };
   },
   // 창고에 있는 것 모두, 어제 저녁상, 풍차의 힘
@@ -75,8 +75,7 @@ const ui = {
     const go = to => () => { this.closePop(); if (s.sail(to)) { APP.sound.play('mark'); this.toast('모두 뗏목에 타면 떠나요'); } else this.toast(s.canSail(to)); };
     if (T) { t = `짐을 싣고 있어요 (${cargo || '아직 없음'} / ${Object.entries(T.deal.give).map(([k, n]) => `${RES[k]} ${n}`).join(', ')})${s.seaDay('market') ? '' : ' · 아침에 떠나요'}`; add('그만두기', () => { this.closePop(); s.stopLoad(); this.toast('실은 짐을 다시 내려요'); }); }
     else if (f.at !== 'home') { const why = s.canSail('home'); t = why || `모두 ${s.crewFor('home').length}명이 함께 타고 돌아가요.${cargo ? ` 실은 것: ${cargo}` : ''}`; add('함께 집으로', go('home'), 1, why); }
-    else if (cargo) t = `실어 온 것(${cargo})을 내리는 중이에요. 다 내리면 또 떠날 수 있어요.`;
-    else { const why = s.canSail('reed'), G = GOALS[s.goal], open = id => s.goal >= GOALS.findIndex(g => g.id === id), who = s.crewFor('reed').map(p => p.name).join(', '); t = why || `어디로 갈까요? ${who} 둘이 타고, 마을 사람들은 하던 일을 계속해요.`; add('갈대섬', go('reed'), G && G.sail === 'reed', why); if (open('rock')) add('바위섬 · 돌과 구리', go('rock'), G && (G.sail === 'rock' || G.at === 'rock'), why); if (open('trade')) add('장터섬 · 바꾸기', () => { this.closePop(); this.dealCard(); }, G && G.sail === 'market', s.canSail('market')); }
+    else { const why = s.canSail('reed'), G = GOALS[s.goal], open = id => s.goal >= GOALS.findIndex(g => g.id === id), who = s.crewFor('reed').map(p => p.name).join(', '); t = why || `${cargo ? `실은 것: ${cargo}. ${s.canUnload() ? '손이 빈 사람이 내리고 있어요.' : '창고가 꽉 차서 못 내려요. 실은 채로 떠나도 돼요.'} ` : ''}어디로 갈까요? ${who} 둘이 타고, 마을 사람들은 하던 일을 계속해요.`; add('갈대섬', go('reed'), G && G.sail === 'reed', why); if (open('rock')) add('바위섬 · 돌과 구리', go('rock'), G && (G.sail === 'rock' || G.at === 'rock'), why); if (open('trade')) add('장터섬 · 바꾸기', () => { this.closePop(); this.dealCard(); }, G && G.sail === 'market', s.canSail('market')); }
     P.innerHTML = `<b>뗏목</b><p>${t}</p>`; P.hidden = false; add('닫기', () => this.closePop()); P.append(R);
   },
 

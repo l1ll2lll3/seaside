@@ -43,7 +43,7 @@ const FOLK = {
 };
 const PREF = { any: '알아서', chop: '나무 먼저', mine: '돌 먼저', eat: '먹을거리 먼저', build: '짓기 먼저' };
 const BASE_CAP = 40, STORE_CAP = 80, GROW = 110, WALK = 3.1, SAIL = 2.3, EAT = 2;
-const HOLD = { log: 4, stone: 4, food: 6, copper: 4, wheat: 6, grill: 6, bread: 6 }, PACK = 10, LOAD = 120;    // PACK: 뗏목에 실을 짐은 한 번에 열 개씩, LOAD: 뗏목에 싣는 가장 많은 양
+const HOLD = { log: 4, stone: 4, food: 6, copper: 4, wheat: 6, grill: 6, bread: 6 }, PACK = 20, LOAD = 400;    // PACK: 뗏목에 싣고 내리는 짐은 한 번에 스무 개씩, LOAD: 뗏목에 싣는 가장 많은 양
 // 장터섬에서 바꾸는 것. n번을 한 배에 실을 수 있어요
 // 요리: 창고에서 재료를 들고 가서, 거기서 만들고, 다시 창고로 날라요. 요리 하나는 두 끼예요
 const RECIPE = { grill: { at: 'fire', k: 'food', s: 'fish', n: 4, make: 4, beats: 7, name: '생선 굽기' }, bread: { at: 'mill', k: 'wheat', n: 6, make: 6, beats: 9, name: '방아 찧고 빵 굽기' } };
@@ -273,7 +273,7 @@ class Sim {
       else if (G) { if (o.mark && !n && !full(Object.keys(G.gives)[0])) J.push([o, G.tool, 60]); }
       else if (B && !o.done) { if (n < B.crew && (o.paid || (waiting && !this.lacks(o)))) J.push([o, 'build', o.kind === 'field' ? 40 : 0]); else if (!o.paid && !n && B.cost.log && this.lacks(o)) waiting = o.kind === 'mill' ? waiting : false; }   // 먼저 놓은 터가 재료를 먼저 써요
       else if (o.kind === 'field') { if (o.ripe && !n && !full(o.crop === 'wheat' ? 'wheat' : 'food')) J.push([o, 'reap', o.mark ? -40 : 20]); }
-      else if (o.kind === 'raft') { if (o.at === 'home' && this.trip && this.trip.phase === 'load' && n < 4) { const k = Object.keys(this.trip.deal.give).find(k => this.toPack(k) > 0 && this.res[k] > 0), d = k && this.packAt(o); if (d) J.push([d, 'pack', -30]); } if (o.at === 'home' && n < 3 && !this.trip && o.cargo && Object.keys(o.cargo).some(k => !full(k))) J.push([o, 'fetch', 0]); }
+      else if (o.kind === 'raft') { if (o.at === 'home' && this.trip && this.trip.phase === 'load' && n < 5) { const k = Object.keys(this.trip.deal.give).find(k => this.toPack(k) > 0 && this.res[k] > 0), d = k && this.packAt(o); if (d) J.push([d, 'pack', -30]); } if (o.at === 'home' && n < 4 && !this.trip && this.canUnload()) J.push([o, 'fetch', 0]); }
       else if (o.kind === 'dock') { const w = this.wantFish(); if (!n && (w || !full('food'))) J.push([o, 'fish', w ? 220 : 900]); }
     }
     if (here === 'home') for (const r of Object.keys(RECIPE)) { const d = this.canCook(r) && this.depots().filter(d => d.kind !== 'raft')[0]; if (d) J.push([d, 'grab-' + r, 90]); }
@@ -324,7 +324,7 @@ class Sim {
     if (what === 'cook') { const r = p.carry && p.carry.r, R = RECIPE[r]; if (!R) return this.free(p); if (p.beats < R.beats) return; p.carry = { k: r, n: R.make }; this.stat[r] = (this.stat[r] || 0) + R.make; this.ev('cooked', { p, o, r, n: R.make }); this.free(p); p.wait = .05; return; }
     if (what === 'board') { this.board(p, o); return; }
     if (what === 'pack') { const T = this.trip, k = T && T.phase === 'load' && Object.keys(T.deal.give).find(k => this.toPack(k) > 0 && this.res[k] > 0); if (k) { const n = Math.min(PACK, this.toPack(k), this.res[k]); this.res[k] -= n; p.carry = { k, n, to: 'raft' }; this.ev('pack', { p, k, n }); } this.free(p); p.wait = .05; return; }
-    if (what === 'fetch') { const k = Object.keys(o.cargo || {}).find(k => !this.full(k)); if (k) { const n = Math.min(HOLD[k], o.cargo[k]); o.cargo[k] -= n; if (!o.cargo[k]) delete o.cargo[k]; if (!Object.keys(o.cargo).length) o.cargo = null; this.take(p, k, n); } o.hp = 0; this.free(p); p.wait = .05; return; }
+    if (what === 'fetch') { const k = Object.keys(o.cargo || {}).find(k => !this.full(k)); if (k) { const n = Math.min(PACK, o.cargo[k], this.cap() - this.res[k] - this.held(k)); o.cargo[k] -= n; if (!o.cargo[k]) delete o.cargo[k]; if (!Object.keys(o.cargo).length) o.cargo = null; this.take(p, k, n); } o.hp = 0; this.free(p); p.wait = .05; return; }
     if (what === 'store') { this.unload(p, o); this.free(p); return; }
     const G = GATHER[o.kind]; if (o.hp < G.beats) return;
     for (const [k, n] of Object.entries(G.gives)) this.take(p, k, n, o.kind === 'bush' ? 'berry' : undefined);
@@ -369,11 +369,14 @@ class Sim {
   sail(to) { if (this.canSail(to)) return false; const f = this.raft(), crew = this.crewFor(to); this.release(f); this.trip = { to, phase: 'board', crew: crew.map(p => p.id), t: 0 }; this.ev('sail', { to, crew }); return true; }
   // 장터: 몇 배를 바꿀지 정하면, 짐을 싣고 → 건너가서 바꾸고 → 싣고 돌아와요
   dealOf(id) { return DEALS.find(d => d.id === id); }
-  dealMax(id) { const D = this.dealOf(id); if (D.once) return this.got[id] || Object.entries(D.give).some(([k, n]) => this.res[k] < n) ? 0 : 1; const [k, n] = Object.entries(D.give)[0], keep = k === 'food' ? this.people.length * EAT : 0; return Math.max(0, Math.min(Math.floor(LOAD / n), Math.floor((this.res[k] - keep) / n))); }
+  dealMax(id) { const D = this.dealOf(id); if (D.once) return this.got[id] || Object.entries(D.give).some(([k, n]) => this.owned(k) < n) ? 0 : 1; const [k, n] = Object.entries(D.give)[0], keep = k === 'food' ? this.people.length * EAT : 0; return Math.max(0, Math.min(Math.floor(LOAD / n), Math.floor((this.owned(k) - keep) / n))); }
   trade(id, times) {
-    const D = this.dealOf(id), n = Math.min(times, this.dealMax(id)); if (!D || n < 1 || this.canSail('market')) return false; const f = this.raft(); if (f.cargo) return false; const mul = o => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [k, v * n]));
+    const D = this.dealOf(id), n = Math.min(times, this.dealMax(id)); if (!D || n < 1 || this.canSail('market')) return false; const f = this.raft(); const mul = o => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [k, v * n]));
     this.release(f); this.trip = { to: 'market', phase: 'load', crew: this.crewFor('market').map(p => p.id), t: 0, deal: { id, give: mul(D.give), get: mul(D.get) } }; this.wake(); this.ev('load', { deal: this.trip.deal }); return true;
   }
+  // 싣고 온 것 가운데 창고에 자리가 있어 내릴 수 있는 것이 있나. 자리가 없으면 실은 채로 떠나도 돼요
+  canUnload() { const f = this.raft(); return !!f && !!f.cargo && Object.keys(f.cargo).some(k => !this.full(k)); }
+  owned(k) { const f = this.raft(); return (this.res[k] || 0) + (f && f.cargo && f.cargo[k] || 0); }
   stopLoad() { const T = this.trip, f = this.raft(); if (!T || T.phase !== 'load') return false; this.trip = null; for (const p of this.people) if (p.carry && p.carry.to === 'raft') { delete p.carry.to; this.free(p); } this.wake(); return !!f; }          // 그만두면 실은 짐은 다시 내려요
   board(p, f) { p.job = null; p.path = []; p.st = 'aboard'; p.t = 0; p.moving = false; p.i = f.i; p.j = f.j; }
   ashore(p, f) { const s = this.shore(f), free = this.sides({ i: Math.round(f.i), j: Math.round(f.j), w: 1 }).filter(([a, b]) => !this.blocked(a, b)), q = free[this.people.indexOf(p) % Math.max(1, free.length)] || s; if (q) { p.i = q[0]; p.j = q[1]; } p.st = 'idle'; p.job = null; p.path = []; p.t = 0; p.wait = .5; if (this.night) { p.st = this.night === 'sleep' ? 'sleep' : 'eat'; p.inHut = false; } }
@@ -395,7 +398,7 @@ class Sim {
   stepTrip(dt) {
     const T = this.trip, f = this.raft(); if (!T || !f) return; T.t += dt; const crew = this.people.filter(p => T.crew.includes(p.id));
     if (T.phase === 'load') { if (Object.keys(T.deal.give).every(k => ((f.cargo || {})[k] || 0) >= T.deal.give[k]) && this.seaDay('market') && f.at === 'home') { T.phase = 'board'; T.t = 0; } return; }
-    if (T.phase === 'deal') { if (T.t > 4.5) { f.cargo = Object.keys(T.deal.get).length ? { ...T.deal.get } : null; if (this.dealOf(T.deal.id).once) this.got[T.deal.id] = true; this.stat.deal = (this.stat.deal || 0) + 1; this.ev('dealt', { deal: T.deal }); this.launch(T, f, 'home', crew); } return; }
+    if (T.phase === 'deal') { if (T.t > 4.5) { { const c = { ...f.cargo }; for (const k in T.deal.give) c[k] = (c[k] || 0) - T.deal.give[k]; for (const k in T.deal.get) c[k] = (c[k] || 0) + T.deal.get[k]; for (const k in c) if (c[k] <= 0) delete c[k]; f.cargo = Object.keys(c).length ? c : null; } if (this.dealOf(T.deal.id).once) this.got[T.deal.id] = true; this.stat.deal = (this.stat.deal || 0) + 1; this.ev('dealt', { deal: T.deal }); this.launch(T, f, 'home', crew); } return; }
     if (T.phase === 'board') {
       for (const p of crew) if (p.st !== 'aboard' && !(p.job && p.job.what === 'board')) { const F = this.flood(Math.round(p.i), Math.round(p.j)), s = this.bestSide(f, F, p, true); if (!s || s[2] > 1e8) { if (T.t > 25) { this.trip = null; for (const q of crew) if (q.st === 'aboard') this.ashore(q, f); this.ev('nosail'); return; } continue; } p.job = { o: f, what: 'board', si: s[0], sj: s[1] }; p.path = this.pathTo(F, s[0], s[1]); p.st = 'walk'; p.t = 0; p.beats = 0; }
       if (crew.every(p => p.st === 'aboard')) this.launch(T, f, T.to, crew);

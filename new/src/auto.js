@@ -65,7 +65,7 @@ function plan(s) {
 function trip(s, G, T, F0) {
   if (T) return wait(T.phase === 'load' ? (s.seaDay('market') ? '뗏목에 짐을 싣고 있어요' : '아침이 되면 장터로 떠나요') : T.phase === 'deal' ? '장터에서 바꾸고 있어요' : T.phase === 'board' ? '뗏목에 타고 있어요' : T.to === 'home' ? '집으로 가고 있어요' : `${S.ISLES[T.to]}으로 가고 있어요`, '마을 사람들은 하던 일을 계속해요', s.raft());
   const go = (to, what) => { const why = s.canSail(to); return why ? wait('떠날 때를 기다려요', why) : { type: 'sail', to, o: s.raft(), what, why: `할 일: ${G.title}` }; };
-  const f = s.raft(); if (!f) return null; if (f.at === 'home' && f.cargo && (G.sail || G.cut || G.at)) return wait('싣고 온 짐을 내리고 있어요', '다 내리면 떠나요', f);
+  const f = s.raft(); if (!f) return null; if (f.at === 'home' && s.canUnload() && (G.sail || G.cut || G.at)) return wait('싣고 온 짐을 내리고 있어요', '다 내리면 떠나요', f);
   if (G.deal) { const why = s.canSail('market'); if (why) return wait('떠날 때를 기다려요', why); const id = G.deal === true ? 'stone' : G.deal; if (s.dealMax(id) > 0) return { type: 'deal', id, n: Math.min(2, s.dealMax(id)), o: f, what: '남는 먹을거리를 장터로 보내요', why: id === 'wheat' ? '밀 씨앗과 바꿔 와요' : '돌과 바꿔 와요' }; const g = F0 && gather(s, F0, 'food', (id === 'wheat' ? 42 : 22) + s.people.length * S.EAT - s.res.food, '장터에 가져갈 먹을거리가 더 필요해요'); return g || wait('먹을거리를 모으고 있어요', '당근이 자라면 장터에 가요'); }
   if (G.sail) return go(G.sail, G.sail === 'home' ? '함께 집으로 떠나요' : `${S.ISLES[G.sail]}으로 떠나요`);
   if (G.at) {                                   // 섬에서 캐 오기: 구리와, 가는 김에 바위도
@@ -89,8 +89,8 @@ function chores(s, F) { let a; const eat = s.people.length * S.EAT + 2 - s.res.f
 function tend(s, F) {                           // 풍차 뒤: 섬을 넉넉하게 가꿔요
   const gone = k => (s.razed && s.razed[k]) || 0, nights = Math.ceil(s.people.length / 2) - gone('hut'); let a;        // 직접 헌 것은 다시 짓지 않아요
   if ((a = build(s, F, 'hut', nights, '모두 오두막에서 푹 자면 일이 빨라요'))) return a;
-  { const f = s.raft(), c = s.cap(); if (f && f.at === 'home' && !f.cargo && !s.canSail('market') && s.seaDay('market')) { const D = (id, n, what, why) => ({ type: 'deal', id, n: Math.min(n, s.dealMax(id)), o: f, what, why });       // 남는 것은 장터로
-    if (!s.got.deco && s.dealMax('deco') && s.res.food > 70) return D('deco', 1, '꽃밭과 울타리를 바꿔 와요', '마을을 꾸밀 수 있어요'); if (s.res.food > c * .6 && s.res.stone < c * .35 && s.dealMax('stone') > 1) return D('stone', 6, '남는 먹을거리를 장터로 보내요', '돌과 바꿔 와요'); if (s.res.food > c * .75 && s.res.log < c * .35 && s.dealMax('log') > 1) return D('log', 6, '남는 먹을거리를 장터로 보내요', '통나무와 바꿔 와요'); } }
+  { const f = s.raft(), c = s.cap(); if (f && f.at === 'home' && !s.canUnload() && !s.canSail('market') && s.seaDay('market')) { const D = (id, n, what, why) => ({ type: 'deal', id, n: Math.min(n, s.dealMax(id)), o: f, what, why });       // 남는 것은 장터로
+    if (!s.got.deco && s.dealMax('deco') && s.res.food > 70) return D('deco', 1, '꽃밭과 울타리를 바꿔 와요', '마을을 꾸밀 수 있어요'); if (s.res.food > c * .6 && s.res.stone < c * .35 && s.dealMax('stone') > 1) return D('stone', 15, '남는 먹을거리를 장터로 보내요', '돌과 바꿔 와요'); if (s.res.food > c * .75 && s.res.log < c * .35 && s.dealMax('log') > 1) return D('log', 15, '남는 먹을거리를 장터로 보내요', '통나무와 바꿔 와요'); } }
   if (s.got.wheat && s.mills('flour').length && (a = build(s, F, 'wheat', 9, '빵을 넉넉히 만들어요'))) return a;
   if (s.got.deco && (a = build(s, F, 'bed', 6, '마을을 꾸며요'))) return a;
   // 두 번째 창고는 남은 나무 가까이에: 먼 길을 덜 다녀요
