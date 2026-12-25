@@ -256,6 +256,6 @@ class Sim {
   save() { const { seed, nid, t, day, hour, goal, ended, res, stat, map, night, camp } = this; return JSON.stringify({ v: 1, seed, nid, t, day, hour, goal, ended, res, stat, map, night, camp, obj: this.obj, people: this.people.map(p => Object.assign({}, p, { job: null, path: [], st: night ? p.st : 'idle' })) }); }
   static load(s) { const d = JSON.parse(s); if (d.v !== 1) return null; const g = Object.create(Sim.prototype); Object.assign(g, d); delete g.v; g.R = mulberry32(d.seed + Math.floor(d.t)); g.events = []; g.occ = new Map(); for (const o of g.obj) g.setOcc(o); return g; }
 }
-root.SEA = { Sim, N, GATHER, BUILD, FOLK, GOALS, PREF, WATER, GRASS, FLOWER, SAND, DIRT, TILL, GROW, clamp };
+root.SEA = { Sim, N, GATHER, BUILD, FOLK, GOALS, PREF, WATER, GRASS, FLOWER, SAND, DIRT, TILL, GROW, EAT, clamp };
 if (typeof module !== 'undefined') module.exports = root.SEA;
 })(typeof window !== 'undefined' ? window : globalThis);

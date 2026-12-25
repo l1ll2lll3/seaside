@@ -3,5 +3,5 @@ license; their copyright notices are kept inside the game files:
 - pixelfx (https://github.com/patch-gg/pixelfx)
 - plinkfx (https://github.com/maximilianfeix/plinkfx), sounds CC0
 
-The new version in 새판/ includes Phaser 4.3.0 (https://phaser.io), MIT license,
-Copyright (c) 2026 Richard Davey, Phaser Studio Inc.; see 새판/lib/phaser-LICENSE.md.
+The new version in new/ includes Phaser 4.3.0 (https://phaser.io), MIT license,
+Copyright (c) 2026 Richard Davey, Phaser Studio Inc.; see new/lib/phaser-LICENSE.md.

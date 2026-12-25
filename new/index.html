@@ -16,6 +16,7 @@
   <div id="clock" class="paper"><b>1일째</b><span>아침</span><div><i></i></div></div>
   <div id="res" class="paper"></div>
   <div id="speed" class="paper"><button data-s="0" aria-label="멈춤">❚❚</button><button data-s="1" aria-label="보통 빠르기">▶</button><button data-s="3" aria-label="세 배 빠르기">▶▶</button></div>
+  <button id="autoBtn" class="paper" aria-pressed="false" title="할 일을 저절로 해요">자동</button>
   <button id="menuBtn" class="paper" aria-label="메뉴">메뉴</button>
 </header>
 <button id="goal" class="paper"><em></em><b></b><p></p><u hidden>어디인지 보기</u></button>
@@ -35,6 +36,7 @@
 <script src="lib/phaser.min.js"></script>
 <script src="src/assets.js"></script>
 <script src="src/sim.js"></script>
+<script src="src/auto.js"></script>
 <script src="src/sound.js"></script>
 <script src="src/ground.js"></script>
 <script src="src/view.js"></script>

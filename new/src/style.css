@@ -15,7 +15,7 @@ header { position: fixed; z-index: 3; top: max(10px, env(safe-area-inset-top)); 
 #res { display: flex; align-items: center; gap: 12px; padding: 0 12px 0 8px } #res div { display: flex; align-items: center; gap: 4px } #res b { font: 400 20px/1 'Do Hyeon', sans-serif; min-width: 20px; font-variant-numeric: tabular-nums } #res .full b { color: var(--red) } #res .up b { animation: up .35s }
 @keyframes up { 40% { transform: scale(1.35) } }
 #speed { display: flex; margin-left: auto; overflow: hidden } #speed button { width: 38px; text-align: center; font-size: 11px; letter-spacing: -2px } #speed button.on { background: var(--sun) }
-#menuBtn { padding: 0 12px; font: 400 16px 'Do Hyeon', sans-serif }
+#menuBtn, #autoBtn { padding: 0 12px; font: 400 16px 'Do Hyeon', sans-serif } #autoBtn.on { background: var(--sun) } #hint.auto { border-left: 6px solid var(--sun) }
 #goal { position: fixed; z-index: 2; left: 10px; top: calc(max(10px, env(safe-area-inset-top)) + 50px); width: 262px; padding: 8px 12px 10px; border-left: 6px solid var(--sun) }
 #goal em { float: right; font: 400 14px 'Do Hyeon', sans-serif; color: var(--soft); margin: 3px 0 0 8px } #goal b { font: 400 19px/1.25 'Do Hyeon', sans-serif } #goal p { margin: 2px 0 0; font-size: 13px } #goal u { display: inline-block; margin-top: 5px; font-weight: 700; font-size: 13px; text-underline-offset: 3px }
 #goal.new { animation: pop .5s } @keyframes pop { 0% { transform: translateX(-20px); opacity: 0 } 60% { transform: translateX(5px); opacity: 1 } }
@@ -42,7 +42,7 @@ footer { position: fixed; z-index: 3; left: 10px; right: 10px; bottom: max(10px,
 #modal.low { place-items: end center; background: linear-gradient(transparent 30%, rgba(24, 40, 58, .5)) }
 @media (max-width: 860px) { #dock { flex-direction: column; align-items: center; gap: 8px } #people { position: static; flex-direction: row; max-width: 100%; overflow-x: auto; padding-bottom: 3px } }
 @media (max-width: 600px) {
-  header { flex-wrap: nowrap; gap: 5px; left: 6px; right: 6px } #clock { min-width: 0; padding: 4px 7px } #clock span { display: none } #clock b { font-size: 16px; margin: 0; white-space: nowrap } #res { gap: 7px; padding: 0 7px 0 4px } #res .art { zoom: .75 } #res b { font-size: 17px; min-width: 15px } #speed button { width: 28px; font-size: 10px } #menuBtn { padding: 0 8px; white-space: nowrap }
+  header { flex-wrap: nowrap; gap: 5px; left: 6px; right: 6px } #clock { min-width: 0; padding: 4px 7px } #clock span { display: none } #clock b { font-size: 16px; margin: 0; white-space: nowrap } #res { gap: 7px; padding: 0 7px 0 4px } #res .art { zoom: .75 } #res b { font-size: 17px; min-width: 15px } #speed button { width: 28px; font-size: 10px } #menuBtn { padding: 0 8px; white-space: nowrap } #autoBtn { position: fixed; right: 6px; top: calc(max(10px, env(safe-area-inset-top)) + 50px); padding: 0 10px; white-space: nowrap }
   #say { top: 172px } #goal { left: 6px; width: min(262px, calc(100vw - 12px)) } footer { left: 6px; right: 6px } #tools { width: 100%; justify-content: space-between } #tools button { width: auto; flex: 1; height: 58px } #people { width: 100% } #people button { flex: 1; min-width: 0; max-width: 50%; padding-right: 3px } #people .face { width: 32px; margin-right: 4px; padding: 0 } #people .face .art { margin-left: -4px } #people span { min-width: 0; font-size: 10px } #tray { justify-content: flex-start; width: 100% }
 }
 @media (max-height: 460px) { #goal p { display: none } #tools button { height: 48px } #tools .art, #tools svg { zoom: .75 } }

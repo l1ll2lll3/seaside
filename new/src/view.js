@@ -134,7 +134,7 @@ class Island extends Phaser.Scene {
     const el = this.game.canvas, P = new Map(); let pinch = null; this.touch = matchMedia('(pointer: coarse)').matches;
     const xy = e => { const r = el.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
     el.addEventListener('contextmenu', e => e.preventDefault());
-    el.addEventListener('pointerdown', e => { APP.sound.wake(); try { el.setPointerCapture(e.pointerId); } catch (x) {} const [x, y] = xy(e); this.touch = e.pointerType === 'touch'; P.set(e.pointerId, [x, y]); this.fingers = P.size; APP.ui.closePop();
+    el.addEventListener('pointerdown', e => { APP.sound.wake(); AUTO.stop(); try { el.setPointerCapture(e.pointerId); } catch (x) {} const [x, y] = xy(e); this.touch = e.pointerType === 'touch'; P.set(e.pointerId, [x, y]); this.fingers = P.size; APP.ui.closePop();
       if (P.size === 2) { const [a, b] = [...P.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), z: this.zoom, x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }; this.dragging = null; return; }
       this.dragging = { x0: x, y0: y, x, y, far: 0, pan: this.tool === 'hand' || e.button > 0, right: e.button === 2 }; if (this.what) this.hover = [x, y]; });
     el.addEventListener('pointermove', e => { const [x, y] = xy(e); if (!P.has(e.pointerId)) { if (e.pointerType === 'mouse') this.hover = [x, y]; return; } P.set(e.pointerId, [x, y]);
@@ -142,7 +142,7 @@ class Island extends Phaser.Scene {
       const D = this.dragging; if (!D) return; if (D.pan && D.far > 5) this.pan(x - D.x, y - D.y); D.far = Math.max(D.far, Math.hypot(x - D.x0, y - D.y0)); D.x = x; D.y = y; this.hover = [x, y]; });
     const up = e => { if (!P.has(e.pointerId)) return; P.delete(e.pointerId); this.fingers = P.size; if (pinch) { if (!P.size) pinch = null; return; } const D = this.dragging; this.dragging = null; if (!D || e.type === 'pointercancel') return; if (this.touch) this.hover = null; this.release(D); };
     el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('pointerleave', () => { if (!this.dragging) this.hover = null; });
-    el.addEventListener('wheel', e => { e.preventDefault(); const [x, y] = xy(e); if (e.ctrlKey || Math.abs(e.deltaY) >= 40 && !e.deltaX) this.zoomTo(this.zoom * Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0016)), x, y); else this.pan(-e.deltaX, -e.deltaY); }, { passive: false });
+    el.addEventListener('wheel', e => { e.preventDefault(); const [x, y] = xy(e); if (e.ctrlKey || Math.abs(e.deltaY) >= 40 && !e.deltaX) this.zoomTo(this.zoom * Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0016)), x, y); else { AUTO.stop(); this.pan(-e.deltaX, -e.deltaY); } }, { passive: false });
   }
   release(D) {
     const sim = this.sim, tap = D.far < 8;
@@ -170,6 +170,10 @@ class Island extends Phaser.Scene {
 
   // ---------- 그 위에 덧그리는 것 ----------
   dia(g, i, j, w, col, a, line) { const [x, y] = toW(i + (w - 1) / 2, j + (w - 1) / 2), X = HW * w - 1, Y = HH * w - .5, pts = [[x, y - Y], [x + X, y], [x, y + Y], [x - X, y]].map(([a, b]) => new Phaser.Math.Vector2(a, b)); if (a) { g.fillStyle(col, a); g.fillPoints(pts, true); } if (line) { g.lineStyle(1, col, line); g.strokePoints(pts, true, true); } }
+  ghost(v, what, i, j) {                        // 지을 모습을 비쳐 보여 줘요
+    const B = BUILD[what], why = this.sim.canPlace(what, i, j), o = { kind: what, i, j, w: B.w }, key = this.sheetOf(o), S = APP.art[key], g = this.ghosts[0], [x, y] = this.center(o); this.dia(v, i, j, B.w, why ? COL.erase : 0x9fe07a, .4, .9);
+    g.setTexture(key, { hut: 3, mill: 3, store: 1, dock: 1, fire: 2, lamp: 1 }[what] || 0).setOrigin(S.ax / S.w, S.ay / S.h).setPosition(x, y + 2).setAlpha(.72).setTint(why ? 0xff8a8a : 0xffffff).setVisible(true); return why;
+  }
   overlays() {
     const m = this.marks, v = this.over, sim = this.sim, pulse = .5 + Math.sin(this.time.now / 260) * .12; m.clear(); v.clear(); for (const g of this.ghosts) g.setVisible(false);
     for (const s of this.spr.values()) { const o = s.o; if (o.mark && !FOLK[o.kind]) this.dia(m, o.i, o.j, 1, o.stuck ? COL.erase : COL[GATHER[o.kind].tool], .34, pulse + .3); else if (BUILD[o.kind] && !o.done) { if (o.kind === 'field') this.dia(m, o.i, o.j, 1, 0xc98a4a, .3, .8); else this.dia(m, o.i, o.j, o.w, COL.build, .14, pulse); } }
@@ -177,13 +181,13 @@ class Island extends Phaser.Scene {
     if (this.what) {
       const B = BUILD[this.what];
       if (B.area) { const L = D && !D.pan ? this.areaTiles(D) : this.hover ? this.areaTiles({ x0: this.hover[0], y0: this.hover[1], x: this.hover[0], y: this.hover[1] }) : []; for (const [i, j, ok] of L) this.dia(v, i, j, 1, ok ? 0x9fe07a : COL.erase, ok ? .45 : .22, .8); if (D && L.length) tip = [`밭 ${L.filter(t => t[2]).length}칸`, D.x, D.y]; }
-      else if (this.hover && !(D && D.pan)) { const [i, j] = this.anchor(...this.hover), why = sim.canPlace(this.what, i, j); this.dia(v, i, j, B.w, why ? COL.erase : 0x9fe07a, .4, .9); const o = { kind: this.what, i, j, w: B.w }, key = this.sheetOf(o), S = APP.art[key], g = this.ghosts[0], [x, y] = this.center(o); g.setTexture(key, { hut: 3, mill: 3, store: 1, dock: 1, fire: 2, lamp: 1 }[this.what] || 0).setOrigin(S.ax / S.w, S.ay / S.h).setPosition(x, y + 2).setAlpha(.72).setTint(why ? 0xff8a8a : 0xffffff).setVisible(true); if (why) tip = [why, ...this.hover]; }
+      else if (this.hover && !(D && D.pan)) { const why = this.ghost(v, this.what, ...this.anchor(...this.hover)); if (why) tip = [why, ...this.hover]; }
     } else if (D && !D.pan && D.far >= 8) {
       const col = COL[this.tool], a = this.toWorld(Math.min(D.x0, D.x), Math.min(D.y0, D.y)), b = this.toWorld(Math.max(D.x0, D.x), Math.max(D.y0, D.y)); v.fillStyle(col, .16); v.fillRect(a[0], a[1], b[0] - a[0], b[1] - a[1]); v.lineStyle(1, col, 1); v.strokeRect(a[0], a[1], b[0] - a[0], b[1] - a[1]);
       const L = this.targets(D); for (const o of L) this.dia(v, o.i, o.j, o.w, col, .5, 1); tip = [L.length ? this.unit(L.length).slice(0, -1) : '없어요', D.x, D.y];
     } else if (this.hover && ['chop', 'mine', 'pick', 'erase'].includes(this.tool)) { const o = this.objAtScreen(...this.hover, o => this.tool === 'erase' ? sim.canErase(o) : sim.canMark(o, this.tool) && !o.mark); if (o) this.dia(v, o.i, o.j, o.w, COL[this.tool], .4, 1); }
     if (APP.focus) { const s = this.ppl.get(APP.focus.id); if (s && s.visible) { v.lineStyle(1, 0xffffff, .9); v.strokeEllipse(s.x, s.y, 20, 9); } }
-    APP.ui.tip(tip); this.lesson(v);
+    APP.ui.tip(tip); if (AUTO.on) this.demo = AUTO.draw(this, v); else this.lesson(v);
   }
   lesson(v) {                                   // 첫 두 목표: 손이 끌리는 모습을 보여 줘요
     const G = GOALS[this.sim.goal]; this.demo = null; if (!G || this.dragging || this.sim.goal > 1 || this.tool !== G.tool || this.sim.obj.some(o => o.mark && GATHER[o.kind] && GATHER[o.kind].tool === G.tool)) return;
@@ -209,7 +213,7 @@ class Island extends Phaser.Scene {
     const dt = Math.min(.1, ms / 1000), sim = this.sim, cam = this.cameras.main;
     if (!this.paused && !APP.ui.modal) { this.acc += dt * this.speed; let n = 0; while (this.acc >= .05 && n++ < 12) { sim.step(.05); this.acc -= .05; } if (n >= 12) this.acc = 0; }
     const E = sim.events.splice(0); for (const e of E) this.onEvent(e);
-    const K = this.keys, on = (...k) => k.some(q => K[q].isDown), sp = 420 * dt; let dx = 0, dy = 0; if (on('A', 'LEFT')) dx += sp; if (on('D', 'RIGHT')) dx -= sp; if (on('W', 'UP')) dy += sp; if (on('S', 'DOWN')) dy -= sp; if (dx || dy) this.pan(dx, dy);
+    const K = this.keys, on = (...k) => k.some(q => K[q].isDown), sp = 420 * dt; let dx = 0, dy = 0; if (on('A', 'LEFT')) dx += sp; if (on('D', 'RIGHT')) dx -= sp; if (on('W', 'UP')) dy += sp; if (on('S', 'DOWN')) dy -= sp; if (dx || dy) { AUTO.stop(); this.pan(dx, dy); }
     if (this.fly) { const x = cam.scrollX + cam.width / 2, y = cam.scrollY + cam.height / 2, k = 1 - Math.exp(-dt * 6); cam.scrollX += (this.fly[0] - x) * k; cam.scrollY += (this.fly[1] - y) * k; this.keepIn(); if (Math.hypot(this.fly[0] - x, this.fly[1] - y) < 2) this.fly = null; }
     if (!this.fingers && Math.abs(this.even(this.zoom) - this.zoom) > .001 && now - this.zoomAt > 160) { const e = this.even(this.zoom), z = Phaser.Math.Linear(this.zoom, e, .25), at = this.zoomAt, m = this.zoomXY || []; this.zoomTo(Math.abs(z - e) < .01 ? e : z, ...m); this.zoomAt = at; }
     this.sky(); this.glint.tilePositionX = now / 260; this.glint.tilePositionY = Math.sin(now / 1900) * 3; this.sea.tilePositionX = -now / 900; this.cloud.tilePositionX = -now / 210; this.cloud.tilePositionY = now / 900; this.cloud.setAlpha(.20 * (1 - this.dark));
@@ -218,8 +222,8 @@ class Island extends Phaser.Scene {
     for (const s of this.spr.values()) this.drawObj(s); for (const s of this.ppl.values()) this.drawPerson(s, dt);
     if (sim.built('fire') && Math.random() < dt * 2) { const f = sim.obj.find(o => o.kind === 'fire' && o.done), [x, y] = this.center(f); this.puff.emitParticleAt(x, y - 16, 1); }
     if (this.dark > .2 && Math.random() < dt * 1.6) for (const s of this.spr.values()) if (s.o.kind === 'hut' && s.o.done) this.puff.emitParticleAt(s.x + 1, s.baseY - 64, 1);
-    this.overlays(); APP.ui.frame(dt);
+    AUTO.frame(dt); this.overlays(); APP.ui.frame(dt);
   }
 }
-window.VIEW = { Island, toW, toT, HGT };
+window.VIEW = { Island, toW, toT, HGT, COL };
 })();

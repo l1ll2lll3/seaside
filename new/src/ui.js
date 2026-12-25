@@ -14,10 +14,10 @@ const ui = {
   ready() {
     if (this.up) { this.people(true); this.pick('hand'); this.goal(); return; } this.up = true;
     $('#res').innerHTML = Object.keys(RES).map(k => `<div data-k="${k}" title="${RES[k]}">${item(k, 1.5)}<b>0</b></div>`).join('');
-    const bar = $('#tools'); for (const [k, name] of TOOLS) { const b = el('button', '', (k === 'build' ? `<i class="art" style="width:39px;height:36px;margin-top:-4px;background:url(${APP.art.hut.img.src}) -117px -2px/195px 45px"></i>` : ICON[k] !== undefined ? item(k) : k === 'hand' ? '<svg viewBox="0 0 24 24"><path d="M9 11V5a1.6 1.6 0 0 1 3.200 0v5l5 1.200c1.200.3 1.900 1.300 1.700 2.500L18 19.500c-.2 1-1 1.500-2 1.500h-4.500c-.8 0-1.500-.4-2-1L5 14.600c-.9-1.300.7-2.900 2-2L9 14z"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg>') + `<span>${name}</span>`); b.dataset.k = k; b.onclick = () => { APP.sound.wake(); APP.sound.play('tap'); this.pick(k); }; bar.append(b); }
+    const bar = $('#tools'); for (const [k, name] of TOOLS) { const b = el('button', '', (k === 'build' ? `<i class="art" style="width:39px;height:36px;margin-top:-4px;background:url(${APP.art.hut.img.src}) -117px -2px/195px 45px"></i>` : ICON[k] !== undefined ? item(k) : k === 'hand' ? '<svg viewBox="0 0 24 24"><path d="M9 11V5a1.6 1.6 0 0 1 3.200 0v5l5 1.200c1.200.3 1.900 1.300 1.700 2.500L18 19.500c-.2 1-1 1.500-2 1.500h-4.500c-.8 0-1.500-.4-2-1L5 14.600c-.9-1.300.7-2.900 2-2L9 14z"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg>') + `<span>${name}</span>`); b.dataset.k = k; b.onclick = () => { APP.sound.wake(); APP.sound.play('tap'); AUTO.stop(true); this.pick(k); }; bar.append(b); }
     $('#speed').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; APP.sound.wake(); APP.sound.play('tap'); this.setSpeed(+b.dataset.s); });
-    $('#menuBtn').onclick = () => this.menu(); $('#finish').onclick = () => this.pick('hand'); $('#goal').onclick = () => this.goalGo(); $('#arrow').onclick = () => this.goalGo(); $('#idle').onclick = () => { const p = APP.sim.people.find(p => !p.job); if (p) this.personPop(p); };
-    addEventListener('keydown', e => { if (this.modal) { if (e.key === 'Escape' && this.canClose) this.close(); return; } if (e.ctrlKey || e.metaKey || e.altKey) return; const n = +e.key; if (n >= 1 && n <= TOOLS.length) this.pick(TOOLS[n - 1][0]); else if (e.key === 'Escape') this.pick('hand'); else if (e.key === ' ') { e.preventDefault(); this.setSpeed(APP.view.paused ? this.sp || 1 : 0); } });
+    $('#menuBtn').onclick = () => this.menu(); $('#finish').onclick = () => { if (AUTO.on) AUTO.stop(); else this.pick('hand'); }; $('#autoBtn').onclick = () => { APP.sound.wake(); APP.sound.play('tap'); AUTO.toggle(); }; $('#goal').onclick = () => { AUTO.stop(true); this.goalGo(); }; $('#arrow').onclick = () => { AUTO.stop(true); this.goalGo(); }; $('#idle').onclick = () => { const p = APP.sim.people.find(p => !p.job); if (p) this.personPop(p); };
+    addEventListener('keydown', e => { if (this.modal) { if (e.key === 'Escape' && this.canClose) this.close(); return; } if (e.ctrlKey || e.metaKey || e.altKey) return; const n = +e.key; if (n >= 1 && n <= TOOLS.length) { AUTO.stop(true); this.pick(TOOLS[n - 1][0]); } else if (e.key === 'Escape') { AUTO.stop(); this.pick('hand'); } else if (e.key === ' ') { e.preventDefault(); this.setSpeed(APP.view.paused ? this.sp || 1 : 0); } });
     addEventListener('visibilitychange', () => { if (document.hidden) this.save(); }); addEventListener('pagehide', () => this.save());
     this.pick('hand'); this.people(true); this.goal(); this.setSpeed(1); this.title();
   },
@@ -38,8 +38,8 @@ const ui = {
     const w = T.querySelector('.want'); if (w) T.scrollLeft = w.offsetLeft - T.clientWidth / 2 + w.offsetWidth / 2;
   },
   sync() {
-    const v = APP.view; for (const b of $('#tools').children) b.classList.toggle('on', b.dataset.k === this.cur); const H = $('#hint'); let t = null;
-    if (v.what) { const B = BUILD[v.what]; t = B.area ? ['밭으로 만들 땅을 네모나게 끌어요', '한 번에 여러 칸이 돼요'] : B.water ? ['땅에 붙은 물 위를 눌러요', '초록이면 놓을 수 있어요'] : [`${B.name} 놓을 땅을 눌러요`, B.many ? '여러 개를 이어서 놓아도 돼요' : '초록이면 놓을 수 있어요']; } else t = HINT[v.tool];
+    const v = APP.view, cur = AUTO.on ? AUTO.tool() : this.cur; for (const b of $('#tools').children) b.classList.toggle('on', b.dataset.k === cur); const H = $('#hint'); let t = null; H.classList.toggle('auto', AUTO.on); $('#finish').textContent = AUTO.on ? '멈추기' : '다 했어요';
+    if (AUTO.on) t = AUTO.msg; else if (v.what) { const B = BUILD[v.what]; t = B.area ? ['밭으로 만들 땅을 네모나게 끌어요', '한 번에 여러 칸이 돼요'] : B.water ? ['땅에 붙은 물 위를 눌러요', '초록이면 놓을 수 있어요'] : [`${B.name} 놓을 땅을 눌러요`, B.many ? '여러 개를 이어서 놓아도 돼요' : '초록이면 놓을 수 있어요']; } else t = HINT[v.tool];
     H.hidden = !t; if (t) { $('#hint b').textContent = t[0]; $('#hint span').textContent = t[1]; }
   },
 
@@ -55,7 +55,7 @@ const ui = {
     const box = $('#people'), s = APP.sim; if (all) { box.innerHTML = ''; this.faces.clear(); }
     for (const p of s.people) { let f = this.faces.get(p.id); if (!f) { const S = p.look < 0 ? 'pfront' : 'vfront'; f = el('button', '', `<div class="face">${art(S, p.look < 0 ? 0 : p.look * 13, 2)}</div><div class="who"><b>${p.name}</b><span></span></div>`); f.onclick = () => { APP.sound.play('tap'); APP.focus === p ? this.closePop() : this.personPop(p); }; box.append(f); this.faces.set(p.id, f); }
       const t = s.doing(p), sp = f.querySelector('span'); if (sp.textContent !== t) sp.textContent = t; f.classList.toggle('rest', !p.job && !s.night); f.classList.toggle('hungry', p.hungry); f.classList.toggle('on', APP.focus === p); }
-    const n = s.idleCount(), I = $('#idle'); I.hidden = n === 0 || s.goal < 1; if (n) I.textContent = `손이 빈 사람 ${n}명 · 일을 더 칠해 주세요`;
+    const n = s.idleCount(), I = $('#idle'); I.hidden = n === 0 || s.goal < 1 || AUTO.on; if (n) I.textContent = `손이 빈 사람 ${n}명 · 일을 더 칠해 주세요`;
   },
   personPop(p) {
     this.closePop(); APP.focus = p; const [x, y] = VIEW.toW(p.i, p.j); APP.view.goSee(x, y); const P = $('#pop'); P.hidden = false; P.innerHTML = `<b>${p.name}</b><p>${p.hungry ? '배가 고파서 일이 느려요.' : p.rested ? '푹 자서 일이 빨라요.' : '무엇을 먼저 할지 정해 줄 수 있어요.'}</p>`; const R = el('div', 'prefs');
@@ -77,7 +77,7 @@ const ui = {
     else if (e.type === 'dusk') { this.toast(s.built('fire') ? '저녁이에요. 모두 모닥불로 모여요' : '해가 져요. 오늘은 여기까지'); APP.sound.play('night'); }
     else if (e.type === 'supper') this.toast(e.short ? `먹을거리가 ${e.short}개 모자라요. ${e.hungry}명은 내일 일이 느려요` : `저녁으로 ${e.need}개를 나눠 먹었어요`);
     else if (e.type === 'morning') { this.toast(`${e.day}일째 아침${e.rested ? ` · ${e.rested}명이 오두막에서 푹 잤어요` : ''}`); APP.sound.play('dawn'); this.save(); }
-    else if (e.type === 'end') setTimeout(() => this.ending(), 1600);
+    else if (e.type === 'end') { AUTO.stop(true); setTimeout(() => this.ending(), 1600); }
   },
   say(name, t) { const S = $('#say'); S.innerHTML = `<b>${name}</b>${t}`; S.hidden = false; clearTimeout(this.sayT); this.sayT = setTimeout(() => S.hidden = true, 5200); },
   label(id, html, x, y, cls) { let L = this.labels.get(id); if (!L) { L = { e: el('div', 'label'), h: '' }; $('#labels').append(L.e); this.labels.set(id, L); } L.seen = true; if (L.h !== html) { L.h = html; L.e.innerHTML = html; } if (L.c !== cls) { L.c = cls; L.e.className = 'label ' + (cls || ''); } L.e.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px) translate(-50%,-100%)`; },
@@ -100,11 +100,11 @@ const ui = {
   close() { $('#modal').hidden = true; this.modal = false; },
   title() {
     const has = !!APP.loaded; this.card(`<h1>바닷가 섬</h1><p class="sub">새 판 · 만드는 중</p>${has ? `<p>${APP.sim.day}일째, ${APP.sim.people.length}명이 함께 지내고 있어요.</p>` : '<p>폭풍에 배가 부서졌어요. 섬에 떠밀려 온 건 나 혼자인 줄 알았는데, 멀리서 누가 부르는 소리가 들려요.</p>'}<p class="how"><b>사람을 고르지 않아도 돼요.</b> 할 일을 땅에 칠해 두면 손이 빈 사람이 알아서 가요.</p>`,
-      has ? [['이어하기', () => this.close(), 1], ['처음부터', () => this.fresh()]] : [['시작하기', () => this.close(), 1]]);
+      has ? [['이어하기', () => this.close(), 1], ['처음부터', () => this.fresh()]] : [['시작하기', () => this.close(), 1], ['자동으로 보기', () => { this.close(); AUTO.start(); }]]);
   },
-  menu() { const t = APP.view.touch; this.card(`<h2>쉬어 가기</h2><ul>${(t ? ['한 손가락으로 끌면 칠하고, 두 손가락으로 섬을 움직이거나 키워요.', '「보기」일 때는 한 손가락으로 섬을 움직여요.'] : ['끌면 칠하고, 오른쪽 버튼으로 끌면 섬이 움직여요. W A S D로도 돼요.', '바퀴로 키우고 줄여요. 숫자 1~6은 도구, 스페이스는 멈춤이에요.']).concat(['아래쪽 얼굴을 누르면 그 사람이 먼저 할 일을 정할 수 있어요.', '저장은 저절로 돼요.']).map(x => `<li>${x}</li>`).join('')}</ul>`, [['계속하기', () => this.close(), 1], [APP.sound.isOn() ? '소리 끄기' : '소리 켜기', () => { APP.sound.toggle(); this.menu(); }], ['처음부터', () => this.card('<h2>처음부터 할까요?</h2><p>지금 섬은 지워져요.</p>', [['그만두기', () => this.menu(), 1], ['지우고 새로 시작', () => this.fresh()]], true)]], true); },
+  menu() { const t = APP.view.touch; this.card(`<h2>쉬어 가기</h2><ul>${(t ? ['한 손가락으로 끌면 칠하고, 두 손가락으로 섬을 움직이거나 키워요.', '「보기」일 때는 한 손가락으로 섬을 움직여요.'] : ['끌면 칠하고, 오른쪽 버튼으로 끌면 섬이 움직여요. W A S D로도 돼요.', '바퀴로 키우고 줄여요. 숫자 1~6은 도구, 스페이스는 멈춤이에요.']).concat(['아래쪽 얼굴을 누르면 그 사람이 먼저 할 일을 정할 수 있어요.', '위의 「자동」을 누르면 할 일을 저절로 해요. 화면을 누르면 멈춰요.', '저장은 저절로 돼요.']).map(x => `<li>${x}</li>`).join('')}</ul>`, [['계속하기', () => this.close(), 1], [APP.sound.isOn() ? '소리 끄기' : '소리 켜기', () => { APP.sound.toggle(); this.menu(); }], ['처음부터', () => this.card('<h2>처음부터 할까요?</h2><p>지금 섬은 지워져요.</p>', [['그만두기', () => this.menu(), 1], ['지우고 새로 시작', () => this.fresh()]], true)]], true); },
   ending() { const s = APP.sim; APP.sound.play('end'); const m = s.obj.find(o => o.kind === 'mill'); if (m) { const [x, y] = VIEW.toW(m.i, m.j); APP.view.goSee(x, y + innerHeight * .14 / APP.view.zoom - 10); } this.card(`<h2>풍차가 돌아요</h2><div class="crowd">${s.people.map(p => art(p.look < 0 ? 'pfront' : 'vfront', p.look < 0 ? 0 : p.look * 13, 3)).join('')}</div><p>${s.day}일 만에 ${s.people.length}명이 함께 세웠어요. 나무 ${s.stat.tree}그루를 벴고, 밭은 ${s.fields()}칸이에요.</p><p class="sub">새 판은 지금 여기까지예요. 섬은 계속 가꿀 수 있어요.</p>`, [['계속 가꾸기', () => this.close(), 1], ['처음부터', () => this.fresh()]]); $('#modal').classList.add('low'); this.save(); },
-  fresh() { try { localStorage.removeItem(SAVE); } catch (e) {} APP.loaded = false; APP.sim = new Sim(1 + Math.floor(Math.random() * 9999)); this.closePop(); for (const L of this.labels.values()) L.e.remove(); this.labels.clear(); this.faces.clear(); this.close(); APP.view.scene.restart(); this.sp = 1; for (const b of $('#speed').children) b.classList.toggle('on', b.dataset.s === '1'); },
+  fresh() { AUTO.stop(true); try { localStorage.removeItem(SAVE); } catch (e) {} APP.loaded = false; APP.sim = new Sim(1 + Math.floor(Math.random() * 9999)); this.closePop(); for (const L of this.labels.values()) L.e.remove(); this.labels.clear(); this.faces.clear(); this.close(); APP.view.scene.restart(); this.sp = 1; for (const b of $('#speed').children) b.classList.toggle('on', b.dataset.s === '1'); },
   save() { try { localStorage.setItem(SAVE, APP.sim.save()); this.saved = performance.now(); } catch (e) {} },
 };
 window.UI = ui; window.SAVE_KEY = SAVE;
