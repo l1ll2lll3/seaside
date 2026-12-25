@@ -8,6 +8,7 @@ const hex = s => [parseInt(s.slice(1, 3), 16), parseInt(s.slice(3, 5), 16), pars
 const G = ['#5f9a3c', '#6ca743', '#79b34a', '#88bf53'].map(hex), GF = ['#4c8440', '#589144', '#679f47', '#77ac4c'].map(hex), GH = ['#7d9c46', '#8caa4d', '#9ab654', '#aac160'].map(hex);   // 들판, 숲, 언덕
 const S = { hi: '#f7e6b8', base: '#edd59b', lo: '#e0c483', wet: '#cfae71', edge: '#b98f56', deep: '#94703f', lip: '#3f7237', lip2: '#c4a063' }, T = { hi: '#8a5a3a', base: '#734629', lo: '#58331f', rim: '#472818' };
 for (const o of [S, T]) for (const k in o) o[k] = hex(o[k]);
+const SN = ['#b3c9dd', '#d6e3ef', '#e6eef6', '#f3f7fb', '#a3bbd1', '#b59a63', '#8f7a4e'].map(hex);        // 눈: 그늘, 옅은 그늘, 바탕, 밝은 곳, 이랑, 마른 풀 둘
 const SHOAL = [[4, [178, 236, 222], 205], [13, [122, 211, 212], 185], [27, [90, 184, 206], 150], [46, [72, 160, 200], 95]];
 const TUFT = [['l.l', 'd.d', '.d.'], ['..l', 'l.d', 'dd.'], ['l..', 'd.l', '.dd'], ['l.l.l', 'd.d.d', '.d.d.']], PETAL = [['#ffffff', '#ffd45c'], ['#ffd34f', '#d98c1f'], ['#f58aa0', '#ffe9a8'], ['#a99be8', '#fff0b0']].map(p => p.map(hex));
 const rnd = (x, y, s) => { let n = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(s, 982451653); n = Math.imul(n ^ n >>> 13, 1274126177); return ((n ^ n >>> 16) >>> 0) / 4294967296; };
@@ -68,7 +69,18 @@ class Ground {
     }
     c.putImageData(im, x0, y0);
   }
-  retile(c, i, j) { this.use(); const x = (i - j) * HW - OX, y = (i + j) * HH - OY; this.shape(x - 28, y - 16, x + 28, y + 17); this.paint(c, x - 28, y - 16, x + 28, y + 17); }
+  retile(c, i, j, snow) { this.use(); const x = (i - j) * HW - OX, y = (i + j) * HH - OY; this.shape(x - 28, y - 16, x + 28, y + 17); this.paint(c, x - 28, y - 16, x + 28, y + 17); if (snow) this.frost(snow, x - 28, y - 16, x + 28, y + 17); }
+  // 눈밭: 땅 위에 겹치는 한 장. 물가의 젖은 모래와 옆면은 비워 두고, 밭은 이랑이 비쳐 보여요
+  frost(c, x0 = 0, y0 = 0, x1 = this.W, y1 = this.H) {
+    this.use(); x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(W, x1); y1 = Math.min(H, y1); if (y1 <= y0) return; const im = c.createImageData(x1 - x0, y1 - y0), D = im.data, K = this.kind;
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const k = y * W + x, v = K[k]; if (!v || v === 5) continue; let o; const dn = y < H - 1 ? K[k + W] : 0, up = y ? K[k - W] : 0;
+      if (v === 1) { const w = -this.dist[k] + (noise(x / 9, y / 5, 12) - .5) * 9; if (w < 10) continue; const n = noise(x / 8, y / 4, 61) + (rnd(x, y, 62) - .5) * .12; if (n < .34) continue; o = n < .39 ? SN[0] : n < .60 ? SN[2] : SN[3]; }
+      else if (v === 2) { if (dn === 1 || dn === 5) o = SN[0]; else { const n = noise(x / 34, y / 17, 14) * .62 + noise(x / 9, y / 4.5, 15) * .38 + (rnd(x >> 1, y, 16) - .5) * .08; o = SN[n < .30 ? 1 : n < .52 ? 2 : 3]; } }
+      else { const q = ((((y + .5 + OY) / HH + (x + .5 + OX) / HW) / 2 + .5) * 4 % 1 + 1) % 1; o = up === 2 || dn === 2 || K[k - 1] === 2 || K[k + 1] === 2 ? SN[0] : q < .26 ? SN[4] : q > .74 ? SN[3] : SN[1]; }
+      const q = ((y - y0) * (x1 - x0) + x - x0) * 4; D[q] = o[0]; D[q + 1] = o[1]; D[q + 2] = o[2]; D[q + 3] = 255; }
+    for (let b = Math.floor(y0 / 9) - 1; b <= y1 / 9; b++) for (let a = Math.floor(x0 / 14) - 1; a <= x1 / 14; a++) { if (rnd(a, b, 31) > .13) continue; const x = a * 14 + Math.floor(rnd(a, b, 32) * 11), y = b * 9 + Math.floor(rnd(a, b, 33) * 6); for (const [e, f, col] of [[0, 0, SN[5]], [2, 0, SN[5]], [0, 1, SN[6]], [1, 1, SN[6]], [2, 1, SN[6]], [1, 2, SN[0]]]) { const X = x + e, Y = y + f; if (X < x0 || Y < y0 || X >= x1 || Y >= y1 || K[Y * W + X] !== 2) continue; const q = ((Y - y0) * (x1 - x0) + X - x0) * 4; D[q] = col[0]; D[q + 1] = col[1]; D[q + 2] = col[2]; } }      // 눈 위로 나온 마른 풀
+    c.putImageData(im, x0, y0);
+  }
   // 밀려오는 물거품 한 겹: 물가에서 r점 떨어진 가는 줄
   foam(c, r, thick, gap) { this.use(); const im = c.createImageData(W, H), D = im.data; for (let k = 0; k < W * H; k++) { if (this.kind[k]) continue; const x = k % W, y = (k / W) | 0, d = this.dist[k] + (noise(x / 10, y / 6, 41) - .5) * r * .55; if (d >= r && d < r + thick && noise(x / 8, y / 5, 42 + r) > gap) { D[k * 4] = 236; D[k * 4 + 1] = 252; D[k * 4 + 2] = 248; D[k * 4 + 3] = 255; } } c.putImageData(im, 0, 0); }
 }

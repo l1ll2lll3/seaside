@@ -33,6 +33,7 @@ const BUILD = {
   raft:  { name: '뗏목',   w: 1, cost: { log: 12 },          beats: 30, crew: 3, opens: 'raft', say: '바다를 건너 다른 섬에 가요', water: true },
   bed:   { name: '꽃밭',   w: 1, cost: { log: 1 },           beats: 3,  crew: 1, needs: 'deco', say: '마을이 환해져요', many: true, deco: true },
   fence: { name: '울타리', w: 1, cost: { log: 1 },           beats: 3,  crew: 1, needs: 'deco', say: '끌면 여러 칸을 이어 세워요', area: true, deco: true },
+  snowman: { name: '눈사람', w: 1, cost: {},                 beats: 12, crew: 3, when: 'winter', say: '봄이 오면 녹아요', many: true, deco: true, verb: '만들' },
   mill:  { name: '풍차',   w: 2, cost: { log: 30, stone: 20 }, beats: 170, crew: 4, opens: 'mill', say: '다 같이 짓는 큰 건물이에요' },
 };
 const FOLK = {
@@ -54,6 +55,8 @@ const DEALS = [
   { id: 'logstone', give: { log: 20 }, get: { stone: 10 } }, { id: 'deco', give: { food: 40 }, once: true, name: '꽃밭과 울타리', say: '「짓기」에서 마을을 꾸밀 수 있어요' },
 ];    // 한 사람이 한 번에 나르는 양
 const DAY_SEC = 150, NIGHT_SEC = 20;          // 낮(6~20시)은 150초, 밤은 20초 만에 지나가요
+// 계절: 6장부터 사흘씩 돌아와요. 봄에는 빨리 자라고, 가을에는 하나씩 더 거두고, 겨울에는 자라지 않고 배도 못 떠요
+const SEASONS = ['autumn', 'winter', 'spring', 'summer'], SEASON = { autumn: '가을', winter: '겨울', spring: '봄', summer: '여름' }, SLEN = 3, WOOD = 3;      // SLEN: 한 계절의 날 수, WOOD: 겨울밤에 한 사람 몫의 장작
 const SOLID_WALKABLE = new Set(['stump', 'field', 'yard', 'bridge', 'bed', 'fence']);
 
 // ---------- 할 일 (위에서부터 하나씩) ----------
@@ -86,13 +89,22 @@ const GOALS = [
   { id: 'flour', ch: 5, title: '풍차에 방아 달기', how: '풍차를 누르고 「방아」를 골라요. 바람이 세면 빨리 빻아요.', role: 'flour', done: s => s.obj.some(o => o.kind === 'mill' && o.role === 'flour') },
   { id: 'bread', ch: 5, title: '빵 6개 굽기', how: '밀이 자라면 손이 빈 사람이 거둬서 풍차로 날라요.', done: s => (s.stat.bread || 0) >= 6, prog: s => [s.stat.bread || 0, 6] },
   { id: 'feast', ch: 5, title: '세 가지 오른 저녁상', how: '구운 생선, 빵, 당근처럼 세 가지가 오르면 다음 날 기운이 나요.', done: s => (s.stat.feast || 0) > 0 },
+  { id: 'beds',  ch: 6, title: '모두 잘 오두막', how: '눈 오는 밤에 밖에서 자면 추워요. 오두막 하나에 두 사람이 자요.', tool: 'build', build: 'hut', count: s => Math.ceil(s.people.length / 2), done: s => s.built('hut') * 2 >= s.people.length, prog: s => [s.built('hut'), Math.ceil(s.people.length / 2)] },
+  { id: 'wood',  ch: 6, title: '모닥불 옆에 장작 쌓기', how: '통나무가 있으면 손이 빈 사람이 불가로 날라요. 겨울밤마다 한 사람에 세 개씩 태워요.', tool: 'chop', done: s => s.wintered() || !!s.hearth() && s.wood() >= s.woodNeed(), prog: s => [s.wood(), s.woodNeed()] },
+  { id: 'harvest', ch: 6, title: '가을걷이 40개', how: '가을에는 밭 한 칸에서 세 개씩 거둬요. 밭이 모자라면 더 일궈요.', done: s => s.wintered() || s.season() === 'winter' || (s.stat.harvest || 0) >= 40, prog: s => [s.stat.harvest || 0, 40] },
+  { id: 'larder', ch: 6, title: '빵과 구운 생선 쌓기', how: '겨울에는 밭이 자라지 않아요. 밀을 거두고 낚시를 하면, 손이 빈 사람이 구워서 쌓아 둬요.', done: s => s.wintered() || s.season() === 'winter' || s.dishes() >= s.dishNeed(), prog: s => [s.dishes(), s.dishNeed()] },
+  { id: 'snow',  ch: 6, title: '첫눈 기다리기', how: '가을은 사흘이에요. 겨울에는 배를 못 띄우니, 바꿀 것이 있으면 지금 장터에 다녀와요.', done: s => s.wintered() || s.season() === 'winter' },
+  { id: 'snowman', ch: 6, title: '눈사람 만들기', how: '「짓기」에서 눈사람을 골라 눈밭에 놓아요. 겨울에만 만들 수 있어요.', tool: 'build', build: 'snowman', done: s => s.wintered() || (s.stat.snowman || 0) > 0 },
+  { id: 'spring', ch: 6, title: '함께 봄 맞기', how: '밤마다 장작을 태우며 겨울을 나요. 낚시는 되지만 물고기가 천천히 물어요.', done: s => s.wintered() },
 ];
+const FEAST = GOALS.findIndex(g => g.id === 'feast');
 
 const CHAPTERS = {
   1: { name: '1장 표류' },
   2: { name: '2장 정착', lines: ['순이와 함께 있으니 섬이 덜 쓸쓸해요. 이제 제대로 된 집과 밭을 만들어요.', '순이: "남쪽 개울 건너에서 바우 목소리를 들은 것 같아요."'] },
   3: { name: '3장 갈대섬', lines: ['바우: "서쪽 바다 갈대섬으로 꽃님이 떠밀려 가는 걸 봤어요."', '바우: "통나무가 있으면 내가 뗏목을 엮을게요. 같이 데리러 가요!"'] },
   5: { name: '5장 저녁상', lines: ['풍차가 돌기 시작했어요. 이제 다섯이 한 식구예요.', '순이: "날마다 당근만 먹었네요. 생선도 굽고, 빵도 만들어 볼까요?"', '돌쇠: "풍차에 방아를 달면 밀을 빻을 수 있어요."'] },
+  6: { name: '6장 첫 겨울', lines: ['아침 바람이 차가워졌어요. 내일이면 가을이에요.', '바우: "가을 사흘 뒤면 눈이 와요. 겨울 사흘은 밭도 쉬고 배도 못 띄워요."', '순이: "장작이랑 먹을 것을 모아 두면 괜찮아요. 다섯이 함께 있으니까요."'] },
   4: { name: '4장 장터와 바위섬', lines: ['넷이 되니 섬이 작은 마을 같아요. 남는 것도 생겼어요.', '꽃님: "남쪽에 장이 서는 섬이 있어요. 남는 것을 싣고 가면 바꿔 줘요."', '바우: "돌쇠는 동쪽 바위섬으로 떠밀려 갔을 거예요. 뗏목이 있으니 가 볼 수 있어요!"'] },
 };
 class Sim {
@@ -172,6 +184,25 @@ class Sim {
   fields(crop) { return this.obj.filter(o => o.kind === 'field' && o.done && (crop === undefined || (o.crop || 'carrot') === crop)).length; }
   // 먹을거리 가운데 무엇이 몇 개인지. 모두 더하면 늘 먹을거리 수와 같아요
   pantry() { const L = this.larder; let d = this.res.food - L.carrot - L.berry - L.fish; if (d > 0) L.carrot += d; while (d < 0) { const k = Object.keys(L).sort((a, b) => L[b] - L[a])[0], n = Math.min(-d, Math.max(1, Math.ceil(L[k] / 3))); L[k] -= n; d += n; } return L; }
+  // ---------- 계절 ----------
+  yday() { return this.year0 && this.day >= this.year0 ? (this.day - this.year0) % (SLEN * 4) : SLEN * 4 - 1; }
+  season() { return SEASONS[Math.floor(this.yday() / SLEN)]; }
+  seasonDay() { return this.yday() % SLEN + 1; }
+  wintered() { return (this.stat.winters || 0) > 0; }
+  snow() { const s = this.season(), x = this.yday() % SLEN + ((this.hour + 18) % 24) / 24; return s === 'winter' ? clamp(x / .16, 0, 1) : s === 'spring' ? clamp(1 - x / .3, 0, 1) : 0; }        // 눈이 쌓인 정도. 첫날 아침에 쌓이고, 봄 첫날 낮에 녹아요
+  hearth() { return this.obj.find(o => o.kind === 'fire' && o.done) || null; }
+  wood() { const f = this.hearth(); return (f && f.wood) || 0; }
+  woodNight() { return this.people.length * WOOD; }
+  woodNeed() { const burnt = this.hour >= 21.5 || this.hour < 6; return this.woodNight() * (this.season() === 'winter' ? SLEN + 1 - this.seasonDay() - (burnt ? 1 : 0) : SLEN); }
+  woodLack() { const s = this.season(); if (!this.hearth() || s !== 'autumn' && s !== 'winter' && (GOALS[this.goal] || {}).id !== 'wood') return 0; return this.woodNeed() - this.wood() - this.people.reduce((n, p) => n + (p.carry && p.carry.r === 'wood' ? p.carry.n : p.job && p.job.what === 'grab-wood' ? HOLD.log : 0), 0); }
+  meals() { return this.res.food + 2 * (this.res.grill + this.res.bread); }
+  dishes() { return this.res.grill + this.res.bread; }
+  dishNeed() { return this.people.length * 6; }
+  turn(s) {                                     // 계절이 바뀌는 아침
+    if (s === 'winter') { this.stopLoad(); for (const o of this.obj) if (o.kind === 'bush') { if (o.ripe) { this.release(o); o.ripe = false; o.mark = false; o.hp = 0; } o.back = Math.max(o.back || 0, this.t + 1); } }
+    if (s === 'spring') { this.stat.winters = (this.stat.winters || 0) + 1; for (const o of this.obj) if (o.back && o.back < this.t + DAY_SEC) o.back = this.t + 20 + this.R() * DAY_SEC; }      // 겨우내 쉰 것들이 하나씩 돋아나요
+    this.wake(); this.ev('season', { s });
+  }
   // ---------- 풍차: 바람만큼 힘이 나고, 하나가 한 가지 일을 해요 ----------
   wind() { return Math.round(8 + 3 * Math.sin(this.t / 41) + 1.6 * Math.sin(this.t / 13 + 2)); }
   mills(role) { return this.obj.filter(o => o.kind === 'mill' && o.done && (!role || o.role === role)); }
@@ -231,7 +262,7 @@ class Sim {
     return best;
   }
   canPlace(kind, i, j) {
-    const B = BUILD[kind]; if (B.over) return this.span(i, j) ? '' : '개울 폭이 좁은 곳에 놓아요'; if (kind === 'raft' && this.obj.some(o => o.kind === 'raft')) return '뗏목은 하나면 돼요';
+    const B = BUILD[kind], cold = this.season() === 'winter'; if (B.when && this.season() !== B.when) return '눈이 와야 만들 수 있어요'; if (cold && (kind === 'field' || kind === 'wheat' || kind === 'bed')) return '땅이 얼었어요. 봄에 일궈요'; if (B.over) return this.span(i, j) ? '' : '개울 폭이 좁은 곳에 놓아요'; if (kind === 'raft' && this.obj.some(o => o.kind === 'raft')) return '뗏목은 하나면 돼요';
     for (let a = 0; a < B.w; a++) for (let b = 0; b < B.w; b++) { const o = this.at(i + a, j + b), g = this.ground(i + a, j + b);
       if (o && o.kind === 'yard') return '짐을 쌓는 자리예요'; if (o && o.kind !== 'stump') return '자리가 있어요';
       if (B.water) { if (g !== WATER) return '바닷가 물 위에 놓아요'; } else if (g === WATER) return '물 위에는 못 지어요';
@@ -250,7 +281,7 @@ class Sim {
 
   // ---------- 헐기: 다 지은 건물도 치울 수 있어요. 재료 절반을 돌려받아요 ----------
   canRaze(o) { return !!BUILD[o.kind] && o.done && !BUILD[o.kind].deco && !['field', 'bridge', 'raft'].includes(o.kind); }
-  refund(o) { const out = {}; for (const [k, n] of Object.entries(BUILD[o.kind].cost)) if (n > 1) out[k] = Math.floor(n / 2); return out; }
+  refund(o) { const out = {}; if (o.wood) out.log = o.wood; for (const [k, n] of Object.entries(BUILD[o.kind].cost)) if (n > 1) out[k] = (out[k] || 0) + Math.floor(n / 2); return out; }
   raze(o) {
     if (!this.canRaze(o) || this.night) return false; const back = this.refund(o); this.release(o); this.drop(o); for (const k in back) this.res[k] = Math.max(this.res[k], Math.min(this.cap(), this.res[k] + back[k])); this.razed = this.razed || {}; this.razed[o.kind] = (this.razed[o.kind] || 0) + 1;
     this.addYard(); this.ev('razed', { o, back }); this.wake(); return true;
@@ -276,6 +307,7 @@ class Sim {
       else if (o.kind === 'raft') { if (o.at === 'home' && this.trip && this.trip.phase === 'load' && n < 5) { const k = Object.keys(this.trip.deal.give).find(k => this.toPack(k) > 0 && this.res[k] > 0), d = k && this.packAt(o); if (d) J.push([d, 'pack', -30]); } if (o.at === 'home' && n < 4 && !this.trip && this.canUnload()) J.push([o, 'fetch', 0]); }
       else if (o.kind === 'dock') { const w = this.wantFish(); if (!n && (w || !full('food'))) J.push([o, 'fish', w ? 220 : 900]); }
     }
+    if (here === 'home' && this.res.log > 0 && this.woodLack() > 0 && (waiting || this.season() === 'winter' && this.wood() < this.woodNight())) { const d = this.packAt(this.hearth()); if (d) J.push([d, 'grab-wood', 70]); }      // 겨울 장작: 통나무를 불가로 날라 쌓아요
     if (here === 'home') for (const r of Object.keys(RECIPE)) { const d = this.canCook(r) && this.depots().filter(d => d.kind !== 'raft')[0]; if (d) J.push([d, 'grab-' + r, 90]); }
     const bonus = { chop: ['chop'], mine: ['mine'], eat: ['pick', 'reap', 'fish'], build: ['build'] }[p.pref] || [];
     return J.map(([o, what, s]) => [o, what, s - (bonus.includes(what) ? (what === 'fish' ? 860 : 250) : 0)]);
@@ -284,15 +316,15 @@ class Sim {
   haul(p) {
     if (p.carry.to === 'raft' && !(this.trip && this.trip.phase === 'load')) delete p.carry.to; if (p.carry.r && !this.stove(p.carry.r)) { delete p.carry.r; delete p.carry.to; } const c = p.carry, F = this.flood(Math.round(p.i), Math.round(p.j)); let best = null, bs = 70;
     if (c.k !== 'log' && !c.to) for (const [o, what] of this.jobsFor(p)) { const n = what === 'fish' || what === 'fetch' || what === 'pack' || what.startsWith('grab-') ? 0 : givesOf(o)[c.k] || 0; if (!n || c.n + n > HOLD[c.k]) continue; const s = this.bestSide(o, F, p); if (s && s[2] < bs) { bs = s[2]; best = { o, what, si: s[0], sj: s[1] }; } }
-    if (!best) { let o = null, s = null; for (const d of c.to === 'raft' ? [this.raft()] : c.r ? [this.stove(c.r)] : this.depots()) { const q = this.bestSide(d, F, p, true); if (q && (!s || q[2] < s[2])) { o = d; s = q; } } o = o || this.depot(); if (!s || s[2] > 1e8) { if (this.unstick(p)) return; if (o && (p.lost = (p.lost || 0) + 1) < 20) { p.wait = 1; return; } this.unload(p, o || p); return; } best = { o, what: c.r ? 'cook' : 'store', si: s[0], sj: s[1] }; }
+    if (!best) { let o = null, s = null; for (const d of c.to === 'raft' ? [this.raft()] : c.r ? [this.stove(c.r)] : this.depots()) { const q = this.bestSide(d, F, p, true); if (q && (!s || q[2] < s[2])) { o = d; s = q; } } o = o || this.depot(); if (!s || s[2] > 1e8) { if (this.unstick(p)) return; if (o && (p.lost = (p.lost || 0) + 1) < 20) { p.wait = 1; return; } this.unload(p, o || p); return; } best = { o, what: c.r === 'wood' ? 'stoke' : c.r ? 'cook' : 'store', si: s[0], sj: s[1] }; }
     p.lost = 0; p.job = best; p.path = this.pathTo(F, best.si, best.sj); p.st = 'walk'; p.t = 0; p.beats = 0;
   }
   take(p, k, n, s) { if (k === 'copper') this.stat.copper = (this.stat.copper || 0) + n; if (p.carry && p.carry.k === k) p.carry.n += n; else p.carry = { k, n }; if (s) p.carry.s = s; this.ev('take', { p, k, n }); }
   unload(p, o) { const c = p.carry; p.carry = null; if (c && o.kind === 'raft') { o.cargo = o.cargo || {}; o.cargo[c.k] = (o.cargo[c.k] || 0) + c.n; this.ev('load', { p, o, k: c.k, n: c.n }); return; } if (c) this.gain(c.k, c.n, o, p, c.s); }
   // 장터로 보낼 짐: 창고에서 들고 나와 뗏목에 실어요
-  wantFish() { return this.built('fire') > 0 && this.goal > GOALS.findIndex(g => g.id === 'mill') && this.pantry().fish < 4 && this.res.grill < this.people.length; }
-  canCook(r) { const R = RECIPE[r], have = R.k === 'food' ? this.pantry()[R.s] : this.res[R.k] || 0; return have >= R.n && this.goal > GOALS.findIndex(g => g.id === 'mill') && (this.res[r] || 0) < Math.max(8, this.people.length * 3) && !!this.stove(r) && !this.people.some(p => p.carry && p.carry.r === r || p.job && p.job.what === 'grab-' + r); }
-  stove(r) { return RECIPE[r].at === 'fire' ? this.obj.find(o => o.kind === 'fire' && o.done) : this.mills('flour')[0]; }
+  wantFish() { return this.built('fire') > 0 && this.goal > GOALS.findIndex(g => g.id === 'mill') && this.pantry().fish < 4 && this.res.grill < this.people.length * (this.season() === 'autumn' ? 6 : 1); }
+  canCook(r) { const R = RECIPE[r], have = R.k === 'food' ? this.pantry()[R.s] : this.res[R.k] || 0; return have >= R.n && this.goal > GOALS.findIndex(g => g.id === 'mill') && (this.res[r] || 0) < Math.max(8, this.people.length * (this.season() === 'autumn' ? 6 : 3)) && !!this.stove(r) && !this.people.some(p => p.carry && p.carry.r === r || p.job && p.job.what === 'grab-' + r); }
+  stove(r) { return r === 'wood' ? this.hearth() : RECIPE[r].at === 'fire' ? this.obj.find(o => o.kind === 'fire' && o.done) : this.mills('flour')[0]; }
   toPack(k) { const f = this.raft(), T = this.trip; return T && T.deal ? T.deal.give[k] - ((f.cargo || {})[k] || 0) - this.people.reduce((n, p) => n + (p.carry && p.carry.to === 'raft' && p.carry.k === k ? p.carry.n : 0), 0) : 0; }
   packAt(f) { return this.depots().filter(d => d.kind !== 'raft').sort((a, b) => Math.hypot(a.i - f.i, a.j - f.j) - Math.hypot(b.i - f.i, b.j - f.j))[0] || null; }
   think(p) {
@@ -310,15 +342,17 @@ class Sim {
   homeOf(p) { if (this.isle(p) === 'home') return this.home(); const f = this.raft(); return f && f.at !== 'home' ? this.shore(f) || [f.i, f.j] : [Math.round(p.i), Math.round(p.j)]; }
   shore(o) { return this.sides({ i: Math.round(o.i), j: Math.round(o.j), w: 1 }).filter(([a, b]) => Math.abs(a - o.i) + Math.abs(b - o.j) === 1 && this.ground(a, b) !== WATER)[0] || null; }
   home() { const f = this.obj.find(o => o.kind === 'fire' && o.done); return f ? [f.i, f.j] : this.camp; }
-  speed(p) { return (p.hungry ? .6 : 1) * (p.rested ? 1.2 : 1) * (p.fed ? 1.12 : 1); }
+  speed(p) { return (p.hungry ? .6 : p.cold ? .75 : 1) * (p.rested ? 1.2 : 1) * (p.fed ? 1.12 : 1); }
 
   gain(k, n, o, p, s) { const c = this.cap(), was = this.res[k] || 0, L = k === 'food' ? this.pantry() : null; if (L) { const add = Math.max(0, Math.min(n, c - was)), swap = s === 'fish' ? Math.min(n - add, L.carrot) : 0; L[s || 'carrot'] += add + swap; L.carrot -= swap; }      // 꽉 차면 생선은 당근 자리에 넣어요
     this.res[k] = Math.max(was, Math.min(c, was + n)); if (this.stat[k] !== undefined) this.stat[k] += n; this.ev('gain', { k, n, o, p }); if (was < c && this.res[k] >= c) this.ev('full', { k }); }
   beat(p) {                                     // 한 번 휘두를 때마다
-    const { o, what } = p.job; p.beats++; if (what !== 'store' && what !== 'board' && what !== 'pack' && !what.startsWith('grab-')) { this.ev('hit', { o, p, what }); if (what !== 'cook') o.hp++; }
+    const { o, what } = p.job; p.beats++; if (what === 'stoke') { const c = p.carry; p.carry = null; if (c) { o.wood = (o.wood || 0) + c.n; this.ev('stoke', { p, o, n: c.n }); } this.free(p); p.wait = .05; return; }
+    if (what === 'grab-wood') { const n = Math.min(HOLD.log, this.res.log, this.woodLack() + HOLD.log); if (n > 0) { this.res.log -= n; p.carry = { k: 'log', n, r: 'wood', to: 'stove' }; } this.free(p); p.wait = .05; return; }
+    if (what !== 'store' && what !== 'board' && what !== 'pack' && !what.startsWith('grab-')) { this.ev('hit', { o, p, what }); if (what !== 'cook') o.hp++; }
     if (what === 'find') { if (o.hp >= 3) { const F = FOLK[o.kind]; const q = { i: o.i, j: o.j }; this.release(o); this.drop(o); const n = this.addPerson(F.name, F.look, q.i, q.j); n.wait = 1.5; this.ev('joined', { p: n, say: F.hello }); } return; }
     if (what === 'build') { if (o.hp >= BUILD[o.kind].beats) this.finish(o); return; }
-    if (what === 'reap') { if (o.hp >= 3) { o.hp = 0; o.ripe = false; o.mark = false; o.grow = 0; if (o.crop === 'wheat') this.take(p, 'wheat', 2); else this.take(p, 'food', 2, 'carrot'); this.release(o); } return; }
+    if (what === 'reap') { const s = this.season(), n = s === 'autumn' ? 3 : 2; if (o.hp >= (s === 'winter' ? 6 : 3)) { o.hp = 0; o.ripe = false; o.mark = false; o.grow = 0; if (s === 'autumn') this.stat.harvest = (this.stat.harvest || 0) + n; if (o.crop === 'wheat') this.take(p, 'wheat', n); else this.take(p, 'food', n, 'carrot'); this.release(o); } return; }
     if (what === 'fish') { if (p.beats % 6 === 0) { o.hp = 0; this.take(p, 'food', 1, 'fish'); if (p.carry.n >= 4 || this.full('food') && !this.wantFish() || this.jobsFor(p).some(j => j[1] !== 'fish')) this.release(o); } return; }
     if (what.startsWith('grab-')) { const r = what.slice(5), R = RECIPE[r]; if (this.stove(r) && (R.k === 'food' ? this.pantry()[R.s] : this.res[R.k]) >= R.n) { this.res[R.k] -= R.n; if (R.s) this.larder[R.s] -= R.n; p.carry = { k: R.k, n: R.n, r, to: 'stove' }; if (R.s) p.carry.s = R.s; } this.free(p); p.wait = .05; return; }
     if (what === 'cook') { const r = p.carry && p.carry.r, R = RECIPE[r]; if (!R) return this.free(p); if (p.beats < R.beats) return; p.carry = { k: r, n: R.make }; this.stat[r] = (this.stat[r] || 0) + R.make; this.ev('cooked', { p, o, r, n: R.make }); this.free(p); p.wait = .05; return; }
@@ -338,7 +372,7 @@ class Sim {
     if (o.kind === 'field') { o.grow = 0; o.ripe = false; this.map[o.i][o.j] = TILL; this.ev('ground', { i: o.i, j: o.j }); }
     if (this.blocked(o.i, o.j)) for (const p of this.people) if (this.at(Math.round(p.i), Math.round(p.j)) === o) { const s = this.sides(o).filter(([i, j]) => !this.blocked(i, j)).sort((a, b) => Math.hypot(a[0] - p.i, a[1] - p.j) - Math.hypot(b[0] - p.i, b[1] - p.j))[0]; if (s) { [p.i, p.j] = s; } }
     for (const p of this.people) if (p.st === 'walk' || p.path.length) { if (!p.squeeze && p.path.some(([i, j]) => this.at(i, j) === o) && this.blocked(o.i, o.j)) this.free(p); }
-    if (o.kind === 'raft') o.at = 'home'; if (o.kind === 'bridge') this.wake();
+    if (o.kind === 'snowman') this.stat.snowman = (this.stat.snowman || 0) + 1; if (o.kind === 'raft') o.at = 'home'; if (o.kind === 'bridge') this.wake();
     if (o.kind === 'store') { const y = this.obj.find(q => q.kind === 'yard'); if (y) { this.release(y); this.drop(y); } }    // 쌓아 둔 것은 창고로
     this.ev('built', { o });
   }
@@ -351,13 +385,15 @@ class Sim {
   }
   supper() { for (const p of this.people) if (p.carry && this.isle(p) === 'home' && p.st !== 'aboard') this.unload(p, this.depot() || p); const n = this.people.length, need = n * EAT, L = this.pantry(), menu = {}; let pts = 0; const dish = (k, m, keep = 0) => { const u = Math.min(this.res[k] || 0, m, (keep ? Math.floor : Math.ceil)((need - pts - keep) / 2)); if (u > 0) { this.res[k] -= u; menu[k] = (menu[k] || 0) + u; pts += u * 2; } };
     const raw = this.res.food > 0 ? 2 : 0; dish('grill', Math.ceil(n / 3), raw); dish('bread', Math.ceil(n / 3), raw); while (pts < need && this.res.food > 0) { const k = ['carrot', 'berry', 'fish'].filter(k => L[k] > 0).sort((a, b) => (menu[a] || 0) - (menu[b] || 0) || L[b] - L[a])[0]; if (!k) break; L[k]--; this.res.food--; menu[k] = (menu[k] || 0) + 1; pts++; } dish('grill', 99); dish('bread', 99);
-    const short = Math.max(0, need - pts), good = Object.keys(menu).length >= 3; for (const p of this.people) p.fed = good; if (good) this.stat.feast = (this.stat.feast || 0) + 1; this.menu = menu; const hungry = Math.ceil(short / EAT); this.people.forEach((p, k) => { p.hungry = k >= this.people.length - hungry; if (p.st !== 'aboard') { p.st = 'eat'; p.t = 0; } }); if (short) this.stat.hungry++; this.ev('supper', { need, short, hungry, menu, good }); this.night = 'eat'; }
-  morning() { this.day++; const beds = this.built('hut') * 2; this.people.forEach((p, k) => { if (p.st === 'aboard') return; p.rested = !!p.inHut; this.free(p); p.wait = .2 + k * .25; }); this.night = null; this.ev('morning', { day: this.day, rested: Math.min(beds, this.people.length) }); }
+    const short = Math.max(0, need - pts), good = Object.keys(menu).length >= 3; for (const p of this.people) p.fed = good; if (good) this.stat.feast = (this.stat.feast || 0) + 1; this.menu = menu; const hungry = Math.ceil(short / EAT); this.people.forEach((p, k) => { p.hungry = k >= this.people.length - hungry; if (p.st !== 'aboard') { p.st = 'eat'; p.t = 0; } }); if (short) this.stat.hungry++; this.ev('supper', { need, short, hungry, menu, good }); if (this.season() === 'winter' && this.wood() > 0) this.ev('tale', { k: (this.stat.winters || 0) * SLEN + this.seasonDay() - 1 }); this.night = 'eat'; }
+  // 겨울밤: 불가의 장작을 태워요. 모자라거나 밖에서 자면 다음 날 몸이 굳어 일이 느려요
+  burn() { if (this.season() !== 'winter') return; const f = this.hearth(), need = this.woodNight(), n = Math.min(this.wood(), need), L = this.people.filter(p => p.st !== 'aboard'); if (n) f.wood -= n; const warm = L.length - Math.ceil((need - n) / WOOD); L.sort((a, b) => !!b.inHut - !!a.inHut).forEach((p, k) => { p.chill = !p.inHut || k >= warm; }); this.ev('burn', { n, need }); }
+  morning() { this.day++; const beds = this.built('hut') * 2; this.people.forEach((p, k) => { if (p.st === 'aboard') return; p.rested = !!p.inHut; p.cold = !!p.chill; p.chill = false; this.free(p); p.wait = .2 + k * .25; }); this.night = null; this.ev('morning', { day: this.day, rested: Math.min(beds, this.people.length), cold: this.people.filter(p => p.cold).length }); }
   clock(dt) {
     const was = this.hour; if (was < 18.9) this.dusk = 19; else if (was < 19 && this.hour >= 18.9 && this.bright()) this.dusk = 20.3; const D = this.dusk || 19, E = Math.max(20, D + .6); this.hour += this.hour >= 6 && this.hour < Math.max(20, D) ? dt * 14 / DAY_SEC : dt * 10 / NIGHT_SEC;
     if (was < D && this.hour >= D) this.goHome();
     if (was < E && this.hour >= E) this.supper();
-    if (was < 21.5 && this.hour >= 21.5) { this.night = 'sleep'; const beds = this.built('hut') * 2; let k = 0; for (const p of this.people) { if (p.st === 'aboard') continue; p.st = 'sleep'; p.t = 0; p.inHut = this.isle(p) === 'home' && k++ < beds; } this.ev('sleep'); }
+    if (was < 21.5 && this.hour >= 21.5) { this.night = 'sleep'; const beds = this.built('hut') * 2; let k = 0; for (const p of this.people) { if (p.st === 'aboard') continue; p.st = 'sleep'; p.t = 0; p.inHut = this.isle(p) === 'home' && k++ < beds; } this.burn(); this.ev('sleep'); }
     if (this.hour >= 24) this.hour -= 24;
     if (was < 6 && this.hour >= 6) this.morning();
   }
@@ -365,7 +401,7 @@ class Sim {
   // ---------- 바다 건너기: 걸어가서 타고, 실제로 바다를 지나, 내려요 ----------
   seaDay(to) { return !this.night && this.hour >= 6 && this.hour < (to === 'market' ? 15 : 16.5); }          // 장터는 그날 돌아와야 해서 일찍 떠나요
   crewFor(to) { const here = this.people.filter(p => this.isle(p) !== to); if (to === 'home') return here; const two = here.filter(p => p.name === '나' || p.name === '바우'); return two.length > 1 ? two : here.slice(0, 2); }
-  canSail(to) { const f = this.raft(); if (!f) return '뗏목이 있어야 해요'; if (this.trip) return '벌써 떠나는 중이에요'; if (f.at === to) return `뗏목은 지금 ${ISLES[to]}에 있어요`; if (!this.seaDay(to) && !(to === 'market' && !this.night)) return '밤바다는 위험해요. 해가 있을 때 떠나요'; if (to !== 'home' && this.people.length < 2) return '혼자서는 노를 저을 수 없어요'; return ''; }
+  canSail(to) { const f = this.raft(); if (!f) return '뗏목이 있어야 해요'; if (to !== 'home' && this.season() === 'winter') return '겨울 바다는 거칠어서 못 떠나요. 봄에 떠나요'; if (this.trip) return '벌써 떠나는 중이에요'; if (f.at === to) return `뗏목은 지금 ${ISLES[to]}에 있어요`; if (!this.seaDay(to) && !(to === 'market' && !this.night)) return '밤바다는 위험해요. 해가 있을 때 떠나요'; if (to !== 'home' && this.people.length < 2) return '혼자서는 노를 저을 수 없어요'; return ''; }
   sail(to) { if (this.canSail(to)) return false; const f = this.raft(), crew = this.crewFor(to); this.release(f); this.trip = { to, phase: 'board', crew: crew.map(p => p.id), t: 0 }; this.ev('sail', { to, crew }); return true; }
   // 장터: 몇 배를 바꿀지 정하면, 짐을 싣고 → 건너가서 바꾸고 → 싣고 돌아와요
   dealOf(id) { return DEALS.find(d => d.id === id); }
@@ -415,11 +451,14 @@ class Sim {
   step(dt) {
     this.t += dt; this.clock(dt); this.stepTrip(dt);
     for (const p of this.people) this.stepPerson(p, dt);
+    const now = this.season(), winter = now === 'winter'; if (this.szn !== now) { const was = this.szn; this.szn = now; if (was) this.turn(now); }
     for (const o of this.obj.slice()) {
-      if (o.kind === 'field' && o.done && !o.ripe && this.hour >= 6 && this.hour < 20) { o.grow += dt; if (o.grow >= GROW) { o.ripe = true; this.wake(); this.ev('ripe', { o }); } }
+      if (winter && (o.kind === 'field' || o.back)) continue; if (o.kind === 'snowman' && !winter && this.snow() < .35) { this.release(o); this.drop(o); this.ev('melt'); continue; }
+      if (o.kind === 'field' && o.done && !o.ripe && this.hour >= 6 && this.hour < 20) { o.grow += now === 'spring' ? dt * 1.5 : dt; if (o.grow >= GROW) { o.ripe = true; this.wake(); this.ev('ripe', { o }); } }
       else if (o.back && this.t >= o.back) { if (o.kind === 'bush') { o.ripe = true; o.back = 0; this.ev('regrow', { o }); } else if (o.kind === 'stump' && !this.people.some(p => Math.abs(p.i - o.i) < 1.2 && Math.abs(p.j - o.j) < 1.2)) { const { i, j, was } = o; this.drop(o); this.ev('regrow', { o: this.add(was, i, j) }); } }
     }
     const G = GOALS[this.goal]; if (G && G.done(this)) { this.goal++; this.ev('goal', { G, next: GOALS[this.goal] }); if (!GOALS[this.goal] && !this.ended) { this.ended = true; this.ev('end'); } }
+    if (!this.year0 && this.goal > FEAST) { this.year0 = this.day + 1; this.ev('year'); }       // 저녁상까지 하면 다음 날부터 계절이 흘러요
   }
   face(p, x, y) { const dx = x - p.i, dy = y - p.j, sx = dx - dy, sy = dx + dy; if (Math.abs(sx) > .05) p.dir = sx > 0 ? 1 : -1; p.front = sy >= -.05; }
   stepPerson(p, dt) {
@@ -432,7 +471,7 @@ class Sim {
     p.moving = false;
     if (p.st === 'walk') { if (!p.job || !this.obj.includes(p.job.o)) return this.free(p); p.st = 'work'; p.t = 0; }
     if (p.st === 'work') {
-      const { o, what } = p.job, G = GATHER[o.kind], beat = (what === 'store' || what === 'board' || what === 'fetch' || what === 'pack' || what.startsWith('grab-') ? .35 : what === 'cook' ? (o.kind === 'mill' ? .6 * 8 / Math.max(3, this.wind()) : .6) : what === 'fish' ? 1.6 : what === 'find' ? .6 : G ? G.beat : .6) / this.speed(p); this.face(p, o.i + (o.w - 1) / 2, o.j + (o.w - 1) / 2); p.beat = beat;
+      const { o, what } = p.job, G = GATHER[o.kind], beat = (what === 'store' || what === 'stoke' || what === 'board' || what === 'fetch' || what === 'pack' || what.startsWith('grab-') ? .35 : what === 'cook' ? (o.kind === 'mill' ? .6 * 8 / Math.max(3, this.wind()) : .6) : what === 'fish' ? (this.season() === 'winter' ? 2.4 : 1.6) : what === 'find' ? .6 : G ? G.beat : .6) / this.speed(p); this.face(p, o.i + (o.w - 1) / 2, o.j + (o.w - 1) / 2); p.beat = beat;
       if (p.t >= beat) { p.t -= beat; this.beat(p); }
       return;
     }
@@ -442,13 +481,13 @@ class Sim {
   doing(p) {                                    // 사람 칸에 적는 말
     if (p.st === 'sleep') return p.inHut ? '오두막에서 자요' : '불가에서 자요'; if (p.st === 'eat') return '저녁 먹어요'; if (p.st === 'home') return '불가로 가요';
     if (p.st === 'aboard') return this.trip && this.trip.phase === 'sail' ? '노 젓기' : '뗏목에 탔어요';
-    if (!p.job) return this.isle(p) !== 'home' ? `${ISLES[this.isle(p)]}에 있어요` : '할 일이 없어요'; const w = { chop: '나무 베기', mine: '돌 캐기', pick: '열매 따기', reap: p.job.o.crop === 'wheat' ? '밀 거두기' : '당근 거두기', fish: '낚시', find: '사람 찾기', board: '뗏목 타러 가기', fetch: '짐 내리기', pack: '짐 싣기', store: p.carry && { log: '통나무 나르기', stone: '돌 나르기', food: '먹을거리 나르기', copper: '구리 나르기', wheat: '밀 나르기', grill: '구운 생선 나르기', bread: '빵 나르기' }[p.carry.k], cook: p.carry && p.carry.r === 'bread' ? '방아 찧기' : '생선 굽기', 'grab-grill': '생선 가지러', 'grab-bread': '밀 가지러' }[p.job.what]; return p.job.what === 'build' ? BUILD[p.job.o.kind].name + ' 짓기' : w;
+    if (!p.job) return this.isle(p) !== 'home' ? `${ISLES[this.isle(p)]}에 있어요` : '할 일이 없어요'; const w = { chop: '나무 베기', mine: '돌 캐기', pick: '열매 따기', reap: p.job.o.crop === 'wheat' ? '밀 거두기' : '당근 거두기', fish: '낚시', find: '사람 찾기', board: '뗏목 타러 가기', fetch: '짐 내리기', pack: '짐 싣기', store: p.carry && { log: '통나무 나르기', stone: '돌 나르기', food: '먹을거리 나르기', copper: '구리 나르기', wheat: '밀 나르기', grill: '구운 생선 나르기', bread: '빵 나르기' }[p.carry.k], cook: p.carry && p.carry.r === 'bread' ? '방아 찧기' : '생선 굽기', 'grab-grill': '생선 가지러', 'grab-bread': '밀 가지러', 'grab-wood': '장작 가지러', stoke: '장작 쌓기' }[p.job.what]; return p.job.what === 'build' ? `${BUILD[p.job.o.kind].name} ${BUILD[p.job.o.kind].verb || '짓'}기` : w;
   }
   idleCount() { return this.night ? 0 : this.people.filter(p => !p.job && p.st !== 'aboard' && p.t > 1.5).length; }
 
   // ---------- 저장 ----------
-  save() { const { seed, nid, t, day, hour, goal, ended, res, stat, map, night, camp, razed, got, larder, dusk, menu } = this, trip = this.trip && this.trip.phase !== 'board' ? this.trip : this.trip && this.trip.deal ? { ...this.trip, phase: 'load' } : null, at = trip && (trip.phase === 'sail' || trip.phase === 'deal'); return JSON.stringify({ v: 5, seed, nid, t, day, hour, goal, ended, res, stat, map, night, camp, razed, got, larder, dusk, menu, trip, obj: this.obj, people: this.people.map(p => Object.assign({}, p, { job: null, path: [], st: p.st === 'aboard' && !at ? 'idle' : night || at && p.st === 'aboard' ? p.st : 'idle' })) }); }
-  static load(s) { const d = JSON.parse(s); if (![1, 2, 3, 4, 5].includes(d.v)) return null; const g = Object.create(Sim.prototype); Object.assign(g, d); delete g.v; g.R = mulberry32(d.seed + Math.floor(d.t)); g.events = []; g.occ = new Map(); g.trip = g.trip || null; if (d.v < 3) g.widen(); for (const o of g.obj) g.setOcc(o); if (d.v < 3) g.settle(); g.addYard(); if (d.v === 1) g.makeReed(mulberry32(g.seed * 31 + 5)); g.got = g.got || {}; for (const k of ['copper', 'wheat', 'grill', 'bread']) g.res[k] = g.res[k] || 0; g.larder = g.larder || { carrot: g.res.food, berry: 0, fish: 0 }; if (d.v < 4) { g.makeFar(); g.catchUp(d); } if (GOALS[g.goal]) g.ended = false; return g; }
+  save() { const { seed, nid, t, day, hour, goal, ended, res, stat, map, night, camp, razed, got, larder, dusk, menu, year0, szn } = this, trip = this.trip && this.trip.phase !== 'board' ? this.trip : this.trip && this.trip.deal ? { ...this.trip, phase: 'load' } : null, at = trip && (trip.phase === 'sail' || trip.phase === 'deal'); return JSON.stringify({ v: 5, seed, nid, t, day, hour, goal, ended, res, stat, map, night, camp, razed, got, larder, dusk, menu, year0, szn, trip, obj: this.obj, people: this.people.map(p => Object.assign({}, p, { job: null, path: [], st: p.st === 'aboard' && !at ? 'idle' : night || at && p.st === 'aboard' ? p.st : 'idle' })) }); }
+  static load(s) { const d = JSON.parse(s); if (![1, 2, 3, 4, 5].includes(d.v)) return null; const g = Object.create(Sim.prototype); Object.assign(g, d); delete g.v; g.R = mulberry32(d.seed + Math.floor(d.t)); g.events = []; g.occ = new Map(); g.trip = g.trip || null; if (d.v < 3) g.widen(); for (const o of g.obj) g.setOcc(o); if (d.v < 3) g.settle(); g.addYard(); if (d.v === 1) g.makeReed(mulberry32(g.seed * 31 + 5)); g.got = g.got || {}; for (const k of ['copper', 'wheat', 'grill', 'bread']) g.res[k] = g.res[k] || 0; g.larder = g.larder || { carrot: g.res.food, berry: 0, fish: 0 }; if (d.v < 4) { g.makeFar(); g.catchUp(d); } if (GOALS[g.goal]) g.ended = false; { const f = g.raft(); if (f && !f.sailing) for (const p of g.people) if (p.st === 'idle' && Math.round(p.i) === f.i && Math.round(p.j) === f.j) g.ashore(p, f); } return g; }
   // 작은 섬이던 저장(1, 2)을 넓혀요: 모두 여덟 칸 옮기고, 옛 바닷가 바깥에 땅을 여섯 칸 덧붙여요. 지은 것과 심은 것은 그대로예요
   widen() {
     const K = 8, old = this.map, m = this.map = []; for (let i = 0; i < N; i++) { m[i] = []; for (let j = 0; j < N; j++) { const r = old[i - K]; m[i][j] = r && r[j - K] !== undefined ? r[j - K] : WATER; } }
@@ -468,7 +507,7 @@ class Sim {
   // 짐터가 없던 옛 저장: 모닥불 가까운 빈자리에 만들어요
   addYard() { if (this.depot()) return; const [ci, cj] = this.camp; let b = null, bd = 1e9; for (let i = 1; i < N - 1; i++) for (let j = 1; j < N - 1; j++) { const d = Math.hypot(i - ci, j - cj); if (d < bd && this.ground(i, j) !== WATER && !this.at(i, j)) { bd = d; b = [i, j]; } } if (b) this.add('yard', b[0], b[1]); }
 }
-const open = (s, k) => BUILD[k].needs ? !!s.got[BUILD[k].needs] : GOALS.findIndex(g => g.id === BUILD[k].opens) <= s.goal;
-root.SEA = { Sim, toolOf, givesOf, open, isleAt, ISLES, CHAPTERS, HOME, REED, BROOK, N, GATHER, BUILD, FOLK, GOALS, PREF, WATER, GRASS, FLOWER, SAND, DIRT, TILL, GROW, EAT, DEALS, RECIPE, DISH, LOAD, FAR, clamp };
+const open = (s, k) => BUILD[k].when ? s.season() === BUILD[k].when : BUILD[k].needs ? !!s.got[BUILD[k].needs] : GOALS.findIndex(g => g.id === BUILD[k].opens) <= s.goal;
+root.SEA = { Sim, toolOf, givesOf, open, isleAt, ISLES, CHAPTERS, HOME, REED, BROOK, N, GATHER, BUILD, FOLK, GOALS, PREF, WATER, GRASS, FLOWER, SAND, DIRT, TILL, GROW, EAT, DEALS, RECIPE, DISH, LOAD, FAR, SEASON, SLEN, clamp };
 if (typeof module !== 'undefined') module.exports = root.SEA;
 })(typeof window !== 'undefined' ? window : globalThis);

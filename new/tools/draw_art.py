@@ -472,6 +472,41 @@ def wreck():                                                   # 모래에 반�
     return p
 save('wreck', [wreck()])
 
+# ---------- 겨울: 눈사람, 모닥불 옆 장작더미 ----------
+SNOW = ['#8fa9c4', '#b3c9dd', '#d3e2ef', '#ecf4fa', '#ffffff']
+def ball(p, cx, cy, r, ry=None):
+    ry = ry or r
+    for y in range(p.h):
+        for x in range(p.w):
+            dx, dy = (x + .5 - cx) / r, (y + .5 - cy) / ry
+            if dx * dx + dy * dy < 1: nz = math.sqrt(1 - dx * dx - dy * dy); p.set(x, y, pick(SNOW, .52 - dx * .30 - dy * .42 + nz * .22 + (noise(x / 2.4, y / 2, 5) - .5) * .12))
+def snowman(stage):                                            # 0 굴리는 눈덩이, 1 몸통까지, 2와 3은 다 만든 모습
+    p = Pic(34, 42, 17, 36); ball(p, 17, 29, 9.5 if stage else 7, 8.5 if stage else 6)
+    if stage: ball(p, 17, 17, 6.8, 6.4)
+    if stage < 2: p.outline('#4c5f7c'); return p
+    p.line(8, 19, 3, 13, BARK[1]); p.line(4, 14, 2, 15, BARK[1]); p.line(26, 19, 31, 14, BARK[1]); p.line(30, 15, 32, 17, BARK[1])
+    for x, y in [(14, 15), (19, 15), (17, 27), (17, 31)]: p.set(x, y, INK); p.set(x, y + 1, INK)
+    p.put(['ooo', '.oo'], 16, 18, {'o': '#ff8b2e'}); p.set(18, 19, '#c65f2a')
+    red, dark, lite = ('#d9473f', '#9c2b35', '#f07a5e') if stage == 2 else ('#3f7fb5', '#2b567f', '#74b0d8')
+    for x in range(11, 24):
+        for d in range(3): p.set(x, 21 + d + (1 if 14 < x < 20 else 0), [lite, red, dark][d])
+    for y in range(24, 31):
+        for x in range(3): p.set(21 + x, y, [lite, red, dark][x])
+    if stage == 2:                                              # 바구니를 뒤집어쓴 모자
+        p.put(['...wwwww...', '..wWbWbWb..', '..bWbWbWb..', '.wbwbwbwbb.', 'wwwwwwwwwbb'], 11, 7, {'w': '#d5a468', 'W': '#b9824e', 'b': '#7a4c30'})
+    else:                                                       # 털모자
+        p.put(['.....ww....', '.....ww....', '...lrrrd...', '..lrrrrdd..', '.lrrrrrrdd.', 'wwwwwwwwwww', '.wwwwwwwww.'], 11, 5, {'w': '#f7f2e4', 'l': lite, 'r': red, 'd': dark})
+    p.outline('#3b3f5c'); return p
+save('snowman', [snowman(0), snowman(1), snowman(2), snowman(3)])
+def woodpile(n):                                                # 장작 끝이 보이게 가로로 쌓은 더미
+    p = Pic(34, 30, 17, 23)
+    for x, y in [(1, 17), (8, 19), (15, 21), (4, 12), (11, 14), (7, 7)][:n]:
+        for k in range(10):
+            for d, c in enumerate([BARK[3], BARK[2], BARK[2], BARK[1], BARK[0]]): p.set(x + 4 + k, y + d - k // 2, c)
+        p.put(['.ooo.', 'oiiio', 'oikio', 'oiiio', '.ooo.'], x, y, {'o': '#a8713f', 'i': '#edcf9b', 'k': '#c99b5f'})
+    p.outline(); return p
+save('woodpile', [woodpile(n) for n in range(1, 7)])
+
 # ---------- 단추 그림: 도끼, 곡괭이 ----------
 def icons():
     P = {'k': INK, 's': '#c9d2dc', 'S': '#8b95a5', 'w': '#f6fafc', 'b': '#9a653c', 'B': '#6a4129', 'l': '#c98f56'}
