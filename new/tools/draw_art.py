@@ -274,6 +274,24 @@ def store(stage):
     p.outline(); return p
 save('store', [store(0), store(1)])
 
+def yard(l, st, f):                                             # 짐터: 널빤지 위에 통나무, 돌, 바구니가 쌓여요
+    p = House(44, 40, 22, 26); s = .60
+    def deck(a, b): q = b * 5; return pick(WOOD, .52 - (.30 if q % 1 < .18 else 0) + (noise(a * 6, int(q) * 5, 3) - .5) * .2)
+    p.face((-s, s, 0), (s, s, 0), (-s, s, 2), lambda a, b: WOOD[1]); p.face((s, s, 0), (s, -s, 0), (s, s, 2), lambda a, b: WOOD[0]); p.face((-s, -s, 2), (s, -s, 2), (-s, s, 2), deck)
+    def end(x, y):                                              # 통나무: 길쭉한 몸과 둥근 끝
+        for k in range(13):
+            for d, c in enumerate([BARK[3], BARK[2], BARK[1], BARK[0]]): p.set(x + k, y + d - (12 - k) // 3 + 3, c)
+        p.put(['.oo.', 'oiio', 'oiio', '.oo.'], x + 12, y + 3, {'o': '#a8713f', 'i': '#edcf9b'})
+    for x, y in [(4, 16), (8, 18), (6, 12), (10, 14), (8, 9)][:[0, 2, 4, 5][l]]: end(x - 1, y)
+    for cx, cy, r in [(31, 21, 3.4), (26, 19, 3), (29, 16, 3), (34, 18, 2.6)][:[0, 2, 4][st]]:
+        for y in range(40):
+            for x in range(44):
+                dx, dy = (x + .5 - cx) / r, (y + .5 - cy) / (r * .78)
+                if dx * dx + dy * dy < 1: p.set(x, y, pick(STONE, .56 - dx * .26 - dy * .36))
+    for x, y in [(19, 25), (25, 26)][:f]:
+        p.put(['.rrgr..', 'rrrrror', 'wwwwwww', 'bWbWbWb', 'wbwbwbw', '.bbbbb.'], x - 3, y - 4, {'r': '#e5404b', 'o': '#ff8b2e', 'g': '#5f963c', 'w': '#d5a468', 'W': '#b9824e', 'b': '#7a4c30'})
+    p.outline(); return p
+save('yard', [yard(l, st, f) for l in range(4) for st in range(3) for f in range(3)])
 def pier(stage):
     p = House(42, 40, 21, 20); s = .56; z = 5
     for u, v in [(-s, -s), (s, -s), (-s, s), (s, s)] + ([(0, s), (s, 0)] if stage else []):

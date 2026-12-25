@@ -5,7 +5,7 @@ const { N, WATER, GATHER, BUILD, FOLK, GOALS, GRASS } = SEA;
 const HW = 16, HH = 8;                              // 그림 1px = 세계 1. 카메라가 키워서 보여 줘요
 const toW = (i, j) => [(i - j) * HW, (i + j) * HH];
 const toT = (x, y) => [(y / HH + x / HW) / 2, (y / HH - x / HW) / 2];
-const HGT = { tree: 50, pine: 48, bigpine: 86, rock: 16, pebble: 8, bush: 15, hut: 60, store: 54, mill: 108, fire: 20, lamp: 26, dock: 14, wreck: 24, lost1: 26, lost2: 26, field: 6 };
+const HGT = { tree: 50, pine: 48, bigpine: 86, rock: 16, pebble: 8, bush: 15, hut: 60, store: 54, mill: 108, fire: 20, lamp: 26, dock: 14, yard: 14, wreck: 24, lost1: 26, lost2: 26, field: 6 };
 const HALF = { tree: 18, pine: 13, bigpine: 19, hut: 33, store: 32, mill: 28 };
 const SHADE = { tree: [15, 6, 13], pine: [11, 5, 12], bigpine: [15, 7, 22], rock: [12, 5, 5], pebble: [8, 3, 2], bush: [12, 5, 4], stump: [7, 3, 3], hut: [29, 0, 24], store: [28, 0, 22], mill: [29, 13, 40], lamp: [3, 2, 9], wreck: [21, 6, 6], fire: [11, 5, 2] };   // 그림자: 반지름, 높이(0이면 네모 집), 오른쪽으로 늘어나는 길이
 const COL = { chop: 0xffb347, mine: 0x9fd0ff, pick: 0xff7a8a, build: 0xffe27a, erase: 0xff5a5a };
@@ -58,7 +58,7 @@ class Island extends Phaser.Scene {
   sheetOf(o) { return { lost1: 'vfront', lost2: 'vfront', dock: 'pier', field: 'crop' }[o.kind] || o.kind; }
   addObj(o) {
     const [x, y] = this.center(o), key = this.sheetOf(o), S = APP.art[key], n = { tree: 3, pine: 3, bigpine: 2, rock: 3, pebble: 3, bush: 2 }[o.kind] || 1, s = this.add.image(x, y, key, 0).setOrigin(S.ax / S.w, S.ay / S.h); s.look = (o.id * 7 + o.i * 3 + o.j) % n; if (n > 1) s.setFrame(o.kind === 'bush' ? s.look * 2 : s.look);
-    s.baseY = y + ({ tree: 3, pine: 3, bigpine: 3, store: 2, hut: 1, mill: 1, fire: 3, lost1: 3, lost2: 3, field: 3, lamp: 3 }[o.kind] || 1); s.y = s.baseY; s.setDepth(o.kind === 'field' || o.kind === 'stump' ? y - 6 : y + (o.w > 1 ? 4 : 1)); s.o = o; this.spr.set(o.id, s);
+    s.baseY = y + ({ tree: 3, pine: 3, bigpine: 3, store: 2, hut: 1, mill: 1, fire: 3, lost1: 3, lost2: 3, field: 3, lamp: 3 }[o.kind] || 1); s.y = s.baseY; s.setDepth(o.kind === 'field' || o.kind === 'stump' || o.kind === 'yard' ? y - 6 : y + (o.w > 1 ? 4 : 1)); s.o = o; this.spr.set(o.id, s);
     const D = SHADE[o.kind]; if (D) s.shade = this.add.image(x - D[0] * (D[1] && o.w === 1 ? .55 : 1) - 1, y + 2 - (D[1] || D[0] / 2) - 1 + ({ hut: -1, store: -1, mill: -1, wreck: -5 }[o.kind] || 0), 'shade-' + o.kind).setOrigin(0).setDepth(-7.5e4);
     return s;
   }
@@ -69,7 +69,7 @@ class Island extends Phaser.Scene {
   }
   addPerson(p) { const S = APP.art.pfront, s = this.add.image(0, 0, 'pfront', 0).setOrigin(S.ax / S.w, S.ay / S.h), sh = this.add.ellipse(0, 0, 13, 5, 0x1a2430, .28); s.p = p; s.sh = sh; this.ppl.set(p.id, s); return s; }
   drawPerson(s, dt) {
-    const p = s.p, me = p.look < 0, bed = p.st === 'sleep' && p.inHut; s.setVisible(!bed); s.sh.setVisible(!bed); if (bed) return;
+    const p = s.p, me = p.look < 0, bed = p.st === 'sleep' && p.inHut; s.setVisible(!bed); s.sh.setVisible(!bed); if (bed) { if (s.load) for (const q of s.load) q.setVisible(false); return; }
     let [x, y] = toW(p.i, p.j), key = p.front ? 'front' : 'back', fr = 0, five = null; const bk = p.front ? 0 : -1;
     if (p.moving) fr = 1 + Math.floor(this.sim.t * 7 + p.id) % 2;
     else if (p.st === 'work' && p.job) { const { o, what } = p.job, [tx, ty] = this.center(o), k = o.w > 1 ? .14 : what === 'fish' ? 0 : .34, q = Phaser.Math.Clamp(p.t / p.beat, 0, .999); x += (tx - x) * k; y += (ty - y) * k;
@@ -80,6 +80,9 @@ class Island extends Phaser.Scene {
     const tex = five ? (me ? 'p' : 'v') + five + (p.front ? '' : 'b') : (me ? 'p' : 'v') + key, S = APP.art[tex], idx = me ? fr : p.look * (five ? 5 : p.front || key === 'front' ? 13 : 12) + fr;
     s.setTexture(tex, idx).setPosition(x, y + 3).setFlipX(p.dir < 0).setOrigin(p.dir < 0 ? 1 - S.ax / S.w : S.ax / S.w, S.ay / S.h).setDepth(y + 2); s.sh.setPosition(x, y + 3).setDepth(y - 4);
     s.setTint(p.hungry ? 0xd8d0ff : 0xffffff);
+    // 나르는 짐: 앞을 보면 두 팔에 안고, 뒤를 보면 몸에 가려져요
+    const c = p.carry, show = !!c && !(p.st === 'work' && p.job && p.job.what !== 'store'); if (show && !s.load) s.load = [0, 1].map(() => this.add.image(0, 0, 'items', 0));
+    if (s.load) s.load.forEach((q, k) => { q.setVisible(show && k < (c.n > 2 && c.k !== 'food' ? 2 : 1)); if (q.visible) q.setFrame({ log: 0, stone: 3, food: 14 }[c.k]).setPosition(x + p.dir * 2, y - 6 - k * 5 - (p.moving ? Math.floor(this.sim.t * 7 + p.id) % 2 : 0)).setDepth(y + 2 + (p.front ? .2 + k * .1 : -.2 - k * .1)).setAlpha(s.alpha); });
   }
   drawObj(s) {
     const o = s.o, sim = this.sim, B = BUILD[o.kind], dark = this.dark;
@@ -90,6 +93,7 @@ class Island extends Phaser.Scene {
     else if (o.kind === 'hut') { s.setFrame(o.done ? (dark > .35 ? 4 : 3) : Math.min(2, Math.floor(o.hp / B.beats * 3))); this.fade(s, o); }
     else if (o.kind === 'store') { s.setFrame(o.done ? 1 : 0); if (o.done) this.fade(s, o); }
     else if (o.kind === 'mill') { const k = o.hp / B.beats; s.setFrame(o.done ? 3 : k < .06 ? 0 : k < .5 ? 1 : 2); if (o.done) { if (!s.sails) { const S = APP.art.sails; s.sails = this.add.image(s.x - 1, s.baseY - 60, 'sails', 0).setOrigin(S.ax / S.w, S.ay / S.h).setDepth(s.depth + 1); } s.sails.setFrame(Math.floor(this.time.now / 230) % 4); s.sails.y = s.y - 60; this.fade(s, o); s.sails.setAlpha(s.alpha); } }
+    else if (o.kind === 'yard') { const r = sim.res, n = (v, ...L) => L.filter(q => v >= q).length; s.setFrame(n(r.log, 1, 8, 20) * 9 + n(r.stone, 1, 8) * 3 + n(r.food, 1, 14)); }
     else if (o.kind === 'fire') s.setFrame(o.done ? 1 + Math.floor(this.time.now / 130) % 4 : 0);
     else if (o.kind === 'lamp') { s.setFrame(o.done && dark > .25 ? 1 : 0); s.setAlpha(o.done ? 1 : .5); }
     else if (o.kind === 'dock') { s.setFrame(o.done ? 1 : 0); }
@@ -126,7 +130,13 @@ class Island extends Phaser.Scene {
 
   // ---------- 손: 끌면 칠하고, 도구가 손이면 섬을 밀어요 ----------
   setTool(tool, what = null) { this.tool = tool; this.what = what; this.dragging = null; this.hover = null; document.body.dataset.tool = tool; }
-  objAtScreen(px, py, test) { const [x, y] = this.toWorld(px, py); let best = null, bd = -1e9; for (const s of this.spr.values()) { const o = s.o; if (!test(o)) continue; const h = HGT[o.kind] || 10, w = Math.max(HALF[o.kind] || 9, 11); if (Math.abs(x - s.x) <= w && y <= s.y + 7 && y >= s.y - h - 4 && s.depth > bd) { bd = s.depth; best = o; } } return best; }
+  // 보이는 그림 그대로 눌려요: 손가락 밑에 실제로 색이 있는 것 가운데 가장 앞의 것. 없으면 살짝 빗나간 것 가운데 가장 가까운 것
+  objAtScreen(px, py, test) {
+    const [x, y] = this.toWorld(px, py), L = []; let best = null, bd = -1e9;
+    for (const s of this.spr.values()) { const o = s.o; if (!s.visible) continue; const h = HGT[o.kind] || 10, w = Math.max(HALF[o.kind] || 9, 11); if (Math.abs(x - s.x) > w + 5 || y > s.y + 11 || y < s.y - h - 8) continue; L.push(s); const u = Math.floor(x - s.x + s.displayOriginX), v = Math.floor(y - s.y + s.displayOriginY); if (s.depth > bd && u >= 0 && v >= 0 && u < s.width && v < s.height && this.textures.getPixelAlpha(u, v, s.texture.key, s.frame.name) > 0) { bd = s.depth; best = s; } }
+    if (best && test(best.o)) return best.o; const pad = this.touch ? 14 : 7; let near = null, nd = 1e9;
+    for (const s of L) { if (!test(s.o)) continue; const h = Math.min(HGT[s.o.kind] || 10, 30), dx = Math.max(0, Math.abs(x - s.x) - (HALF[s.o.kind] || 9) * .6), dy = Math.max(0, y - s.y - 3, s.y - h - y), d = Math.hypot(dx, dy); if (d < nd && d <= pad) { nd = d; near = s.o; } } return near;
+  }
   personAt(px, py) { const [x, y] = this.toWorld(px, py); let b = null; for (const s of this.ppl.values()) if (s.visible && Math.abs(x - s.x) < 10 && y < s.y + 4 && y > s.y - 28) if (!b || s.depth > b.depth) b = s; return b && b.p; }
   tileAt(px, py) { const [x, y] = this.toWorld(px, py), [i, j] = toT(x, y); return [Math.round(i), Math.round(j)]; }
   bindInput() {
@@ -134,7 +144,7 @@ class Island extends Phaser.Scene {
     const el = this.game.canvas, P = new Map(); let pinch = null; this.touch = matchMedia('(pointer: coarse)').matches;
     const xy = e => { const r = el.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
     el.addEventListener('contextmenu', e => e.preventDefault());
-    el.addEventListener('pointerdown', e => { APP.sound.wake(); AUTO.stop(); try { el.setPointerCapture(e.pointerId); } catch (x) {} const [x, y] = xy(e); this.touch = e.pointerType === 'touch'; P.set(e.pointerId, [x, y]); this.fingers = P.size; APP.ui.closePop();
+    el.addEventListener('pointerdown', e => { APP.sound.wake(); AUTO.hold(6); this.chosen = APP.focus; try { el.setPointerCapture(e.pointerId); } catch (x) {} const [x, y] = xy(e); this.touch = e.pointerType === 'touch'; P.set(e.pointerId, [x, y]); this.fingers = P.size; APP.ui.closePop();
       if (P.size === 2) { const [a, b] = [...P.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), z: this.zoom, x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }; this.dragging = null; return; }
       this.dragging = { x0: x, y0: y, x, y, far: 0, pan: this.tool === 'hand' || e.button > 0, right: e.button === 2 }; if (this.what) this.hover = [x, y]; });
     el.addEventListener('pointermove', e => { const [x, y] = xy(e); if (!P.has(e.pointerId)) { if (e.pointerType === 'mouse') this.hover = [x, y]; return; } P.set(e.pointerId, [x, y]);
@@ -142,23 +152,31 @@ class Island extends Phaser.Scene {
       const D = this.dragging; if (!D) return; if (D.pan && D.far > 5) this.pan(x - D.x, y - D.y); D.far = Math.max(D.far, Math.hypot(x - D.x0, y - D.y0)); D.x = x; D.y = y; this.hover = [x, y]; });
     const up = e => { if (!P.has(e.pointerId)) return; P.delete(e.pointerId); this.fingers = P.size; if (pinch) { if (!P.size) pinch = null; return; } const D = this.dragging; this.dragging = null; if (!D || e.type === 'pointercancel') return; if (this.touch) this.hover = null; this.release(D); };
     el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('pointerleave', () => { if (!this.dragging) this.hover = null; });
-    el.addEventListener('wheel', e => { e.preventDefault(); const [x, y] = xy(e); if (e.ctrlKey || Math.abs(e.deltaY) >= 40 && !e.deltaX) this.zoomTo(this.zoom * Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0016)), x, y); else { AUTO.stop(); this.pan(-e.deltaX, -e.deltaY); } }, { passive: false });
+    el.addEventListener('wheel', e => { e.preventDefault(); const [x, y] = xy(e); if (e.ctrlKey || Math.abs(e.deltaY) >= 40 && !e.deltaX) this.zoomTo(this.zoom * Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0016)), x, y); else { AUTO.hold(4); this.pan(-e.deltaX, -e.deltaY); } }, { passive: false });
   }
   release(D) {
     const sim = this.sim, tap = D.far < 8;
     if (tap) { const l = this.objAtScreen(D.x, D.y, o => !!FOLK[o.kind]); if (l) { if (sim.find(l)) APP.ui.toast('가장 가까운 사람이 데리러 가요'); return; } }
     if (D.right && tap) return APP.ui.pick('hand');
-    if (D.pan) { if (tap) { const p = this.personAt(D.x, D.y); if (p) return APP.ui.personPop(p); const o = this.objAtScreen(D.x, D.y, () => true); if (o) APP.ui.about(o, D.x, D.y); } return; }
+    if (D.pan) { if (tap) { const p = this.personAt(D.x, D.y); if (p && !(this.chosen && p !== this.chosen && this.quick(D, true))) return APP.ui.personPop(p); if (!p) this.quick(D); } return; }
     if (this.what) {
       const B = BUILD[this.what];
       if (B.area) { const L = this.areaTiles(D).filter(t => t[2]); for (const [i, j] of L) sim.place(this.what, i, j); if (L.length) APP.ui.toast(`밭 ${L.length}칸을 맡겼어요`); else APP.ui.toast('여기는 일굴 땅이 없어요'); return; }
       const [i, j] = this.anchor(D.x, D.y), why = sim.canPlace(this.what, i, j); if (why) { APP.sound.play('no'); return APP.ui.toast(why); }
       const k = this.what, o = sim.place(k, i, j), lack = sim.lacks(o); APP.ui.toast(lack ? `${B.name} 터를 놓았어요 · ${APP.ui.need(lack)} 더 모으면 지어요` : `${B.name} 짓기를 맡겼어요`); if (!B.many) APP.ui.pick('hand'); return;
     }
-    const list = this.targets(D); if (!list.length) { APP.ui.toast({ chop: '칠한 곳에 벨 나무가 없어요', mine: '칠한 곳에 캘 돌이 없어요', pick: '칠한 곳에 익은 열매가 없어요', erase: '지울 표시가 없어요' }[this.tool]); return; }
+    const list = this.targets(D); if (!list.length) { APP.ui.toast({ chop: '칠한 곳에 벨 나무가 없어요', mine: '칠한 곳에 캘 돌이 없어요', pick: '칠한 곳에 익은 열매나 다 자란 당근이 없어요', erase: '지울 표시가 없어요' }[this.tool]); return; }
     if (this.tool === 'erase') { const n = sim.erase(list); APP.sound.play('no'); APP.ui.toast(`${n}개를 지웠어요`); } else { sim.mark(list); const free = sim.idleCount(); APP.ui.toast(`${this.unit(list.length)} 맡겼어요${sim.night ? ' · 아침에 시작해요' : ''}`); }
   }
-  unit(n) { return { chop: `나무 ${n}그루를`, mine: `돌 ${n}곳을`, pick: `덤불 ${n}곳을`, erase: `${n}개를` }[this.tool]; }
+  // 「손」으로 그냥 누르기: 고른 사람이 있으면 그 사람이, 없으면 손이 빈 사람이 해요. 다시 누르면 취소
+  quick(D, soft) {
+    const sim = this.sim, ui = APP.ui, can = o => { const t = SEA.toolOf(o); return !!t && (o.mark || sim.canMark(o, t)) || BUILD[o.kind] && !o.done; }, o = this.objAtScreen(D.x, D.y, can) || (soft ? null : this.objAtScreen(D.x, D.y, () => true)), me = this.chosen && sim.people.includes(this.chosen) ? this.chosen : null; if (!o) return false; const t = SEA.toolOf(o);
+    if (me && sim.order(me, o)) { ui.toast(`${me.name}: ${sim.night ? '아침에 ' : ''}${t ? { chop: '나무를 베러', mine: '돌을 캐러', pick: o.kind === 'field' ? '당근을 거두러' : '열매를 따러' }[t] : o.kind === 'dock' && o.done ? '낚시하러' : `${BUILD[o.kind].name} 지으러`} 가요`); return true; }
+    if (t && o.mark) { sim.erase([o]); APP.sound.play('no'); ui.toast('맡긴 일을 취소했어요'); return true; }
+    if (t && sim.canMark(o, t)) { sim.mark([o]); const full = Object.keys(SEA.givesOf(o)).find(k => sim.full(k)); ui.toast(full ? ui.fullText(full) : `${o.kind === 'field' ? '당근을 먼저 거둬요' : `${GATHER[o.kind].name} 하나를 맡겼어요`} · 다시 누르면 취소`); return true; }
+    ui.about(o); return true;
+  }
+  unit(n) { return { chop: `나무 ${n}그루를`, mine: `돌 ${n}곳을`, pick: `먹을거리 ${n}곳을`, erase: `${n}개를` }[this.tool]; }
   anchor(px, py) { const w = BUILD[this.what].w, [x, y] = this.toWorld(px, py - (this.touch ? 40 : 0)), [i, j] = toT(x, y); return [Math.round(i - (w - 1) / 2), Math.round(j - (w - 1) / 2)]; }
   targets(D) {
     const sim = this.sim, ok = this.tool === 'erase' ? o => sim.canErase(o) : o => sim.canMark(o, this.tool) && !o.mark;
@@ -176,7 +194,7 @@ class Island extends Phaser.Scene {
   }
   overlays() {
     const m = this.marks, v = this.over, sim = this.sim, pulse = .5 + Math.sin(this.time.now / 260) * .12; m.clear(); v.clear(); for (const g of this.ghosts) g.setVisible(false);
-    for (const s of this.spr.values()) { const o = s.o; if (o.mark && !FOLK[o.kind]) this.dia(m, o.i, o.j, 1, o.stuck ? COL.erase : COL[GATHER[o.kind].tool], .34, pulse + .3); else if (BUILD[o.kind] && !o.done) { if (o.kind === 'field') this.dia(m, o.i, o.j, 1, 0xc98a4a, .3, .8); else this.dia(m, o.i, o.j, o.w, COL.build, .14, pulse); } }
+    for (const s of this.spr.values()) { const o = s.o; if (o.mark && !FOLK[o.kind]) this.dia(m, o.i, o.j, 1, o.stuck ? COL.erase : COL[SEA.toolOf(o)], .34, pulse + .3); else if (BUILD[o.kind] && !o.done) { if (o.kind === 'field') this.dia(m, o.i, o.j, 1, 0xc98a4a, .3, .8); else this.dia(m, o.i, o.j, o.w, COL.build, .14, pulse); } }
     const D = this.dragging; let tip = null;
     if (this.what) {
       const B = BUILD[this.what];
@@ -187,7 +205,7 @@ class Island extends Phaser.Scene {
       const L = this.targets(D); for (const o of L) this.dia(v, o.i, o.j, o.w, col, .5, 1); tip = [L.length ? this.unit(L.length).slice(0, -1) : '없어요', D.x, D.y];
     } else if (this.hover && ['chop', 'mine', 'pick', 'erase'].includes(this.tool)) { const o = this.objAtScreen(...this.hover, o => this.tool === 'erase' ? sim.canErase(o) : sim.canMark(o, this.tool) && !o.mark); if (o) this.dia(v, o.i, o.j, o.w, COL[this.tool], .4, 1); }
     if (APP.focus) { const s = this.ppl.get(APP.focus.id); if (s && s.visible) { v.lineStyle(1, 0xffffff, .9); v.strokeEllipse(s.x, s.y, 20, 9); } }
-    APP.ui.tip(tip); if (AUTO.on) this.demo = AUTO.draw(this, v); else this.lesson(v);
+    APP.ui.tip(tip); if (AUTO.active()) this.demo = AUTO.draw(this, v); else this.lesson(v);
   }
   lesson(v) {                                   // 첫 두 목표: 손이 끌리는 모습을 보여 줘요
     const G = GOALS[this.sim.goal]; this.demo = null; if (!G || this.dragging || this.sim.goal > 1 || this.tool !== G.tool || this.sim.obj.some(o => o.mark && GATHER[o.kind] && GATHER[o.kind].tool === G.tool)) return;
@@ -213,7 +231,7 @@ class Island extends Phaser.Scene {
     const dt = Math.min(.1, ms / 1000), sim = this.sim, cam = this.cameras.main;
     if (!this.paused && !APP.ui.modal) { this.acc += dt * this.speed; let n = 0; while (this.acc >= .05 && n++ < 12) { sim.step(.05); this.acc -= .05; } if (n >= 12) this.acc = 0; }
     const E = sim.events.splice(0); for (const e of E) this.onEvent(e);
-    const K = this.keys, on = (...k) => k.some(q => K[q].isDown), sp = 420 * dt; let dx = 0, dy = 0; if (on('A', 'LEFT')) dx += sp; if (on('D', 'RIGHT')) dx -= sp; if (on('W', 'UP')) dy += sp; if (on('S', 'DOWN')) dy -= sp; if (dx || dy) { AUTO.stop(); this.pan(dx, dy); }
+    const K = this.keys, on = (...k) => k.some(q => K[q].isDown), sp = 420 * dt; let dx = 0, dy = 0; if (on('A', 'LEFT')) dx += sp; if (on('D', 'RIGHT')) dx -= sp; if (on('W', 'UP')) dy += sp; if (on('S', 'DOWN')) dy -= sp; if (dx || dy) { AUTO.hold(4); this.pan(dx, dy); }
     if (this.fly) { const x = cam.scrollX + cam.width / 2, y = cam.scrollY + cam.height / 2, k = 1 - Math.exp(-dt * 6); cam.scrollX += (this.fly[0] - x) * k; cam.scrollY += (this.fly[1] - y) * k; this.keepIn(); if (Math.hypot(this.fly[0] - x, this.fly[1] - y) < 2) this.fly = null; }
     if (!this.fingers && Math.abs(this.even(this.zoom) - this.zoom) > .001 && now - this.zoomAt > 160) { const e = this.even(this.zoom), z = Phaser.Math.Linear(this.zoom, e, .25), at = this.zoomAt, m = this.zoomXY || []; this.zoomTo(Math.abs(z - e) < .01 ? e : z, ...m); this.zoomAt = at; }
     this.sky(); this.glint.tilePositionX = now / 260; this.glint.tilePositionY = Math.sin(now / 1900) * 3; this.sea.tilePositionX = -now / 900; this.cloud.tilePositionX = -now / 210; this.cloud.tilePositionY = now / 900; this.cloud.setAlpha(.20 * (1 - this.dark));

@@ -12,18 +12,18 @@ const wait = (what, why, at) => ({ type: 'wait', what, why, at });
 const reachMap = s => s.flood(...s.camp.map((c, k) => { const p = s.people[0]; return Math.round(k ? p.j : p.i); }));
 const canGo = (s, F, o) => s.sides(o).some(([i, j]) => i >= 0 && j >= 0 && i < N && j < N && F.D[i * N + j] < 1e8);
 // 맡긴 일에서 곧 들어올 양
-const coming = (s, r) => s.obj.reduce((t, o) => t + (o.mark && !o.stuck && GATHER[o.kind] ? GATHER[o.kind].gives[r] || 0 : 0), 0);
+const coming = (s, r) => s.obj.reduce((t, o) => t + (o.mark && !o.stuck && GATHER[o.kind] ? GATHER[o.kind].gives[r] || 0 : 0), s.held(r));
 function gather(s, F, r, lack, why) {           // 모자란 만큼, 가까운 곳에서 한 번에 끌 수 있게
   const tool = FROM[r], more = lack - coming(s, r); if (more <= 0) return null;
-  const L = s.obj.filter(o => !o.mark && s.canMark(o, tool) && canGo(s, F, o)).sort((a, b) => far(a, s.home()) - far(b, s.home())); if (!L.length) return null;
+  const L = s.obj.filter(o => !o.mark && GATHER[o.kind] && s.canMark(o, tool) && canGo(s, F, o)).sort((a, b) => far(a, s.home()) - far(b, s.home())); if (!L.length) return null;
   const a = L[0], near = L.slice(1).sort((p, q) => far(p, [a.i, a.j]) - far(q, [a.i, a.j])), list = [a]; let got = GATHER[a.kind].gives[r];
   for (const o of near) { if (got >= more || list.length >= 6 || far(o, [a.i, a.j]) > 5) break; list.push(o); got += GATHER[o.kind].gives[r]; }
   const X = list.map(wx), Y = list.map(wy), x0 = Math.min(...X), x1 = Math.max(...X), y0 = Math.min(...Y), y1 = Math.max(...Y);
   for (const o of near) if (!list.includes(o) && wx(o) >= x0 && wx(o) <= x1 && wy(o) >= y0 && wy(o) <= y1) list.push(o);   // 끈 네모 안의 것은 모두 칠해져요
   return { type: 'mark', tool, list, what: SAY[tool](list.length), why };
 }
-function spot(s, F, kind, least, extra) {       // 모닥불에서 가깝고, 둘레가 트인 자리
-  const h = s.home(), w = BUILD[kind].w; let best = null, bs = 1e9;
+function spot(s, F, kind, least, extra, at) {   // 모닥불(또는 at)에서 가깝고, 둘레가 트인 자리
+  const h = at || s.home(), w = BUILD[kind].w; let best = null, bs = 1e9;
   for (let i = 1; i < N - 1; i++) for (let j = 1; j < N - 1; j++) {
     const d = Math.hypot(i + (w - 1) / 2 - h[0], j + (w - 1) / 2 - h[1]); if (d < least || d >= bs || s.canPlace(kind, i, j)) continue; const o = { i, j, w }; if (extra && !extra(o)) continue;
     let v = d; if (!BUILD[kind].water) for (const [a, b] of s.sides(o)) { const q = s.at(a, b); if (q && q.kind !== 'stump') v += kind === 'lamp' ? .5 : 1.5; if (s.ground(a, b) === S.WATER) v += 3; }
@@ -39,18 +39,18 @@ function plot(s, F, need) {                     // 밭: 한 번에 끌 수 있�
   }
   return null;
 }
-function build(s, F, kind, count, why) {        // 놓고, 모자란 재료를 모으고, 다 지을 때까지
+function build(s, F, kind, count, why, at) {        // 놓고, 모자란 재료를 모으고, 다 지을 때까지
   const B = BUILD[kind], L = s.obj.filter(o => o.kind === kind), site = L.find(o => !o.done);
   if (kind === 'field') { if (L.length < count) { const T = plot(s, F, count - L.length); if (T) return { type: 'field', tiles: T, what: `밭 ${T.length}칸을 일궈요`, why }; } return site ? wait('밭을 일구고 있어요', why, site) : null; }
   if (site && site.stuck && !site.paid) return { type: 'erase', list: [site], what: `${B.name} 터를 옮겨요`, why: '거기까지 가는 길이 막혔어요' };
-  if (!site) { if (L.length >= count) return null; const p = spot(s, F, kind, { fire: 1.5, lamp: 2.5, mill: 4 }[kind] || 3, kind === 'lamp' ? o => !L.some(q => Math.hypot(q.i - o.i, q.j - o.j) < 5) : null); return p ? { type: 'place', kind, i: p[0], j: p[1], what: `${eul(B.name)} 놓아요`, why } : null; }
+  if (!site) { if (L.length >= count) return null; const p = spot(s, F, kind, { fire: 1.5, lamp: 2.5, mill: 4 }[kind] || 3, kind === 'lamp' ? o => !L.some(q => Math.hypot(q.i - o.i, q.j - o.j) < 5) : null, at); return p ? { type: 'place', kind, i: p[0], j: p[1], what: `${eul(B.name)} 놓아요`, why } : null; }
   const lack = s.lacks(site); if (!lack) return wait(`${eul(B.name)} 짓고 있어요`, site.paid ? '손이 빈 사람은 모두 와서 거들어요' : '곧 사람이 와요', site);
   for (const r in lack) { const g = gather(s, F, r, lack[r], `${B.name}에 ${RES[r]} ${lack[r]}개가 더 필요해요`); if (g) return g; }
   return Object.keys(lack).some(r => coming(s, r)) ? wait(`${B.name} 재료를 모으고 있어요`, Object.entries(lack).map(([r, n]) => `${RES[r]} ${n}개`).join(', ') + ' 남았어요') : wait(`${B.name} 재료가 모자라요`, '나무와 덤불은 며칠 뒤 다시 자라요');
 }
 function plan(s) {
   if (s.night) return wait('밤이라 쉬고 있어요', '아침이 되면 이어서 해요');
-  const F = reachMap(s), G = GOALS[s.goal], stuck = s.obj.filter(o => o.mark && o.stuck && GATHER[o.kind]); if (stuck.length) return { type: 'erase', list: stuck, what: '갈 수 없는 표시를 지워요', why: '길이 막힌 곳은 나중에 해요' };
+  const F = reachMap(s), G = GOALS[s.goal];
   const eat = s.people.length * S.EAT, short = eat + 2 - s.res.food; if (s.goal > 2 && short > 0) { const g = gather(s, F, 'food', short, `저녁에 먹을거리 ${eat}개가 필요해요`); if (g) return g; }
   if (!G) return tend(s, F);
   if (G.find) { const o = s.obj.find(o => o.kind === G.find); return !o ? null : o.mark ? wait('사람을 데리러 가고 있어요', '가장 가까운 사람이 가요', o) : { type: 'find', o, what: '부르는 사람을 눌러요', why: '함께 살면 일이 빨라져요' }; }
@@ -61,6 +61,8 @@ function plan(s) {
 function tend(s, F) {                           // 풍차 뒤: 섬을 넉넉하게 가꿔요
   const nights = Math.ceil(s.people.length / 2); let a;
   if ((a = build(s, F, 'hut', nights, '모두 오두막에서 푹 자면 일이 빨라요'))) return a;
+  // 두 번째 창고는 남은 나무 가까이에: 먼 길을 덜 다녀요
+  { const T = s.obj.filter(o => GATHER[o.kind] && GATHER[o.kind].tool === 'chop').sort((p, q) => far(p, s.home()) - far(q, s.home())).slice(0, 16), at = T.length ? [T.reduce((n, o) => n + o.i, 0) / T.length, T.reduce((n, o) => n + o.j, 0) / T.length] : null; if (at && (a = build(s, F, 'store', 2, '숲 가까이에 창고가 있으면 덜 걸어요', at))) return a; }
   if ((a = build(s, F, 'field', 12, '당근을 넉넉히 길러요'))) return a;
   if ((a = build(s, F, 'lamp', 4, '밤에도 마을이 환해져요'))) return a;
   for (const r of ['log', 'stone']) { const m = Math.min(60, s.cap()) - s.res[r]; if (m > 0 && (a = gather(s, F, r, Math.min(m, 10), `창고에 ${eul(RES[r])} 채워요`))) return a; }
@@ -79,9 +81,12 @@ S.auto = { plan, apply }; if (typeof module !== 'undefined') module.exports = S.
 // ---------- 화면: 카메라가 가고, 단추가 켜지고, 손이 칠해요 ----------
 if (typeof document === 'undefined') return;
 root.AUTO = {
-  on: false, act: null, t: 0, rest: 0, msg: null,
-  start() { if (this.on || APP.ui.modal) return; APP.ui.pick('hand'); if (APP.view.paused) APP.ui.setSpeed(1); this.on = true; this.act = null; this.rest = .3; this.msg = ['자동으로 해요', '화면을 누르면 멈춰요']; this.show(); APP.ui.toast('자동으로 해요. 화면을 누르면 멈춰요'); },
-  stop(quiet) { if (!this.on) return; this.on = false; this.act = null; APP.view.fly = null; this.show(); if (!quiet) APP.ui.toast('자동을 멈췄어요. 이제 직접 해요'); },
+  on: false, act: null, t: 0, rest: 0, msg: null, held: 0,                      // held: 직접 하는 동안 비켜 있는 시간(초)
+  active() { return this.on && this.held <= 0; },
+  hold(sec) { if (!this.on) return; const was = this.held; this.held = Math.max(this.held, sec); if (was <= 0) { if (this.act && !this.act.done) this.act = null; APP.view.fly = null; APP.ui.sync(); } },
+  resume() { this.held = 0; this.rest = .3; APP.ui.pick('hand'); },
+  start() { if (this.on || APP.ui.modal) return; APP.ui.pick('hand'); if (APP.view.paused) APP.ui.setSpeed(1); this.on = true; this.act = null; this.rest = .3; this.held = 0; this.msg = ['자동으로 해요', '직접 해도 돼요. 손을 떼면 이어서 해요']; this.show(); APP.ui.toast('자동으로 해요. 끄려면 「자동」을 다시 눌러요'); },
+  stop(quiet) { if (!this.on) return; this.on = false; this.act = null; APP.view.fly = null; this.show(); if (!quiet) APP.ui.toast('자동을 껐어요. 이제 직접 해요'); },
   toggle() { this.on ? this.stop() : this.start(); },
   show() { const b = document.getElementById('autoBtn'); b.classList.toggle('on', this.on); b.setAttribute('aria-pressed', this.on); APP.ui.sync(); },
   tool() { const a = this.act; return !a ? 'hand' : { mark: a.tool, place: 'build', field: 'build', erase: 'erase' }[a.type] || 'hand'; },
@@ -89,7 +94,7 @@ root.AUTO = {
   spots(a) { return a.type === 'field' ? a.tiles.map(([i, j]) => VIEW.toW(i, j)) : a.type === 'place' ? [VIEW.toW(a.i + (BUILD[a.kind].w - 1) / 2, a.j + (BUILD[a.kind].w - 1) / 2)] : (a.list || [a.o]).map(o => APP.view.center(o)); },
   look(x, y) { const v = APP.view, [a, b] = v.toScreen(x, y); if (Math.abs(a - innerWidth / 2) > innerWidth * .26 || Math.abs(b - innerHeight / 2) > innerHeight * .2) v.goSee(x, y); },
   frame(dt) {
-    if (!this.on || APP.ui.modal || APP.view.paused) return; const s = APP.sim, q = dt * (APP.view.speed > 1 ? 1.7 : 1);
+    if (!this.on || APP.ui.modal || APP.view.paused) return; const s = APP.sim, q = dt * (APP.view.speed > 1 ? 1.7 : 1); if (this.held > 0) { if (!APP.view.dragging && (this.held -= dt) <= 0) this.resume(); return; }
     if (this.act) { this.t += q; const a = this.act; if (!a.done && this.t >= 1.75) { a.done = true; if (apply(s, a)) APP.sound.play('mark'); } if (this.t >= 2.3) { this.act = null; this.rest = .5; APP.ui.sync(); } return; }
     if ((this.rest -= q) > 0) return; this.rest = .6; const a = plan(s); if (!a) return;
     if (a.type === 'wait') { this.tell(a); const p = a.at || (s.people.find(p => p.job) || {}); if (p.i !== undefined && !s.night) this.look(...(p.w ? APP.view.center(p) : VIEW.toW(p.i, p.j))); else if (s.night) this.look(...VIEW.toW(...s.home())); return; }
