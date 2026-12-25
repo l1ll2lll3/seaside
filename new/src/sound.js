@@ -16,5 +16,6 @@ const S = {
 };
 function play(k, v = 1) { if (!AC || !on || AC.state !== 'running') return; const n = performance.now(); if (n - (last[k] || 0) < 55) return; last[k] = n; S[k](v, .93 + Math.random() * .14); }
 function near(k, x, y) { const V = APP.view; if (!V) return; const [px, py] = V.toScreen(x, y), d = Math.hypot(px - innerWidth / 2, py - innerHeight / 2) / Math.max(innerWidth, innerHeight); const v = SEA.clamp(1.15 - d * 1.5, 0, 1); if (v > .05) play(k, v * .7); }
-window.SOUND = { wake, play, near, isOn: () => on, toggle() { on = !on; localStorage.setItem('seaside-new-sound', on ? 'on' : 'off'); wake(); if (out) out.gain.value = on ? .5 : 0; return on; } };
+document.addEventListener('visibilitychange', () => { if (AC) document.hidden ? AC.suspend() : AC.resume(); });   // 다른 창을 보는 동안은 조용히
+window.SOUND = { wake, play, near, ctx: () => AC, out: () => out, isOn: () => on, toggle() { on = !on; localStorage.setItem('seaside-new-sound', on ? 'on' : 'off'); wake(); if (out) out.gain.value = on ? .5 : 0; return on; } };
 })();
