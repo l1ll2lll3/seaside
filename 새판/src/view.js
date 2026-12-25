@@ -2,11 +2,12 @@
 (function () {
 'use strict';
 const { N, WATER, GATHER, BUILD, FOLK, GOALS, GRASS } = SEA;
-const HW = 16, HH = 8, PAD = 40;                              // 그림 1px = 세계 1. 카메라가 키워서 보여 줘요
+const HW = 16, HH = 8;                              // 그림 1px = 세계 1. 카메라가 키워서 보여 줘요
 const toW = (i, j) => [(i - j) * HW, (i + j) * HH];
 const toT = (x, y) => [(y / HH + x / HW) / 2, (y / HH - x / HW) / 2];
-const HGT = { tree: 46, pine: 46, bigpine: 82, rock: 16, pebble: 8, bush: 14, hut: 48, store: 32, mill: 108, fire: 20, lamp: 26, dock: 14, wreck: 24, lost1: 26, lost2: 26, field: 6 };
-const HALF = { tree: 15, pine: 11, bigpine: 17, hut: 32, store: 21, mill: 28 };
+const HGT = { tree: 50, pine: 48, bigpine: 86, rock: 16, pebble: 8, bush: 15, hut: 60, store: 54, mill: 108, fire: 20, lamp: 26, dock: 14, wreck: 24, lost1: 26, lost2: 26, field: 6 };
+const HALF = { tree: 18, pine: 13, bigpine: 19, hut: 33, store: 32, mill: 28 };
+const SHADE = { tree: [15, 6, 13], pine: [11, 5, 12], bigpine: [15, 7, 22], rock: [12, 5, 5], pebble: [8, 3, 2], bush: [12, 5, 4], stump: [7, 3, 3], hut: [29, 0, 24], store: [28, 0, 22], mill: [29, 13, 40], lamp: [3, 2, 9], wreck: [21, 6, 6], fire: [11, 5, 2] };   // 그림자: 반지름, 높이(0이면 네모 집), 오른쪽으로 늘어나는 길이
 const COL = { chop: 0xffb347, mine: 0x9fd0ff, pick: 0xff7a8a, build: 0xffe27a, erase: 0xff5a5a };
 const chopFr = p => p < .15 ? 4 : p < .35 ? 0 : p < .6 ? 1 : p < .85 ? 2 : 3;
 const css = h => '#' + h.toString(16).padStart(6, '0');
@@ -16,9 +17,10 @@ class Island extends Phaser.Scene {
   init() { this.sim = APP.sim; }
   create() {
     this.makeTextures(); this.spr = new Map(); this.ppl = new Map(); this.speed = 1; this.paused = false; this.acc = 0; this.tool = 'hand'; this.what = null; this.dragging = null; this.pop = 0;
-    const cam = this.cameras.main; cam.setBackgroundColor('#3d8fbf'); const [cx, cy] = toW(...this.sim.camp); this.zoomTo(this.fitZoom()); cam.centerOn(cx, cy);
-    this.sea = this.add.tileSprite(0, N * HH, 3200, 2200, 'seaTile').setDepth(-1e5); this.glint = this.add.tileSprite(0, N * HH, 3200, 2200, 'glint').setDepth(-9e4).setAlpha(.5);
-    this.drawGround(); this.ground = this.add.image(-(N * HW) - PAD, -PAD, 'ground').setOrigin(0).setDepth(-8e4);
+    const cam = this.cameras.main; cam.setBackgroundColor('#3c93c4'); const [cx, cy] = toW(...this.sim.camp); this.zoomTo(this.fitZoom()); cam.centerOn(cx, cy);
+    const GR = GROUND.Ground; this.sea = this.add.tileSprite(0, N * HH, 3200, 2200, 'seaTile').setDepth(-1e5);
+    this.drawGround(); this.foams = [0, 1, 2].map(k => this.add.image(GR.X, GR.Y, 'foam' + k).setOrigin(0).setDepth(-8.1e4)); this.ground = this.add.image(GR.X, GR.Y, 'ground').setOrigin(0).setDepth(-8e4);
+    this.glint = this.add.tileSprite(0, N * HH, 3200, 2200, 'glint').setDepth(-9e4).setAlpha(.5); this.cloud = this.add.tileSprite(0, N * HH, 3200, 2200, 'cloud').setTileScale(2).setDepth(8.9e4);
     this.marks = this.add.graphics().setDepth(-7e4); this.over = this.add.graphics().setDepth(9e4);
     this.ghosts = []; for (let k = 0; k < 4; k++) this.ghosts.push(this.add.image(0, 0, 'hut').setVisible(false).setDepth(8e4));
     this.chips = this.add.particles(0, 0, 'px', { emitting: false, speed: { min: 20, max: 65 }, angle: { min: 200, max: 340 }, gravityY: 190, lifespan: { min: 260, max: 520 }, scale: { min: 1, max: 2 }, tint: [0xc98a4a, 0x8a5a32, 0xe8c08a] }).setDepth(7e4);
@@ -27,6 +29,7 @@ class Island extends Phaser.Scene {
     this.puff = this.add.particles(0, 0, 'puff', { emitting: false, speed: { min: 10, max: 40 }, lifespan: { min: 350, max: 700 }, scale: { start: .5, end: 1.3 }, alpha: { start: .7, end: 0 } }).setDepth(7e4);
     this.stars = this.add.particles(0, 0, 'px', { emitting: false, speed: { min: 30, max: 110 }, gravityY: 90, lifespan: { min: 500, max: 1100 }, scale: { start: 2, end: 0 }, tint: [0xffe27a, 0xffffff, 0xffb347, 0x9fe0ff] }).setDepth(9.6e4);
     this.night = this.add.image(0, N * HH, 'white').setDisplaySize(3400, 2400).setDepth(9.2e4).setBlendMode(Phaser.BlendModes.MULTIPLY);
+    this.light = this.add.image(0, 0, 'light').setDepth(9.21e4).setBlendMode(Phaser.BlendModes.MULTIPLY).setVisible(false);
     this.glows = new Map(); this.smokes = new Map();
     for (const o of this.sim.obj) this.addObj(o); for (const p of this.sim.people) this.addPerson(p);
     this.bindInput(); this.keys = this.input.keyboard.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT');
@@ -40,38 +43,28 @@ class Island extends Phaser.Scene {
     cv('px', 1, 1, c => { c.fillStyle = '#fff'; c.fillRect(0, 0, 1, 1); }); cv('white', 4, 4, c => { c.fillStyle = '#fff'; c.fillRect(0, 0, 4, 4); });
     cv('puff', 8, 8, c => { c.fillStyle = '#e9dfd0'; c.fillRect(2, 1, 4, 6); c.fillRect(1, 2, 6, 4); });
     cv('glow', 256, 256, c => { const g = c.createRadialGradient(128, 128, 0, 128, 128, 128); g.addColorStop(0, 'rgba(255,190,100,.85)'); g.addColorStop(.35, 'rgba(255,160,70,.38)'); g.addColorStop(1, 'rgba(255,140,60,0)'); c.fillStyle = g; c.fillRect(0, 0, 256, 256); });
-    { const A = APP.art.tiles, c = document.createElement('canvas'); c.width = A.w * A.n; c.height = A.h; const x = c.getContext('2d'); x.drawImage(A.img, 0, 0); const d = x.getImageData(0, 0, c.width, c.height), D = d.data, dark = q => D[q + 3] > 0 && D[q] + D[q + 1] + D[q + 2] < 190;   // 옆면 모서리의 검은 줄은 옆 흙색으로
-      for (let k = 0; k < A.n; k++) for (let y = 0; y < A.h; y++) { const row = []; for (let u = 0; u < A.w; u++) row.push((y * c.width + k * A.w + u) * 4); const ok = row.filter(q => D[q + 3] > 0 && !dark(q)); if (!ok.length) continue; for (const q of row) if (dark(q)) { const n = ok.reduce((a, b) => Math.abs(b - q) < Math.abs(a - q) ? b : a); for (let z = 0; z < 3; z++) D[q + z] = D[n + z] * .86; } } x.putImageData(d, 0, 0); this.tileImg = c;
-      const t = document.createElement('canvas'); t.width = c.width; t.height = c.height; const y = t.getContext('2d'), e = x.getImageData(0, 0, c.width, c.height); for (let q = 0; q < c.width * c.height; q++) { const u = q % c.width % A.w, v = Math.floor(q / c.width); if (Math.abs(u - 15.5) / 16 + Math.abs(v - 7.5) / 8 > 1.03) e.data[q * 4 + 3] = 0; } y.putImageData(e, 0, 0); this.tileTop = t; }   // 윗면만: 밭을 일굴 때 이웃 칸을 덮지 않게
-    const sea = APP.art.sea.img; cv('seaTile', 32, 16, c => { c.fillStyle = '#4a9fd0'; c.fillRect(0, 0, 32, 16); for (const [x, y] of [[0, 0], [-16, -8], [16, -8], [-16, 8], [16, 8]]) c.drawImage(sea, 0, 0, 32, 16, x, y, 32, 16); });
-    cv('glint', 128, 96, c => { c.fillStyle = 'rgba(205,236,250,.75)'; for (const [x, y, w] of [[10, 12, 7], [70, 30, 9], [36, 58, 6], [100, 72, 8], [84, 6, 5], [16, 84, 5]]) c.fillRect(x, y, w, 1); });
-    // 난파선 조각: 직접 그린 널빤지
-    cv('wreck', 44, 30, c => { for (const [x, y, w, r] of [[4, 18, 30, -.28], [9, 15, 28, .25], [6, 9, 24, -.1]]) { c.save(); c.translate(x, y); c.rotate(r); c.fillStyle = '#2a1f2d'; c.fillRect(-1, -1, w + 2, 6); c.fillStyle = '#8a6a4a'; c.fillRect(0, 0, w, 4); c.fillStyle = '#6a4a32'; c.fillRect(0, 3, w, 1); c.restore(); } });
+    cv('seaTile', 256, 128, c => GROUND.seaTile(c, 256, 128)); cv('glint', 224, 144, c => GROUND.glint(c, 224, 144)); cv('cloud', 480, 256, c => GROUND.clouds(c, 480, 256)); cv('light', 160, 160, () => {});
+    for (const k of ['light', 'cloud', 'glow']) T.get(k).setFilter(Phaser.Textures.FilterMode.LINEAR);
+    for (const [k, [a, b, len]] of Object.entries(SHADE)) cv('shade-' + k, a * 2 + len + 2, (b || a / 2) * 2 + 2, c => { const h = b || a / 2; c.fillStyle = '#14263a'; for (let y = 0; y < h * 2 + 2; y++) for (let x = 0; x < a * 2 + len + 2; x++) { const v = (y + .5 - h - 1) / h, u = x + .5 - a - 1, q = Math.max(0, Math.min(len, u)), e = (u - q) / a; if (b ? e * e + v * v < 1 : Math.abs(e) + Math.abs(v) < 1) c.fillRect(x, y, 1, 1); } });
   }
-  tileOn(c, i, j, top) { const S = APP.art.tiles, g = this.sim.ground(i, j); if (g === WATER) return; const [x, y] = toW(i, j); c.drawImage(top ? this.tileTop : this.tileImg, (g - 1) * S.w, 0, S.w, S.h, x + N * HW + PAD - S.ax, y + PAD - S.ay, S.w, S.h); }
   drawGround() {
-    const T = this.textures, w = N * HW * 2 + PAD * 2, h = N * HH * 2 + PAD * 2, tex = T.exists('ground') ? T.get('ground') : T.createCanvas('ground', w, h), c = tex.context, s = this.sim; c.clearRect(0, 0, w, h);
-    const dia = (i, j, col, k = 1) => { const [x, y] = toW(i, j), X = x + N * HW + PAD, Y = y + PAD + 2; c.fillStyle = col; c.beginPath(); c.moveTo(X, Y - HH * k); c.lineTo(X + HW * k, Y); c.lineTo(X, Y + HH * k); c.lineTo(X - HW * k, Y); c.fill(); };
-    const near = (i, j, r) => { for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) if (s.ground(i + a, j + b) !== WATER) return true; return false; };
-    for (let i = -1; i <= N; i++) for (let j = -1; j <= N; j++) if (s.ground(i, j) === WATER) { if (near(i, j, 1)) dia(i, j, 'rgba(168,224,236,.42)', 1.35); else if (near(i, j, 2)) dia(i, j, 'rgba(140,206,230,.22)', 1.2); }   // 얕은 물
-    for (let q = 0; q < 2 * N; q++) for (let i = 0; i < N; i++) { const j = q - i; if (j >= 0 && j < N) this.tileOn(c, i, j); }
-    tex.refresh();
+    const T = this.textures, { W, H } = GROUND.Ground, get = k => T.exists(k) ? T.get(k) : T.createCanvas(k, W, H), g = this.land = new GROUND.Ground(this.sim), tex = get('ground');
+    g.paint(tex.context); tex.refresh(); [[1, 1.6, .22], [6, 1.5, .40], [12, 1.4, .54]].forEach((q, k) => { const f = get('foam' + k); g.foam(f.context, ...q); f.refresh(); });
   }
-  retile(i, j) { const tex = this.textures.get('ground'), c = tex.context; this.tileOn(c, i, j, true); this._dirty = true; }
+  retile(i, j) { this.land.retile(this.textures.get('ground').context, i, j); this._dirty = true; }
 
   // ---------- 물건과 사람 ----------
   center(o) { return toW(o.i + (o.w - 1) / 2, o.j + (o.w - 1) / 2); }
   sheetOf(o) { return { lost1: 'vfront', lost2: 'vfront', dock: 'pier', field: 'crop' }[o.kind] || o.kind; }
   addObj(o) {
-    const [x, y] = this.center(o), key = this.sheetOf(o), S = APP.art[key], s = this.add.image(x, y, key, 0); if (S) s.setOrigin(S.ax / S.w, S.ay / S.h); else s.setOrigin(.5, .75);
+    const [x, y] = this.center(o), key = this.sheetOf(o), S = APP.art[key], n = { tree: 3, pine: 3, bigpine: 2, rock: 3, pebble: 3, bush: 2 }[o.kind] || 1, s = this.add.image(x, y, key, 0).setOrigin(S.ax / S.w, S.ay / S.h); s.look = (o.id * 7 + o.i * 3 + o.j) % n; if (n > 1) s.setFrame(o.kind === 'bush' ? s.look * 2 : s.look);
     s.baseY = y + ({ tree: 3, pine: 3, bigpine: 3, store: 2, hut: 1, mill: 1, fire: 3, lost1: 3, lost2: 3, field: 3, lamp: 3 }[o.kind] || 1); s.y = s.baseY; s.setDepth(o.kind === 'field' || o.kind === 'stump' ? y - 6 : y + (o.w > 1 ? 4 : 1)); s.o = o; this.spr.set(o.id, s);
-    if (['tree', 'pine', 'bigpine', 'bush', 'rock'].includes(o.kind) && (o.id * 7) % 2) s.setFlipX(true);
-    if (s.flipX && S) s.setOrigin(1 - S.ax / S.w, S.ay / S.h);
+    const D = SHADE[o.kind]; if (D) s.shade = this.add.image(x - D[0] * (D[1] && o.w === 1 ? .55 : 1) - 1, y + 2 - (D[1] || D[0] / 2) - 1 + ({ hut: -1, store: -1, mill: -1, wreck: -5 }[o.kind] || 0), 'shade-' + o.kind).setOrigin(0).setDepth(-7.5e4);
     return s;
   }
   dropObj(o) {
-    const s = this.spr.get(o.id); if (!s) return; this.spr.delete(o.id); const g = this.glows.get(o.id); if (g) { g.destroy(); this.glows.delete(o.id); } if (s.sails) s.sails.destroy();
-    if (/tree|pine/.test(o.kind)) { this.leaf.explode(16, s.x, s.y - 28); s.setDepth(s.depth + 1); this.tweens.add({ targets: s, angle: s.flipX ? -86 : 86, duration: 520, ease: 'Quad.easeIn', onComplete: () => { this.puff.explode(6, s.x + (s.flipX ? -20 : 20), s.y); this.tweens.add({ targets: s, alpha: 0, duration: 260, onComplete: () => s.destroy() }); } }); }
+    const s = this.spr.get(o.id); if (!s) return; this.spr.delete(o.id); const g = this.glows.get(o.id); if (g) { g.destroy(); this.glows.delete(o.id); } if (s.sails) s.sails.destroy(); if (s.shade) s.shade.destroy();
+    if (/tree|pine/.test(o.kind)) { this.leaf.explode(16, s.x, s.y - 28); s.setDepth(s.depth + 1); this.tweens.add({ targets: s, angle: 86, duration: 520, ease: 'Quad.easeIn', onComplete: () => { this.puff.explode(6, s.x + 20, s.y); this.tweens.add({ targets: s, alpha: 0, duration: 260, onComplete: () => s.destroy() }); } }); }
     else this.tweens.add({ targets: s, alpha: 0, scaleX: .7, scaleY: .7, duration: 180, onComplete: () => s.destroy() });
   }
   addPerson(p) { const S = APP.art.pfront, s = this.add.image(0, 0, 'pfront', 0).setOrigin(S.ax / S.w, S.ay / S.h), sh = this.add.ellipse(0, 0, 13, 5, 0x1a2430, .28); s.p = p; s.sh = sh; this.ppl.set(p.id, s); return s; }
@@ -91,18 +84,19 @@ class Island extends Phaser.Scene {
   drawObj(s) {
     const o = s.o, sim = this.sim, B = BUILD[o.kind], dark = this.dark;
     if (s.shake > 0) { s.shake -= this.game.loop.delta / 1000; s.x = this.center(o)[0] + (s.shake > 0 ? Math.sin(s.shake * 70) * 1 : 0); }
-    if (/tree|pine/.test(o.kind)) s.setAngle(Math.sin(this.time.now / 1300 + o.i * .7 + o.j * .4) * .7);
-    else if (o.kind === 'bush') s.setFrame(o.ripe ? 1 : 0);
+    if (s.shade) s.shade.setVisible(!B || o.done).setAlpha(.24 - dark * .15);
+    if (/tree|pine/.test(o.kind)) { s.setAngle(Math.sin(this.time.now / 1300 + o.i * .7 + o.j * .4) * .7); this.fade(s, o); }
+    else if (o.kind === 'bush') s.setFrame(s.look * 2 + (o.ripe ? 1 : 0));
     else if (o.kind === 'hut') { s.setFrame(o.done ? (dark > .35 ? 4 : 3) : Math.min(2, Math.floor(o.hp / B.beats * 3))); this.fade(s, o); }
-    else if (o.kind === 'store') { s.setFrame(o.done ? 1 : 0); s.setAlpha(o.done ? 1 : .45 + .4 * o.hp / B.beats); }
+    else if (o.kind === 'store') { s.setFrame(o.done ? 1 : 0); if (o.done) this.fade(s, o); }
     else if (o.kind === 'mill') { const k = o.hp / B.beats; s.setFrame(o.done ? 3 : k < .06 ? 0 : k < .5 ? 1 : 2); if (o.done) { if (!s.sails) { const S = APP.art.sails; s.sails = this.add.image(s.x - 1, s.baseY - 60, 'sails', 0).setOrigin(S.ax / S.w, S.ay / S.h).setDepth(s.depth + 1); } s.sails.setFrame(Math.floor(this.time.now / 230) % 4); s.sails.y = s.y - 60; this.fade(s, o); s.sails.setAlpha(s.alpha); } }
     else if (o.kind === 'fire') s.setFrame(o.done ? 1 + Math.floor(this.time.now / 130) % 4 : 0);
     else if (o.kind === 'lamp') { s.setFrame(o.done && dark > .25 ? 1 : 0); s.setAlpha(o.done ? 1 : .5); }
     else if (o.kind === 'dock') { s.setFrame(o.done ? 1 : 0); }
     else if (o.kind === 'field') { s.setVisible(o.done); s.setFrame(o.ripe ? 2 : o.grow > SEA.GROW * .5 ? 1 : 0); }
     else if (o.kind === 'lost1' || o.kind === 'lost2') s.setFrame(FOLK[o.kind].look * 13 + (Math.floor(this.time.now / 420) % 2 ? 3 : 0));
-    if (B && !o.done && !o.paid && o.kind !== 'field' && o.kind !== 'lamp') s.setAlpha(.6); else if (o.kind === 'fire' || o.kind === 'dock') s.setAlpha(1); else if (o.kind === 'hut' || o.kind === 'mill') { if (!o.done) s.setAlpha(1); }
-    if ((o.kind === 'fire' || o.kind === 'lamp') && o.done) { let g = this.glows.get(o.id); if (!g) { g = this.add.image(s.x, s.y - (o.kind === 'fire' ? 6 : 20), 'glow').setBlendMode(Phaser.BlendModes.ADD).setDepth(9.3e4); this.glows.set(o.id, g); } const f = 1 + Math.sin(this.time.now / 110 + o.id) * .03; g.setScale((o.kind === 'fire' ? 1 : .55) * f).setAlpha(.1 * (o.kind === 'fire') + dark * .95); }
+    if (B && !o.done && !o.paid && o.kind !== 'field' && o.kind !== 'lamp') s.setAlpha(.6); else if (o.kind === 'fire' || o.kind === 'dock') s.setAlpha(1); else if (o.kind === 'hut' || o.kind === 'mill' || o.kind === 'store') { if (!o.done) s.setAlpha(1); }
+    if ((o.kind === 'fire' || o.kind === 'lamp') && o.done) { let g = this.glows.get(o.id); if (!g) { g = this.add.image(s.x, s.y - (o.kind === 'fire' ? 6 : 20), 'glow').setBlendMode(Phaser.BlendModes.ADD).setDepth(9.3e4); this.glows.set(o.id, g); } const f = 1 + Math.sin(this.time.now / 110 + o.id) * .03; g.setScale((o.kind === 'fire' ? 1 : .55) * f).setAlpha(.1 * (o.kind === 'fire') + dark * .22); }
   }
   fade(s, o) { let hide = false; if (!APP.ui.modal) for (const q of this.ppl.values()) if (q.visible && Math.abs(q.x - s.x) < (HALF[o.kind] || 14) - 2 && q.y < s.depth && q.y > s.y - HGT[o.kind]) hide = true; s.setAlpha(Phaser.Math.Linear(s.alpha, hide ? .5 : 1, .15)); }   // 뒤에 사람이 있으면 비쳐 보여요
 
@@ -121,8 +115,9 @@ class Island extends Phaser.Scene {
   }
 
   // ---------- 카메라 ----------
-  fitZoom() { return (innerWidth < 600 ? 1.8 : innerWidth < 1000 ? 2 : 2.4); }
-  zoomTo(z, px, py) { const cam = this.cameras.main, d = APP.dpr; z = Phaser.Math.Clamp(z, .8, 5); let before; if (px !== undefined) before = this.toWorld(px, py); this.zoom = z; cam.setZoom(z * d); if (before) { const a = this.toWorld(px, py); cam.scrollX += before[0] - a[0]; cam.scrollY += before[1] - a[1]; } }
+  fitZoom() { return this.even(innerWidth < 600 ? 1.8 : innerWidth < 1000 ? 2 : 2.5); }
+  even(z) { const d = APP.dpr; return z * d < 1 ? z : Math.round(z * d) / d; }        // 그림 한 점이 화면 점 여러 개와 딱 맞아야 또렷해요
+  zoomTo(z, px, py) { const cam = this.cameras.main, d = APP.dpr; z = Phaser.Math.Clamp(z, .8, 5); let before; if (px !== undefined) before = this.toWorld(px, py); this.zoom = z; this.zoomAt = this.time.now; this.zoomXY = px !== undefined ? [px, py] : null; cam.setZoom(z * d); if (before) { const a = this.toWorld(px, py); cam.scrollX += before[0] - a[0]; cam.scrollY += before[1] - a[1]; } }
   toWorld(px, py) { const c = this.cameras.main, d = APP.dpr; return [c.scrollX + c.width / 2 + (px * d - c.width / 2) / c.zoom, c.scrollY + c.height / 2 + (py * d - c.height / 2) / c.zoom]; }
   toScreen(x, y) { const c = this.cameras.main, d = APP.dpr; return [((x - c.scrollX - c.width / 2) * c.zoom + c.width / 2) / d, ((y - c.scrollY - c.height / 2) * c.zoom + c.height / 2) / d]; }
   pan(dx, dy) { const c = this.cameras.main, d = APP.dpr; this.fly = null; c.scrollX -= dx * d / c.zoom; c.scrollY -= dy * d / c.zoom; this.keepIn(); }
@@ -139,13 +134,13 @@ class Island extends Phaser.Scene {
     const el = this.game.canvas, P = new Map(); let pinch = null; this.touch = matchMedia('(pointer: coarse)').matches;
     const xy = e => { const r = el.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
     el.addEventListener('contextmenu', e => e.preventDefault());
-    el.addEventListener('pointerdown', e => { APP.sound.wake(); try { el.setPointerCapture(e.pointerId); } catch (x) {} const [x, y] = xy(e); this.touch = e.pointerType === 'touch'; P.set(e.pointerId, [x, y]); APP.ui.closePop();
+    el.addEventListener('pointerdown', e => { APP.sound.wake(); try { el.setPointerCapture(e.pointerId); } catch (x) {} const [x, y] = xy(e); this.touch = e.pointerType === 'touch'; P.set(e.pointerId, [x, y]); this.fingers = P.size; APP.ui.closePop();
       if (P.size === 2) { const [a, b] = [...P.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), z: this.zoom, x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }; this.dragging = null; return; }
       this.dragging = { x0: x, y0: y, x, y, far: 0, pan: this.tool === 'hand' || e.button > 0, right: e.button === 2 }; if (this.what) this.hover = [x, y]; });
     el.addEventListener('pointermove', e => { const [x, y] = xy(e); if (!P.has(e.pointerId)) { if (e.pointerType === 'mouse') this.hover = [x, y]; return; } P.set(e.pointerId, [x, y]);
       if (pinch && P.size >= 2) { const [a, b] = [...P.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2; this.pan(mx - pinch.x, my - pinch.y); pinch.x = mx; pinch.y = my; this.zoomTo(pinch.z * d / pinch.d, mx, my); return; }
       const D = this.dragging; if (!D) return; if (D.pan && D.far > 5) this.pan(x - D.x, y - D.y); D.far = Math.max(D.far, Math.hypot(x - D.x0, y - D.y0)); D.x = x; D.y = y; this.hover = [x, y]; });
-    const up = e => { if (!P.has(e.pointerId)) return; P.delete(e.pointerId); if (pinch) { if (!P.size) pinch = null; return; } const D = this.dragging; this.dragging = null; if (!D || e.type === 'pointercancel') return; if (this.touch) this.hover = null; this.release(D); };
+    const up = e => { if (!P.has(e.pointerId)) return; P.delete(e.pointerId); this.fingers = P.size; if (pinch) { if (!P.size) pinch = null; return; } const D = this.dragging; this.dragging = null; if (!D || e.type === 'pointercancel') return; if (this.touch) this.hover = null; this.release(D); };
     el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('pointerleave', () => { if (!this.dragging) this.hover = null; });
     el.addEventListener('wheel', e => { e.preventDefault(); const [x, y] = xy(e); if (e.ctrlKey || Math.abs(e.deltaY) >= 40 && !e.deltaX) this.zoomTo(this.zoom * Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0016)), x, y); else this.pan(-e.deltaX, -e.deltaY); }, { passive: false });
   }
@@ -200,7 +195,15 @@ class Island extends Phaser.Scene {
 
   sky() {                                       // 시간에 따라 세상에 곱하는 색
     const K = [[0, 0x46528f], [5, 0x46528f], [6.5, 0xffd9b8], [8, 0xffffff], [16.5, 0xffffff], [18.3, 0xffc596], [19.6, 0x7a76b0], [21, 0x46528f], [24, 0x46528f]], h = this.sim.hour; let a = K[0], b = K[1]; for (let q = 1; q < K.length; q++) if (h <= K[q][0]) { a = K[q - 1]; b = K[q]; break; }
-    const t = (h - a[0]) / (b[0] - a[0]), ch = s => Math.round(((a[1] >> s) & 255) + (((b[1] >> s) & 255) - ((a[1] >> s) & 255)) * t); this.night.setTint((ch(16) << 16) | (ch(8) << 8) | ch(0)); this.dark = h < 5 || h > 21 ? 1 : h < 7 ? 1 - (h - 5) / 2 : h > 18 ? (h - 18) / 3 : 0;
+    const t = (h - a[0]) / (b[0] - a[0]), ch = s => Math.round(((a[1] >> s) & 255) + (((b[1] >> s) & 255) - ((a[1] >> s) & 255)) * t); this.skyCol = (ch(16) << 16) | (ch(8) << 8) | ch(0); this.night.setTint(this.skyCol); this.dark = h < 5 || h > 21 ? 1 : h < 7 ? 1 - (h - 5) / 2 : h > 18 ? (h - 18) / 3 : 0;
+  }
+  lamplight() {                                    // 밤: 어두운 색을 화면에 깔고, 불과 창문 둘레만 밝혀요
+    const on = this.dark > 0; this.light.setVisible(on); this.night.setVisible(!on); if (!on) return;
+    const cam = this.cameras.main, w = cam.width / cam.zoom + 4, h = cam.height / cam.zoom + 4, x0 = cam.scrollX + cam.width / 2 - w / 2, y0 = cam.scrollY + cam.height / 2 - h / 2, tex = this.textures.get('light'), c = tex.context, M = 160;
+    c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'source-over'; c.fillStyle = css(this.skyCol); c.fillRect(0, 0, M, M); c.globalCompositeOperation = 'lighter';
+    for (const s of this.spr.values()) { const o = s.o, L = o.done && { fire: [150, 6, 1], lamp: [84, 14, .9], hut: [70, -4, .55] }[o.kind]; if (!L || o.kind === 'hut' && this.dark <= .35) continue; const r = L[0] * (o.kind === 'fire' ? 1 + Math.sin(this.time.now / 170) * .015 + Math.sin(this.time.now / 73) * .01 : 1), x = s.x - (o.kind === 'hut' ? 16 : 0), y = s.baseY - L[1]; if (x + r < x0 || x - r > x0 + w || y + r < y0 || y - r > y0 + h) continue;
+      const a = L[2] * this.dark, g = c.createRadialGradient(0, 0, 0, 0, 0, r); g.addColorStop(0, `rgba(190,126,44,${a})`); g.addColorStop(.28, `rgba(186,106,28,${a * .78})`); g.addColorStop(.62, `rgba(170,76,18,${a * .34})`); g.addColorStop(1, 'rgba(150,70,20,0)'); c.setTransform(M / w, 0, 0, M / h * .72, (x - x0) * M / w, (y - y0) * M / h); c.fillStyle = g; c.fillRect(-r, -r, r * 2, r * 2); }
+    tex.refresh(); this.light.setPosition(x0 + w / 2, y0 + h / 2).setDisplaySize(w, h);
   }
   update(now, ms) {
     const dt = Math.min(.1, ms / 1000), sim = this.sim, cam = this.cameras.main;
@@ -208,10 +211,13 @@ class Island extends Phaser.Scene {
     const E = sim.events.splice(0); for (const e of E) this.onEvent(e);
     const K = this.keys, on = (...k) => k.some(q => K[q].isDown), sp = 420 * dt; let dx = 0, dy = 0; if (on('A', 'LEFT')) dx += sp; if (on('D', 'RIGHT')) dx -= sp; if (on('W', 'UP')) dy += sp; if (on('S', 'DOWN')) dy -= sp; if (dx || dy) this.pan(dx, dy);
     if (this.fly) { const x = cam.scrollX + cam.width / 2, y = cam.scrollY + cam.height / 2, k = 1 - Math.exp(-dt * 6); cam.scrollX += (this.fly[0] - x) * k; cam.scrollY += (this.fly[1] - y) * k; this.keepIn(); if (Math.hypot(this.fly[0] - x, this.fly[1] - y) < 2) this.fly = null; }
-    this.sky(); this.glint.tilePositionX = now / 260; this.glint.tilePositionY = Math.sin(now / 1900) * 3; this.sea.tilePositionX = Math.sin(now / 2600) * 1.5;
+    if (!this.fingers && Math.abs(this.even(this.zoom) - this.zoom) > .001 && now - this.zoomAt > 160) { const e = this.even(this.zoom), z = Phaser.Math.Linear(this.zoom, e, .25), at = this.zoomAt, m = this.zoomXY || []; this.zoomTo(Math.abs(z - e) < .01 ? e : z, ...m); this.zoomAt = at; }
+    this.sky(); this.glint.tilePositionX = now / 260; this.glint.tilePositionY = Math.sin(now / 1900) * 3; this.sea.tilePositionX = -now / 900; this.cloud.tilePositionX = -now / 210; this.cloud.tilePositionY = now / 900; this.cloud.setAlpha(.20 * (1 - this.dark));
+    this.foams.forEach((f, k) => f.setAlpha([.45, .1, 0][k] + Math.max(0, Math.sin(now / 1100 + k * 1.900)) * [.5, .55, .45][k])); this.lamplight();
     if (this._dirty) { this._dirty = false; this.textures.get('ground').refresh(); }
     for (const s of this.spr.values()) this.drawObj(s); for (const s of this.ppl.values()) this.drawPerson(s, dt);
     if (sim.built('fire') && Math.random() < dt * 2) { const f = sim.obj.find(o => o.kind === 'fire' && o.done), [x, y] = this.center(f); this.puff.emitParticleAt(x, y - 16, 1); }
+    if (this.dark > .2 && Math.random() < dt * 1.6) for (const s of this.spr.values()) if (s.o.kind === 'hut' && s.o.done) this.puff.emitParticleAt(s.x + 1, s.baseY - 64, 1);
     this.overlays(); APP.ui.frame(dt);
   }
 }

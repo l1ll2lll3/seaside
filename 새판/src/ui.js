@@ -7,14 +7,14 @@ const RES = { log: '통나무', stone: '돌', food: '먹을거리' }, ICON = { l
 const TOOLS = [['hand', '보기'], ['chop', '베기'], ['mine', '캐기'], ['pick', '따기'], ['build', '짓기'], ['erase', '지우기']];
 const HINT = { chop: ['벨 나무를 끌어서 칠해요', '한 그루만 눌러도 돼요'], mine: ['캘 바위와 돌멩이를 끌어서 칠해요', '하나만 눌러도 돼요'], pick: ['빨간 열매가 달린 덤불을 칠해요', '하나만 눌러도 돼요'], erase: ['지울 표시나 터를 끌어서 칠해요', '밭과 등불도 치울 수 있어요'] };
 const art = (key, fr, k = 2, cls = '') => { const S = APP.art[key]; return `<i class="art ${cls}" style="width:${S.w * k}px;height:${S.h * k}px;background-image:url(${S.img.src});background-size:${S.w * S.n * k}px ${S.h * k}px;background-position:-${fr * S.w * k}px 0"></i>`; };
-const item = (k, s = 2) => art('items', ICON[k], s);
+const item = (k, s = 2) => k === 'chop' || k === 'mine' ? art('tools', k === 'chop' ? 0 : 1, s) : art('items', ICON[k], s);
 const need = L => Object.entries(L).map(([k, n]) => `${RES[k]} ${n}개`).join(', ');
 const ui = {
   modal: true, labels: new Map(), tick: 0, need, faces: new Map(),
   ready() {
     if (this.up) { this.people(true); this.pick('hand'); this.goal(); return; } this.up = true;
     $('#res').innerHTML = Object.keys(RES).map(k => `<div data-k="${k}" title="${RES[k]}">${item(k, 1.5)}<b>0</b></div>`).join('');
-    const bar = $('#tools'); for (const [k, name] of TOOLS) { const b = el('button', '', (k === 'build' ? `<i class="art" style="width:32px;height:32px;background:url(${APP.art.hut.img.src}) -103px -3px/170px 36px"></i>` : ICON[k] !== undefined ? item(k) : k === 'hand' ? '<svg viewBox="0 0 24 24"><path d="M9 11V5a1.6 1.6 0 0 1 3.200 0v5l5 1.200c1.200.3 1.900 1.300 1.700 2.500L18 19.500c-.2 1-1 1.500-2 1.500h-4.500c-.8 0-1.500-.4-2-1L5 14.600c-.9-1.300.7-2.900 2-2L9 14z"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg>') + `<span>${name}</span>`); b.dataset.k = k; b.onclick = () => { APP.sound.wake(); APP.sound.play('tap'); this.pick(k); }; bar.append(b); }
+    const bar = $('#tools'); for (const [k, name] of TOOLS) { const b = el('button', '', (k === 'build' ? `<i class="art" style="width:39px;height:36px;margin-top:-4px;background:url(${APP.art.hut.img.src}) -117px -2px/195px 45px"></i>` : ICON[k] !== undefined ? item(k) : k === 'hand' ? '<svg viewBox="0 0 24 24"><path d="M9 11V5a1.6 1.6 0 0 1 3.200 0v5l5 1.200c1.200.3 1.900 1.300 1.700 2.500L18 19.500c-.2 1-1 1.500-2 1.500h-4.500c-.8 0-1.500-.4-2-1L5 14.600c-.9-1.300.7-2.900 2-2L9 14z"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg>') + `<span>${name}</span>`); b.dataset.k = k; b.onclick = () => { APP.sound.wake(); APP.sound.play('tap'); this.pick(k); }; bar.append(b); }
     $('#speed').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; APP.sound.wake(); APP.sound.play('tap'); this.setSpeed(+b.dataset.s); });
     $('#menuBtn').onclick = () => this.menu(); $('#finish').onclick = () => this.pick('hand'); $('#goal').onclick = () => this.goalGo(); $('#arrow').onclick = () => this.goalGo(); $('#idle').onclick = () => { const p = APP.sim.people.find(p => !p.job); if (p) this.personPop(p); };
     addEventListener('keydown', e => { if (this.modal) { if (e.key === 'Escape' && this.canClose) this.close(); return; } if (e.ctrlKey || e.metaKey || e.altKey) return; const n = +e.key; if (n >= 1 && n <= TOOLS.length) this.pick(TOOLS[n - 1][0]); else if (e.key === 'Escape') this.pick('hand'); else if (e.key === ' ') { e.preventDefault(); this.setSpeed(APP.view.paused ? this.sp || 1 : 0); } });
@@ -33,8 +33,8 @@ const ui = {
   tray() {
     const T = $('#tray'), s = APP.sim, open = this.unlocked(); T.innerHTML = ''; T.hidden = false; const G = GOALS[s.goal];
     if (!open.length) T.append(el('p', 'none', '아직 지을 것이 없어요. 위의 할 일을 먼저 해 보세요.'));
-    for (const k of open) { const B = BUILD[k], key = { dock: 'pier', field: 'crop' }[k] || k, S = APP.art[key], fr = { hut: 3, mill: 3, store: 1, dock: 1, fire: 2, lamp: 1, field: 2 }[k], z = Math.min(1.5, 50 / S.h, 56 / S.w);
-      const b = el('button', G && G.build === k ? 'want' : '', `<div class="pic">${art(key, fr, z)}</div><b>${B.name}</b><div class="cost">${Object.entries(B.cost).map(([r, n]) => `<span class="${s.res[r] < n ? 'short' : ''}">${item(r, 1)}${n}</span>`).join('') || '<span>재료 없이</span>'}</div><small>${B.say}</small>`); b.onclick = () => { APP.sound.play('tap'); T.hidden = true; this.cur = 'build'; APP.view.setTool('place', k); this.sync(); }; T.append(b); }
+    for (const k of open) { const B = BUILD[k], key = { dock: 'pier', field: 'crop' }[k] || k, S = APP.art[key], fr = { hut: 3, mill: 3, store: 1, dock: 1, fire: 2, lamp: 1, field: 3 }[k], z = Math.min(1.5, 50 / S.h, 56 / S.w);
+      const b = el('button', G && G.build === k ? 'want' : '', `<div class="pic">${art(key, fr, z, z < 1 ? 'soft' : '')}</div><b>${B.name}</b><div class="cost">${Object.entries(B.cost).map(([r, n]) => `<span class="${s.res[r] < n ? 'short' : ''}">${item(r, 1)}${n}</span>`).join('') || '<span>재료 없이</span>'}</div><small>${B.say}</small>`); b.onclick = () => { APP.sound.play('tap'); T.hidden = true; this.cur = 'build'; APP.view.setTool('place', k); this.sync(); }; T.append(b); }
     const w = T.querySelector('.want'); if (w) T.scrollLeft = w.offsetLeft - T.clientWidth / 2 + w.offsetWidth / 2;
   },
   sync() {

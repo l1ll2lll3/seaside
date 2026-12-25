@@ -1,7 +1,7 @@
 :root { --paper: #f8edd3; --paper2: #ecd9b0; --ink: #3a2a26; --soft: #7b6353; --sun: #f0a63a; --leaf: #5d8f3c; --red: #c9483d; --line: 2px solid var(--ink); color-scheme: light }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent }
 [hidden] { display: none !important }
-html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; background: #3d8fbf; color: var(--ink); font: 500 14px/1.45 'Noto Sans KR', system-ui, sans-serif; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none }
+html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; background: #3c93c4; color: var(--ink); font: 500 14px/1.45 'Noto Sans KR', system-ui, sans-serif; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: inherit; touch-action: manipulation }
 button:focus-visible { outline: 3px solid #2f7fb8; outline-offset: 2px }
 .paper { background: var(--paper); border: var(--line); border-radius: 4px; box-shadow: 0 3px 0 rgba(30, 20, 24, .45) }
@@ -9,6 +9,7 @@ button:focus-visible { outline: 3px solid #2f7fb8; outline-offset: 2px }
 body[data-tool=hand] #game canvas { cursor: grab } body:not([data-tool=hand]) #game canvas { cursor: crosshair }
 #labels, #tip, #demo, #say { position: fixed; left: 0; top: 0; pointer-events: none }
 .art { display: inline-block; image-rendering: pixelated; background-repeat: no-repeat; flex: none; vertical-align: middle }
+.art.soft { image-rendering: auto }
 header { position: fixed; z-index: 3; top: max(10px, env(safe-area-inset-top)); left: 10px; right: 10px; display: flex; gap: 8px; align-items: stretch; pointer-events: none } header > * { pointer-events: auto; min-height: 40px }
 #clock { padding: 4px 10px 6px; min-width: 104px } #clock b { font: 400 18px/1.2 'Do Hyeon', sans-serif; margin-right: 6px } #clock span { font-size: 12px; color: var(--soft) } #clock div { height: 5px; background: var(--paper2); margin-top: 3px } #clock i { display: block; height: 100%; background: var(--sun) }
 #res { display: flex; align-items: center; gap: 12px; padding: 0 12px 0 8px } #res div { display: flex; align-items: center; gap: 4px } #res b { font: 400 20px/1 'Do Hyeon', sans-serif; min-width: 20px; font-variant-numeric: tabular-nums } #res .full b { color: var(--red) } #res .up b { animation: up .35s }

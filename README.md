@@ -30,7 +30,7 @@
 | `개선/바닷가 섬.html` | 지금 판 게임. 파일 하나에 그림·소리·코드가 다 들어 있어요 |
 | `개선/tools/` | 일하는 동작 그림과 바다 타일을 Aseprite로 그리는 도구 |
 | `개선/변경사항.md` | 풍차·항구·배, 섬 탐험, 등대 작업 메모 |
-| `새판/` | [Phaser](https://phaser.io) 4로 새로 만드는 중인 판. `새판/index.html`을 열면 돼요. `src/sim.js`가 규칙, `src/view.js`가 화면, `src/ui.js`가 버튼과 안내예요. 규칙 시험은 `node 새판/tools/test_sim.js` |
+| `새판/` | [Phaser](https://phaser.io) 4로 새로 만드는 중인 판. `새판/index.html`을 열면 돼요. `src/sim.js`가 규칙, `src/view.js`가 화면, `src/ground.js`가 땅과 바다, `src/ui.js`가 버튼과 안내예요. 자연물과 건물 그림은 `tools/draw_art.py`가 그려요. 규칙 시험은 `node 새판/tools/test_sim.js` |
 | `웹페이지/` | 개선 전 원본 게임과, 이 게임으로 게임 만들기·테스트를 배우는 페이지 |
 | `문서/` | 게임 백과, 기획안, 베타 테스트 기록, 참고한 오픈 소스 |
 | `screenshots/` | 이 소개 글의 화면 |
