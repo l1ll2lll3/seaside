@@ -507,6 +507,46 @@ def woodpile(n):                                                # 장작 끝이 
     p.outline(); return p
 save('woodpile', [woodpile(n) for n in range(1, 7)])
 
+# ---------- 닭장과 염소 우리: 세 칸 너비. 0 짓는 중, 1 뒤쪽(땅·뒷울타리·집), 2 앞울타리. 짐승은 그 사이에 서요 ----------
+def rail(p, a, b, tone):                                       # 두 줄 가로대와 기둥
+    for z in (5, 10): A, B = p.at(*a, z), p.at(*b, z); p.line(A[0], A[1], B[0], B[1], WOOD[tone]); p.line(A[0], A[1] + 1, B[0], B[1] + 1, WOOD[tone - 2])
+    for k in range(5): p.post(a[0] + (b[0] - a[0]) * k / 4, a[1] + (b[1] - a[1]) * k / 4, 0, 14, 3, tone)
+def yardpen(kind, part):
+    p = House(108, 84, 54, 56); S = 1.42; hen = kind == 'coop'
+    if part < 2:
+        def soil(x, y):
+            n = noise(x / 7, y / 4, 3) * .7 + h2(x, y, 4) * .3
+            return ['#b08a52', '#c29c62', '#d2ae73', '#dfc088'][min(3, int(n * 4))] if hen else ['#6f9a45', '#83a94e', '#a8ab5e', '#bfae6b'][min(3, int(n * 4.2))]
+        p.poly(p.pts([(-S, -S, 0), (S, -S, 0), (S, S, 0), (-S, S, 0)]), soil); rail(p, (-S, -S), (S, -S), 3); rail(p, (-S, S), (-S, -S), 3)
+    if part == 1:
+        u0, u1, v0, v1 = -1.22, .02 if hen else .30, -1.24, -.42; n = 13 if hen else 16; R = n + 13
+        boards = lambda t: (lambda a, b: pick(WOOD, t + (.12 if int(a * 7) % 2 else 0) - (.22 if (a * 7) % 1 < .16 else 0)))
+        p.face((u0, v1, 0), (u1, v1, 0), (u0, v1, n), boards(.50 if hen else .40)); p.face((u1, v1, 0), (u1, v0, 0), (u1, v1, n), boards(.22)); vm = (v0 + v1) / 2
+        p.poly(p.pts([(u1, v1, n), (u1, vm, R - 2), (u1, v0, n)]), lambda x, y: pick(WOOD, .30 if x % 4 else .12)); w = .36 if hen else .60; c = (u0 + u1) / 2
+        p.face((c - w / 2, v1, 0), (c + w / 2, v1, 0), (c - w / 2, v1, 9 if hen else 12), lambda a, b: '#3a2626' if .1 < a < .9 and b < .92 else WOOD[4])
+        roof = ['#7d2f2c', '#a2413a', '#c25a48', '#dd7d5e', '#f0a582'] if hen else STRAW; e = v1 + .16
+        p.poly(p.pts([(u1 + .1, vm, R), (u1 + .1, v0 - .14, n - 2), (u1 + .1, v0 - .14, n - 4), (u1 + .1, vm, R - 3)]), roof[0])
+        p.face((u0 - .1, e, n - 2), (u1 + .1, e, n - 2), (u0 - .1, vm, R), shingle(26, 4, 0, roof) if hen else thatch(28, 8, 0, 4)); p.poly(p.pts([(u1 + .1, e, n - 2), (u1 + .1, vm, R), (u1 + .1, vm, R - 3), (u1 + .1, e, n - 5)]), roof[1])
+        A, B = p.at(u0 - .1, vm, R), p.at(u1 + .1, vm, R); p.line(*A, *B, roof[4]); A, B = p.at(u0 - .1, e, n - 2), p.at(u1 + .1, e, n - 2); p.line(*A, *B, roof[0])
+    if part != 1: rail(p, (-S, S), (S, S), 4); rail(p, (S, S), (S, -S), 3)
+    p.outline(); return p
+for k in ('coop', 'pen'): save(k, [yardpen(k, 0), yardpen(k, 1), yardpen(k, 2)])
+def trough(n):                                                  # 여물통: 당근이 담긴 만큼 보여요
+    p = House(26, 18, 13, 11); p.face((-.42, .16, 0), (.42, .16, 0), (-.42, .16, 5), lambda a, b: WOOD[3] if int(b * 5) % 3 else WOOD[2]); p.face((.42, .16, 0), (.42, -.16, 0), (.42, .16, 5), lambda a, b: WOOD[1]); p.poly(p.pts([(-.42, -.16, 5), (.42, -.16, 5), (.42, .16, 5), (-.42, .16, 5)]), '#4a2c20')
+    for k in range([0, 3, 6][n]): x, y = p.at(-.32 + k * .13, .04 - (k % 2) * .10, 6); x, y = round(x), round(y); p.put(['g.', 'Oo', 'oo'], x - 1, y - 1, {'O': '#ffb060', 'o': '#f07f2a', 'g': '#5f963c'})
+    p.outline(); return p
+save('trough', [trough(0), trough(1), trough(2)])
+def hen(step, C):
+    p = Pic(17, 14, 8, 12); H = [['........rr...', '.......wwww..', '.w.....wwkwyy', '.ww....wwwwy.', '.www..wwwwr..', '.wwwwwwwwww..', '..wwwwwwwww..', '..swwsswwws..', '...sssssss...'], ['.............', '.............', '.............', '.w...........', '.ww...ww.....', '.wwwwwwwwwrr.', '..wwwwwwwwww.', '..swwssswwkw.', '...sssss.wwyy']][step == 2]
+    p.put(H, 2, 1, dict(C, k=INK, r='#e5404b', y='#f0a030')); p.put([['....y..y.', '....yy.yy'], ['...y....y', '...yy...y'], ['....y..y.', '....yy.yy']][step], 3, 10, {'y': '#d98c1f'}); p.outline(); return p
+save('hen', [hen(s, c) for c in ({'w': '#fdf8ea', 's': '#cdbfae'}, {'w': '#c47a3c', 's': '#8a4d28'}) for s in range(3)])
+def goat(step):
+    p = Pic(27, 21, 13, 18); C = {'w': '#f3ecdf', 's': '#c3b5a6', 'h': '#6b5640', 'e': '#d8a890', 'k': INK, 'p': '#e8a0a0', 'b': '#e0d4c2', 'g': '#5a463c', 't': '#f3ecdf'}
+    p.put(['.t...............', '.tt.wwwwwwwwwwww.', '..wwwwwwwwwwwwwww', '.wwwwwwwwwwwwwwww', '.wwwwwwwwwwwwwwww', '.wwwwwwwwwwwwwwws', '.swwwwwwwwwwwwss.', '..sswwsssswwsss..'], 1, 6, C)
+    p.put([['..ww.ss...ww.ss', '..ww.ss...ww.ss', '..gg.gg...gg.gg'], ['.ww...ss.ww..ss', '.ww...ss.ww...s', '.gg...gg.gg...g'], ['..ww.ss...ww.ss', '..ww.ss...ww.ss', '..gg.gg...gg.gg']][step], 1, 14, C)
+    p.put(['..h..h....', '..hh.hh...', '..ehhwww..', '.eewwwkww.', '..wwwwwwwp', '.wwwwwwww.', 'wwwwwbb...', 'wwww.b....'], 14 if step < 2 else 15, 1 if step < 2 else 7, C); p.outline(); return p
+save('goat', [goat(0), goat(1), goat(2)])
+
 # ---------- 단추 그림: 도끼, 곡괭이 ----------
 def icons():
     P = {'k': INK, 's': '#c9d2dc', 'S': '#8b95a5', 'w': '#f6fafc', 'b': '#9a653c', 'B': '#6a4129', 'l': '#c98f56'}
@@ -518,6 +558,16 @@ def icons():
         '....kblk...kSSk.', '....kbbk....kSk.', '...kblk.....kSk.', '...kbbk......k..', '..kblk..........', '..kBBk..........', '...kk...........', '................'], 0, 0, P)
     cu = Pic(16, 16, 8, 8); cu.put(['................', '................', '.....kkkkk......', '...kkoOOoskk....', '..koOoogGoosk...', '..kOoooGgoossk..', '.koooogoooosSk..', '.kogGooooossSk..', '.koGgoooosssSk..', '..kooooossgSSk..', '..kssoossgGSk...', '...kkssssSkk....', '.....kkkkk......', '................', '................', '................'], 1, 0, {'k': INK, 'O': '#ffc08a', 'o': '#f08a45', 's': '#c65f2a', 'S': '#8f3f20', 'g': '#4fd0a5', 'G': '#2f9c86'})
     w = Pic(16, 16, 8, 8); w.put(['................', '..k..k...k......', '.kYkkYk.kYk.....', '.kyYkyYkyYk.....', '..kyYyYyYk......', '..kyYkYkYyk.....', '...kYyYyYk......', '...kywywyk......', '....kwwwk.......', '....krrrk.......', '....kwwwk.......', '...kwkwkwk......', '...kwkwkwk......', '...k.k.k.k......', '................', '................'], 2, 1, {'k': INK, 'y': '#fbe28a', 'Y': '#e9b93f', 'w': '#c9973a', 'r': '#d9573f'})
-    return [axe, pk, cu, w]
+    egg = Pic(16, 16, 8, 8)
+    for cx, cy, r in [(11, 6.5, 3.2), (5.8, 9.2, 4.1)]:
+        one = Pic(16, 16, 8, 8)
+        for y in range(16):
+            for x in range(16):
+                dx, dy = (x + .5 - cx) / r, (y + .5 - cy) / (r * (1.35 if y < cy else 1.0))
+                if dx * dx + dy * dy < 1: one.set(x, y, pick(['#c99a72', '#e6bf98', '#f6dcbc', '#fff3e0'], .62 - dx * .34 - dy * .34))
+        one.outline('#6a4129'); egg.merge(one)
+    milk = Pic(16, 16, 8, 8); milk.put(['................', '......kkkk......', '......kbbk......', '......kkkk......', '......kwgk......', '.....kwwwgk.....', '....kwwwwwgk....', '....kwWWWwgk....', '....kWWWWWsk....', '....kWWWWWsk....', '....kWWWWWsk....', '....kWWWWWsk....', '....kWWWWWsk....', '....kkssssk.....', '.....kkkkk......', '................'], 0, 0, {'k': '#3f5a7a', 'b': '#5f8fc0', 'w': '#d6e8f4', 'g': '#a9c8de', 'W': '#ffffff', 's': '#d3dfe8'})
+    ju = Pic(16, 16, 8, 8); ju.put(['..........gg....', '........g.gGg...', '.........gGg....', '...kkkkkkkkkk...', '...kwooooooWk...', '...kwOOOOOooWk..'[:16], '...kwOOOOOoak...', '...kwOOOOOoak...', '....kwOOOoak....', '....kwOOOoak....', '....kwOOOoak....', '....kwOOOoak....', '.....kooooak....', '.....kkkkkk.....', '................', '................'], 0, 0, {'k': '#6a3a22', 'w': '#ffe0b0', 'W': '#ffd9a0', 'o': '#f59a3a', 'O': '#ff8a28', 'a': '#d9671c', 'g': '#5f963c', 'G': '#8ab845'})
+    return [axe, pk, cu, w, egg, milk, ju]
 save('tools', icons())
 json.dump(META, open(os.path.join(OUT, 'meta.json'), 'w'), indent=1); print({k: (v['w'], v['h'], v['n']) for k, v in META.items()})

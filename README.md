@@ -30,7 +30,7 @@
 | `play/index.html` | 지금 판 게임. 파일 하나에 그림·소리·코드가 다 들어 있어요 |
 | `play/tools/` | 일하는 동작 그림과 바다 타일을 Aseprite로 그리는 도구 |
 | `play/CHANGES.md` | 풍차·항구·배, 섬 탐험, 등대 작업 메모 |
-| `new/` | [Phaser](https://phaser.io) 4로 새로 만드는 중인 판. `new/index.html`을 열면 돼요. `src/sim.js`가 규칙, `src/view.js`가 화면, `src/ground.js`가 땅과 바다, `src/season.js`가 단풍과 눈, `src/ui.js`가 버튼과 안내, `src/auto.js`가 자동, `src/sound.js`와 `src/music.js`가 소리와 음악이에요. [해 보기](https://l1ll2lll3.github.io/seaside/new/). 지금은 6장 「첫 겨울」까지예요(다리, 뗏목, 갈대섬·장터섬·바위섬, 풍차 방아와 전등, 사흘씩 도는 네 계절). 자연물과 건물 그림은 `tools/draw_art.py`가 그려요. 규칙 시험은 `node new/tools/test_sim.js` |
+| `new/` | [Phaser](https://phaser.io) 4로 새로 만드는 중인 판. `new/index.html`을 열면 돼요. `src/sim.js`가 규칙, `src/view.js`가 화면, `src/ground.js`가 땅과 바다, `src/season.js`가 단풍과 눈, `src/ui.js`가 버튼과 안내, `src/auto.js`가 자동, `src/sound.js`와 `src/music.js`가 소리와 음악이에요. [해 보기](https://l1ll2lll3.github.io/seaside/new/). 지금은 6장 「첫 겨울」까지예요(다리, 뗏목, 갈대섬·장터섬·바위섬, 풍차 방아와 전등, 닭과 염소, 당근 주스, 사흘씩 도는 네 계절). 자연물과 건물 그림은 `tools/draw_art.py`가 그려요. 규칙 시험은 `node new/tools/test_sim.js` |
 | `learn/` | 개선 전 원본 게임과, 이 게임으로 게임 만들기·테스트를 배우는 페이지 |
 | `docs/` | 게임 백과, 기획안, 베타 테스트 기록, 참고한 오픈 소스 |
 | `screenshots/` | 이 소개 글의 화면 |
