@@ -3,7 +3,7 @@
 (function (root) {
 'use strict';
 const S = root.SEA || require('./sim.js'), { N, GATHER, BUILD, FOLK, GOALS } = S;
-const RES = { log: '통나무', stone: '돌', food: '먹을거리' }, FROM = { log: 'chop', stone: 'mine', food: 'pick' };
+const RES = { log: '통나무', stone: '돌', food: '먹을거리', copper: '구리' }, FROM = { log: 'chop', stone: 'mine', food: 'pick' };
 const SAY = { chop: n => `나무 ${n}그루를 칠해요`, mine: n => `돌 ${n}곳을 칠해요`, pick: n => `열매 덤불 ${n}곳을 칠해요` };
 const jong = w => (w.charCodeAt(w.length - 1) - 0xac00) % 28 > 0, eul = w => w + (jong(w) ? '을' : '를');
 const wx = o => (o.i - o.j) * 16, wy = o => (o.i + o.j) * 8, far = (o, c) => Math.hypot(o.i - c[0], o.j - c[1]);
@@ -50,7 +50,7 @@ function build(s, F, kind, count, why, at) {        // 놓고, 모자란 재료�
 }
 function plan(s) {
   if (s.night) return wait('밤이라 쉬고 있어요', '아침이 되면 이어서 해요');
-  const me = s.people.find(p => p.st !== 'aboard' && s.isle(p) === 'home'), G = GOALS[s.goal], T = s.trip, F = me ? reachMap(s, me) : null; if (G && (T || G.sail || G.cut)) { const a = trip(s, G, T); if (a && (a.type !== 'wait' || !me)) return a; const b = me && !(T && T.phase === 'board') ? chores(s, F) : null; if (b && a) b.quiet = a; return b || a || wait('마을을 돌보고 있어요', G.title); }
+  const me = s.people.find(p => p.st !== 'aboard' && s.isle(p) === 'home'), G = GOALS[s.goal], T = s.trip, F = me ? reachMap(s, me) : null; if (T || G && (G.sail || G.cut || G.at)) { const a = trip(s, G, T, F); if (a && (a.type !== 'wait' || !me)) return a; const b = me && !(T && T.phase === 'board') ? chores(s, F) : null; if (b && a) b.quiet = a; return b || a || wait('마을을 돌보고 있어요', '다음 일을 기다려요'); }
   if (!me) return wait('바다를 건너고 있어요', '마을 사람들은 하던 일을 계속해요');
   const eat = s.people.length * S.EAT, short = eat + 2 - s.res.food; if (s.goal > 2 && short > 0) { const g = gather(s, F, 'food', short, `저녁에 먹을거리 ${eat}개가 필요해요`); if (g) return g; }
   if (!G) return tend(s, F);
@@ -60,22 +60,36 @@ function plan(s) {
   return gather(s, F, r, (need - have) * each, `할 일: ${G.title}`) || wait('맡긴 일을 하고 있어요', `${G.title} ${Math.min(have, need)}/${need}`);
 }
 // 바다 건너의 일: 떠나고, 갈대를 베어 길을 내고, 함께 돌아와요
-function trip(s, G, T) {
-  if (T) return wait(T.phase === 'board' ? '뗏목에 타고 있어요' : T.to === 'home' ? '함께 집으로 가고 있어요' : '갈대섬으로 가고 있어요', '마을 사람들은 하던 일을 계속해요', s.raft());
+function trip(s, G, T, F0) {
+  if (T) return wait(T.phase === 'load' ? (s.seaDay('market') ? '뗏목에 짐을 싣고 있어요' : '아침이 되면 장터로 떠나요') : T.phase === 'deal' ? '장터에서 바꾸고 있어요' : T.phase === 'board' ? '뗏목에 타고 있어요' : T.to === 'home' ? '집으로 가고 있어요' : `${S.ISLES[T.to]}으로 가고 있어요`, '마을 사람들은 하던 일을 계속해요', s.raft());
   const go = (to, what) => { const why = s.canSail(to); return why ? wait('떠날 때를 기다려요', why) : { type: 'sail', to, o: s.raft(), what, why: `할 일: ${G.title}` }; };
-  if (G.sail) return go(G.sail, G.sail === 'home' ? '함께 집으로 떠나요' : '갈대섬으로 떠나요');
-  const o = s.obj.find(o => o.kind === G.find), p = o && s.people.find(p => s.isle(p) === S.isleAt(o.i, o.j) && p.st !== 'aboard'); if (!o) return null; if (!p) return go(S.isleAt(o.i, o.j), '갈대섬으로 떠나요');
-  if (o.mark) return wait('꽃님을 데리러 가고 있어요', '가장 가까운 사람이 가요', o); const F = reachMap(s, p); if (canGo(s, F, o)) return { type: 'find', o, what: '부르는 사람을 눌러요', why: '이제 길이 트였어요' };
-  if (s.obj.some(q => q.kind === G.cut && q.mark)) return wait('갈대를 베고 있어요', '길을 내는 중이에요', p);
-  const K = s.obj.filter(q => q.kind === G.cut); for (const q of K) q.mark = true; const H = s.flood(Math.round(p.i), Math.round(p.j), true); for (const q of K) q.mark = false;        // 갈대를 베면 가장 가까운 길
-  const e = s.sides(o).filter(([i, j]) => H.D[i * N + j] < 1e8).sort((a, b) => H.D[a[0] * N + a[1]] - H.D[b[0] * N + b[1]])[0]; if (!e) return wait('길을 찾고 있어요', G.title); const W = s.pathTo(H, e[0], e[1]), list = [...new Set(W.flatMap(([i, j], k) => k ? [[i, j], [W[k - 1][0], j], [i, W[k - 1][1]]] : [[i, j]]).map(([i, j]) => s.at(i, j)))].filter(q => q && q.kind === G.cut);        // 비스듬히 지날 때는 양옆도 비어야 해요
-  return { type: 'mark', tool: 'chop', list, what: `갈대 ${list.length}곳을 베어요`, why: '갈대가 길을 막고 있어요' };
+  const f = s.raft(); if (!f) return null; if (f.at === 'home' && f.cargo && (G.sail || G.cut || G.at)) return wait('싣고 온 짐을 내리고 있어요', '다 내리면 떠나요', f);
+  if (G.deal) { const why = s.canSail('market'); if (why) return wait('떠날 때를 기다려요', why); if (s.dealMax('stone') > 0) return { type: 'deal', id: 'stone', n: Math.min(2, s.dealMax('stone')), o: f, what: '남는 먹을거리를 장터로 보내요', why: '돌과 바꿔 와요' }; const g = F0 && gather(s, F0, 'food', 22 + s.people.length * S.EAT - s.res.food, '장터에 가져갈 먹을거리가 더 필요해요'); return g || wait('먹을거리를 모으고 있어요', '당근이 자라면 장터에 가요'); }
+  if (G.sail) return go(G.sail, G.sail === 'home' ? '함께 집으로 떠나요' : `${S.ISLES[G.sail]}으로 떠나요`);
+  if (G.at) {                                   // 섬에서 캐 오기: 구리와, 가는 김에 바위도
+    const p = s.people.find(p => s.isle(p) === G.at && p.st !== 'aboard'); if (!p) return go(G.at, `${S.ISLES[G.at]}으로 떠나요`); if (s.obj.some(q => q.mark && !q.stuck && S.isleAt(q.i, q.j) === G.at)) return wait('구리를 캐고 있어요', '캔 것은 뗏목에 실어요', p);
+    const F = reachMap(s, p), near = k => s.obj.filter(q => q.kind === k && S.isleAt(q.i, q.j) === G.at && !q.mark && canGo(s, F, q)).sort((a, b) => far(a, [p.i, p.j]) - far(b, [p.i, p.j])), L = near('copper').slice(0, 3); if (L.length) return { type: 'mark', tool: 'mine', list: L.concat(near('rock').filter(q => far(q, [L[0].i, L[0].j]) < 5).slice(0, 2)), what: `구리 바위 ${L.length}곳을 캐요`, why: `할 일: ${G.title}` };
+    return clearTo(s, p, s.obj.filter(q => q.kind === 'copper' && S.isleAt(q.i, q.j) === G.at).sort((a, b) => far(a, [p.i, p.j]) - far(b, [p.i, p.j]))[0]) || wait('길을 찾고 있어요', G.title);
+  }
+  const o = s.obj.find(o => o.kind === G.find), p = o && s.people.find(p => s.isle(p) === S.isleAt(o.i, o.j) && p.st !== 'aboard'); if (!o) return null; if (!p) return go(S.isleAt(o.i, o.j), `${S.ISLES[S.isleAt(o.i, o.j)]}으로 떠나요`);
+  if (o.mark) return wait(`${FOLK[o.kind].name}${jong(FOLK[o.kind].name) ? '을' : '를'} 데리러 가고 있어요`, '가장 가까운 사람이 가요', o); const F = reachMap(s, p); if (canGo(s, F, o)) return { type: 'find', o, what: '부르는 사람을 눌러요', why: '이제 길이 트였어요' };
+  if (s.obj.some(q => q.kind === G.cut && q.mark)) return wait(G.cut === 'reed' ? '갈대를 베고 있어요' : '돌무더기를 치우고 있어요', '길을 내는 중이에요', p);
+  return clearTo(s, p, o) || wait('길을 찾고 있어요', G.title);
+}
+// 막는 것을 치우면 가장 가까운 길을 찾아, 치울 것을 골라요
+function clearTo(s, p, o) {
+  if (!o) return null; const K = s.obj.filter(q => GATHER[q.kind] && q.kind !== 'bush' && q !== o && !q.mark && S.isleAt(q.i, q.j) === S.isleAt(o.i, o.j)); for (const q of K) q.mark = true; const H = s.flood(Math.round(p.i), Math.round(p.j), true); for (const q of K) q.mark = false;
+  const e = s.sides(o).filter(([i, j]) => i >= 0 && j >= 0 && i < N && j < N && H.D[i * N + j] < 1e8).sort((a, b) => H.D[a[0] * N + a[1]] - H.D[b[0] * N + b[1]])[0]; if (!e) return null; const W = s.pathTo(H, e[0], e[1]), list = [...new Set(W.flatMap(([i, j], k) => k ? [[i, j], [W[k - 1][0], j], [i, W[k - 1][1]]] : [[i, j]]).map(([i, j]) => s.at(i, j)))].filter(q => K.includes(q));        // 비스듬히 지날 때는 양옆도 비어야 해요
+  return list.length ? { type: 'mark', tool: S.toolOf(list[0]), list, what: list.every(q => q.kind === 'reed') ? `갈대 ${list.length}곳을 베어요` : `길을 막는 ${list.length}곳을 치워요`, why: list[0].kind === 'reed' ? '갈대가 길을 막고 있어요' : '돌이 길을 막고 있어요' } : null;
 }
 // 떠나 있는 동안 마을이 할 일: 다음에 쓸 재료를 모아 두기
 function chores(s, F) { let a; const eat = s.people.length * S.EAT + 2 - s.res.food; if (eat > 0 && (a = gather(s, F, 'food', eat, '저녁에 먹을거리가 필요해요'))) return a; for (const r of ['log', 'stone']) { const m = Math.min(r === 'log' ? 34 : 24, s.cap()) - s.res[r]; if (m > 0 && (a = gather(s, F, r, Math.min(m, 8), '남은 사람들이 재료를 모아 둬요'))) return a; } return null; }
 function tend(s, F) {                           // 풍차 뒤: 섬을 넉넉하게 가꿔요
   const gone = k => (s.razed && s.razed[k]) || 0, nights = Math.ceil(s.people.length / 2) - gone('hut'); let a;        // 직접 헌 것은 다시 짓지 않아요
   if ((a = build(s, F, 'hut', nights, '모두 오두막에서 푹 자면 일이 빨라요'))) return a;
+  { const f = s.raft(), c = s.cap(); if (f && f.at === 'home' && !f.cargo && !s.canSail('market') && s.seaDay('market')) { const D = (id, n, what, why) => ({ type: 'deal', id, n: Math.min(n, s.dealMax(id)), o: f, what, why });       // 남는 것은 장터로
+    if (!s.got.deco && s.dealMax('deco') && s.res.food > 70) return D('deco', 1, '꽃밭과 울타리를 바꿔 와요', '마을을 꾸밀 수 있어요'); if (s.res.food > c * .6 && s.res.stone < c * .35 && s.dealMax('stone') > 1) return D('stone', 6, '남는 먹을거리를 장터로 보내요', '돌과 바꿔 와요'); if (s.res.food > c * .75 && s.res.log < c * .35 && s.dealMax('log') > 1) return D('log', 6, '남는 먹을거리를 장터로 보내요', '통나무와 바꿔 와요'); } }
+  if (s.got.deco && (a = build(s, F, 'bed', 6, '마을을 꾸며요'))) return a;
   // 두 번째 창고는 남은 나무 가까이에: 먼 길을 덜 다녀요
   { const T = s.obj.filter(o => GATHER[o.kind] && GATHER[o.kind].tool === 'chop').sort((p, q) => far(p, s.home()) - far(q, s.home())).slice(0, 16), at = T.length ? [T.reduce((n, o) => n + o.i, 0) / T.length, T.reduce((n, o) => n + o.j, 0) / T.length] : null; if (at && (a = build(s, F, 'store', 2 - gone('store'), '숲 가까이에 창고가 있으면 덜 걸어요', at))) return a; }
   if ((a = build(s, F, 'field', 12, '당근을 넉넉히 길러요'))) return a;
@@ -84,7 +98,8 @@ function tend(s, F) {                           // 풍차 뒤: 섬을 넉넉하�
   return s.obj.some(o => o.mark) ? wait('창고를 채우고 있어요', '맡긴 일을 하는 중이에요') : wait('섬이 넉넉해요', '모두 느긋하게 지내요');
 }
 function apply(s, a) {                          // 정한 일을 규칙에 전해요. 그사이 바뀐 것은 건너뛰어요
-  if (a.type === 'mark') return s.mark(a.list.filter(o => s.obj.includes(o) && s.canMark(o, a.tool))) > 0;
+  if (a.type === 'mark') return s.mark(a.list.filter(o => s.obj.includes(o) && s.canMark(o, S.toolOf(o)))) > 0;
+  if (a.type === 'deal') return s.trade(a.id, a.n);
   if (a.type === 'erase') return s.erase(a.list.filter(o => s.obj.includes(o))) > 0;
   if (a.type === 'sail') return s.sail(a.to);
   if (a.type === 'find') return s.obj.includes(a.o) && s.find(a.o);
@@ -119,7 +134,7 @@ root.AUTO = {
   draw(v, g) {                                  // 손이 끄는 네모, 놓일 자리. 돌려주는 값은 손의 자리
     const a = this.act; if (!a || a.done || this.t < .55) return null; const k = Math.min(1, (this.t - .55) / 1), e = Phaser.Math.Easing.Sine.InOut(k), P = this.spots(a), tall = a.tool === 'chop' ? 30 : 10;
     if (a.type === 'place') { v.ghost(g, a.kind, a.i, a.j); return [P[0][0] + (1 - e) * 46, P[0][1] + (1 - e) * 34]; }
-    if (a.type === 'find' || a.type === 'sail') return [P[0][0] + (1 - e) * 46, P[0][1] - 10 + (1 - e) * 34];
+    if (a.type === 'find' || a.type === 'sail' || a.type === 'deal') return [P[0][0] + (1 - e) * 46, P[0][1] - 10 + (1 - e) * 34];
     const X = P.map(p => p[0]), Y = P.map(p => p[1]), x0 = Math.min(...X) - 15, y0 = Math.min(...Y) - (a.type === 'field' ? 8 : tall), x1 = Math.max(...X) + 15, y1 = Math.max(...Y) + 8, x = x0 + (x1 - x0) * e, y = y0 + (y1 - y0) * e;
     if (a.type === 'field') { const n = Math.ceil(a.tiles.length * e); a.tiles.slice(0, n).forEach(([i, j]) => v.dia(g, i, j, 1, 0x9fe07a, .45, .8)); const p = P[Math.max(0, n - 1)]; return p; }
     const col = VIEW.COL[a.type === 'erase' ? 'erase' : a.tool]; g.fillStyle(col, .16); g.fillRect(x0, y0, x - x0, y - y0); g.lineStyle(1, col, 1); g.strokeRect(x0, y0, x - x0, y - y0);

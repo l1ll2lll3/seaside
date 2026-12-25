@@ -1,8 +1,8 @@
 // 바닷가 섬 새 판 — 땅과 바다: 규칙의 칸(0~43)을 읽어, 점 하나씩 부드러운 해안과 풀밭으로 칠해요
 (function () {
 'use strict';
-const { HOME, REED, WATER, GRASS, FLOWER, SAND, DIRT, TILL } = SEA, HW = 16, HH = 8, PAD = 96, CLIFF = 4;
-const AREA = { home: [0, 0, HOME], reed: [REED.i - 12, REED.j - 12, 24] };      // 섬마다 칠하는 칸 [i, j, 크기]
+const { HOME, REED, FAR, WATER, GRASS, FLOWER, SAND, DIRT, TILL } = SEA, HW = 16, HH = 8, PAD = 96, CLIFF = 4;
+const AREA = { home: [0, 0, HOME], reed: [REED.i - 12, REED.j - 12, 24], rock: [FAR.rock.i - 12, FAR.rock.j - 12, 24], market: [FAR.market.i - 10, FAR.market.j - 10, 20] };      // 섬마다 칠하는 칸 [i, j, 크기]
 let W, H, OX, OY;                                // 지금 칠하는 섬의 크기와 왼쪽 위 자리 (use()가 바꿔요)
 const hex = s => [parseInt(s.slice(1, 3), 16), parseInt(s.slice(3, 5), 16), parseInt(s.slice(5, 7), 16)];
 const G = ['#5f9a3c', '#6ca743', '#79b34a', '#88bf53'].map(hex), GF = ['#4c8440', '#589144', '#679f47', '#77ac4c'].map(hex), GH = ['#7d9c46', '#8caa4d', '#9ab654', '#aac160'].map(hex);   // 들판, 숲, 언덕

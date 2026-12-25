@@ -136,6 +136,45 @@ save('rock', [
     rock([([(3, 19), (4, 13), (9, 9), (14, 13), (13, 21), (6, 21)], .60), ([(9, 9), (17, 6), (25, 11), (14, 13)], .84), ([(14, 13), (25, 11), (27, 18), (22, 21), (13, 21)], .27)], (6, 10), 5),
     rock([([(2, 20), (2, 15), (6, 11), (10, 15), (9, 21)], .55), ([(6, 11), (11, 10), (12, 15), (10, 15)], .82), ([(9, 21), (10, 9), (15, 3), (18, 9), (18, 21)], .60), ([(15, 3), (21, 5), (24, 11), (18, 9)], .84), ([(18, 9), (24, 11), (27, 19), (23, 21), (18, 21)], .24)], (19, 23), 9),
 ])
+ROCKS = [
+    [([(2, 19), (3, 11), (8, 5), (12, 11), (11, 21), (5, 21)], .58), ([(8, 5), (16, 3), (23, 7), (18, 12), (12, 11)], .84), ([(12, 11), (18, 12), (19, 21), (11, 21)], .44), ([(18, 12), (23, 7), (28, 13), (27, 19), (19, 21)], .22)],
+    [([(2, 20), (2, 15), (6, 11), (10, 15), (9, 21)], .55), ([(6, 11), (11, 10), (12, 15), (10, 15)], .82), ([(9, 21), (10, 9), (15, 3), (18, 9), (18, 21)], .60), ([(15, 3), (21, 5), (24, 11), (18, 9)], .84), ([(18, 9), (24, 11), (27, 19), (23, 21), (18, 21)], .24)],
+]
+def copper(k):                                                 # 구리 바위: 회색 바위에 푸른 녹과 주황 줄
+    p = rock(ROCKS[k % 2], (99, 99), 20 + k); V = [[(6, 14), (8, 13), (9, 14), (11, 15), (12, 14)], [(14, 7), (16, 8), (18, 7), (19, 8)], [(15, 15), (16, 16), (18, 16)], [(22, 14), (23, 13), (24, 15)]] if k % 2 == 0 else [[(12, 9), (13, 11), (14, 12), (13, 14)], [(16, 14), (17, 16), (15, 17)], [(4, 16), (6, 17), (7, 16)], [(21, 12), (22, 14), (23, 15)]]
+    for L in V:
+        for n, (x, y) in enumerate(L):
+            if (x, y) in p.d: p.set(x, y, ['#4fd0a5', '#f08a45', '#2f9c86'][n % 3]); p.set(x + 1, y, ['#2f9c86', '#c65f2a', '#4fd0a5'][n % 3]); p.set(x, y + 1, '#c65f2a' if n % 2 else '#26776c')
+    return p
+save('copper', [copper(0), copper(1)])
+def rubble(L, seed):
+    p = Pic(30, 23, 15, 17)
+    for cx, cy, r in L:
+        for y in range(23):
+            for x in range(30):
+                dx, dy = (x + .5 - cx) / r, (y + .5 - cy) / (r * .8)
+                if dx * dx + dy * dy < 1 and abs(dx) + abs(dy) < 1.24: p.set(x, y, pick(STONE, .54 - dx * .24 - dy * .40 + (noise(x / 2, y / 2, seed) - .5) * .16))
+    p.outline('#2f2b3c'); return p
+save('rubble', [rubble([(15, 8, 5), (8, 14, 6), (21, 14, 6.4), (14, 17, 5)], 1), rubble([(11, 9, 5.500), (19, 11, 5), (7, 16, 5), (22, 17, 5), (14, 17, 5.500)], 2)])
+def cave():                                                    # 무너진 굴: 바위 언덕에 검은 입구
+    p = Pic(84, 66, 42, 46); H = [(4, 58), (6, 38), (14, 22), (26, 10), (42, 5), (57, 9), (70, 22), (78, 38), (80, 58), (60, 62), (24, 62)]
+    def f(x, y): n = noise(x / 9, y / 7, 3) * .5 + noise(x / 3.500, y / 3, 4) * .18; return pick(STONE, .86 - x / 84 * .62 - y / 66 * .22 + (n - .34) * .8)
+    p.poly(H, f)
+    for x in range(84):                                       # 이끼
+        ys = [y for y in range(66) if (x, y) in p.d]
+        if ys and 12 < x < 74:
+            for k in range(2 + int(noise(x / 4, 2, 9) * 5)): p.set(x, min(ys) + k, ['#8ab845', '#5f963c', '#40733a'][min(2, k // 2)])
+    for y in range(66):
+        for x in range(84):
+            dx, dy = (x - 40) / 15, (y - 62) / 30
+            if dx * dx + dy * dy < 1 and y < 62: p.set(x, y, '#17131f' if dx * dx + dy * dy < .78 else '#332c40')
+    for x, y, w in [(26, 30, 28)]:                              # 버팀목
+        for a in range(w):
+            for d in range(4): p.set(x + a, y + d + (a // 9), WOOD[3 - d // 2])
+        for d in range(28):
+            for a in range(4): p.set(x + a, y + d + 3, WOOD[3 - a // 2]); p.set(x + w - 4 + a, y + d + 5, WOOD[2 - a // 2])
+    p.outline('#2f2b3c'); return p
+save('cave', [cave()])
 def pebble(L, seed):
     p = Pic(20, 11, 10, 7)
     for cx, cy, a, b in L:
@@ -292,6 +331,40 @@ def yard(l, st, f):                                             # 짐터: 널빤
         p.put(['.rrgr..', 'rrrrror', 'wwwwwww', 'bWbWbWb', 'wbwbwbw', '.bbbbb.'], x - 3, y - 4, {'r': '#e5404b', 'o': '#ff8b2e', 'g': '#5f963c', 'w': '#d5a468', 'W': '#b9824e', 'b': '#7a4c30'})
     p.outline(); return p
 save('yard', [yard(l, st, f) for l in range(4) for st in range(3) for f in range(3)])
+def stall():                                                   # 장터 가게: 줄무늬 차양, 좌판, 그리고 장수
+    p = House(80, 92, 40, 68); w = .86; p.poly(p.pts([(-w, -w, 1), (w, -w, 1), (w, w, 1), (-w, w, 1)]), lambda x, y: pick(WOOD, .56 if (x + 2 * y) % 10 > 1 else .34))
+    for u, v in [(-w, -w), (w, -w)]: p.post(u, v, 0, 46, 3, 3)
+    x, y = p.at(-.25, .12, 0); x, y = round(x), round(y)            # 장수: 초록 두건
+    p.put(['..gggg..', '.gGGGGg.', '.gGGGGg.', '.sesses.', '.ssssss.', '..ssss..', '.pppppp.', 'pppwwppp', 'pppwwppp', 's.pwwp.s', '..pppp..', '..pppp..', '..kkkk..', '..k..k..'], x - 4, y - 24, {'g': '#2f8f6b', 'G': '#49b588', 's': '#f2c49b', 'e': '#2a1f2d', 'p': '#8a4f9e', 'w': '#f0e2c0', 'k': '#5a3a2a'})
+    p.face((-w, w, 0), (w, w, 0), (-w, w, 11), lambda a, b: pick(WOOD, .60 if int(a * 10) % 2 else .74)); p.face((w, w, 0), (w, .2, 0), (w, w, 11), lambda a, b: pick(WOOD, .30)); p.poly(p.pts([(-w, .2, 11), (w, .2, 11), (w, w, 11), (-w, w, 11)]), WOOD[4])
+    for u, c, d in [(-.62, '#e5404b', '#a82440'), (-.30, '#ff8b2e', '#d65f1c'), (.02, '#f7e4a0', '#d3a64c'), (.34, '#8fcb52', '#4f9a3f'), (.64, '#b4b4c0', '#6c6b7d')]:
+        X, Y = p.at(u, .52, 11); X, Y = round(X), round(Y)
+        for a, b in [(-2, 0), (0, -1), (2, 0), (0, 1), (-1, -2), (1, -2)]: p.set(X + a, Y + b, c); p.set(X + a + 1, Y + b, c); p.set(X + a, Y + b + 1, d)
+    for u, v in [(-w, w), (w, w)]: p.post(u, v, 0, 40, 3, 4)
+    def awn(a, b): return ('#d9573f' if int(a * 8) % 2 else '#fbf3dc') if b > .10 else ('#a83a33' if int(a * 8) % 2 else '#d9c69c')
+    p.face((-1.02, 1.12, 40), (1.02, 1.12, 40), (-1.02, -.75, 48), awn); p.poly(p.pts([(1.02, 1.12, 40), (1.02, -.75, 48), (1.02, -.75, 44), (1.02, 1.12, 36)]), '#a83a33')
+    p.outline(); return p
+save('stall', [stall()])
+def bed(k):                                                    # 꽃밭
+    p = Pic(34, 24, 17, 15)
+    for y in range(24):
+        for x in range(34):
+            if abs(x - 16.500) / 14 + abs(y - 14) / 7 < 1: p.set(x, y, ['#58331f', '#734629'][(x + 2 * y) % 5 > 1])
+    C = [('#f58aa0', '#ffe9a8'), ('#ffd34f', '#d98c1f'), ('#a99be8', '#fff0b0'), ('#ffffff', '#ffd45c'), ('#ff6f61', '#ffe9a8')]
+    for n, (x, y) in enumerate([(16, 9), (11, 11), (21, 11), (6, 13), (16, 13), (26, 13), (11, 15), (21, 15), (16, 18)]):
+        c, m = C[(n * 2 + k) % 5]; p.set(x, y + 2, '#3f7d3a'); p.set(x, y + 3, '#2f6b3a'); p.set(x - 1, y + 3, '#4f9a3f')
+        for a, b in [(0, -1), (-1, 0), (1, 0), (0, 1)]: p.set(x + a, y + b, c)
+        p.set(x, y, m)
+    p.outline('#3a2a20'); return p
+save('bed', [bed(0), bed(1), bed(3)])
+def fence(mask):                                               # 울타리: 이웃 울타리 쪽으로 가로대가 이어져요 (1 +i, 2 -i, 4 +j, 8 -j)
+    p = House(40, 34, 20, 22)
+    for bit, u, v in [(2, -.5, 0), (8, 0, -.5), (1, .5, 0), (4, 0, .5)]:
+        if mask & bit:
+            for z in (5, 10):
+                A, B = p.at(0, 0, z), p.at(u * 1.04, v * 1.04, z); p.line(A[0], A[1], B[0], B[1], WOOD[4 if bit in (1, 2) else 3]); p.line(A[0], A[1] + 1, B[0], B[1] + 1, WOOD[2])
+    p.post(0, 0, 0, 14, 3, 4); x, y = p.at(0, 0, 0); p.set(round(x) - 1, round(y) - 15, WOOD[4]); p.outline(); return p
+save('fence', [fence(m) for m in range(16)])
 def pier(stage):
     p = House(42, 40, 21, 20); s = .56; z = 5
     for u, v in [(-s, -s), (s, -s), (-s, s), (s, s)] + ([(0, s), (s, 0)] if stage else []):
@@ -398,6 +471,7 @@ def icons():
     pk = Pic(16, 16, 8, 8); pk.put([
         '................', '...kkkkkkk......', '..kwwsssSSkk....', '...kkkssSSSSk...', '......kblSSSSk..', '......kbbkSSSSk.', '.....kblk.kSSSk.', '.....kbbk..kSSk.',
         '....kblk...kSSk.', '....kbbk....kSk.', '...kblk.....kSk.', '...kbbk......k..', '..kblk..........', '..kBBk..........', '...kk...........', '................'], 0, 0, P)
-    return [axe, pk]
+    cu = Pic(16, 16, 8, 8); cu.put(['................', '................', '.....kkkkk......', '...kkoOOoskk....', '..koOoogGoosk...', '..kOoooGgoossk..', '.koooogoooosSk..', '.kogGooooossSk..', '.koGgoooosssSk..', '..kooooossgSSk..', '..kssoossgGSk...', '...kkssssSkk....', '.....kkkkk......', '................', '................', '................'], 1, 0, {'k': INK, 'O': '#ffc08a', 'o': '#f08a45', 's': '#c65f2a', 'S': '#8f3f20', 'g': '#4fd0a5', 'G': '#2f9c86'})
+    return [axe, pk, cu]
 save('tools', icons())
 json.dump(META, open(os.path.join(OUT, 'meta.json'), 'w'), indent=1); print({k: (v['w'], v['h'], v['n']) for k, v in META.items()})
