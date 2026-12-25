@@ -303,7 +303,7 @@ class Sim {
       if (FOLK[o.kind]) { if (o.mark && !n) J.push([o, 'find', -60]); }
       else if (G) { if (o.mark && !n && !full(Object.keys(G.gives)[0])) J.push([o, G.tool, 60]); }
       else if (B && !o.done) { if (n < B.crew && (o.paid || (waiting && !this.lacks(o)))) J.push([o, 'build', o.kind === 'field' ? 40 : 0]); else if (!o.paid && !n && B.cost.log && this.lacks(o)) waiting = o.kind === 'mill' ? waiting : false; }   // 먼저 놓은 터가 재료를 먼저 써요
-      else if (o.kind === 'field') { if (o.ripe && !n && !full(o.crop === 'wheat' ? 'wheat' : 'food')) J.push([o, 'reap', o.mark ? -40 : 20]); }
+      else if (o.kind === 'field') { const k = o.crop === 'wheat' ? 'wheat' : 'food'; if (o.ripe && !n && !full(k) && (o.mark || !this.loading(k))) J.push([o, 'reap', o.mark ? -40 : 20]); }
       else if (o.kind === 'raft') { if (o.at === 'home' && this.trip && this.trip.phase === 'load' && n < 5) { const k = Object.keys(this.trip.deal.give).find(k => this.toPack(k) > 0 && this.res[k] > 0), d = k && this.packAt(o); if (d) J.push([d, 'pack', -30]); } if (o.at === 'home' && n < 4 && !this.trip && this.canUnload()) J.push([o, 'fetch', 0]); }
       else if (o.kind === 'dock') { const w = this.wantFish(); if (!n && (w || !full('food'))) J.push([o, 'fish', w ? 220 : 900]); }
     }
@@ -411,6 +411,8 @@ class Sim {
     this.release(f); this.trip = { to: 'market', phase: 'load', crew: this.crewFor('market').map(p => p.id), t: 0, deal: { id, give: mul(D.give), get: mul(D.get) } }; this.wake(); this.ev('load', { deal: this.trip.deal }); return true;
   }
   // 싣고 온 것 가운데 창고에 자리가 있어 내릴 수 있는 것이 있나. 자리가 없으면 실은 채로 떠나도 돼요
+  // 뗏목에 싣는 동안에는 창고에 넉넉히 있는 것을 또 거두지 않고, 모두 싣기부터 해요
+  loading(k) { const T = this.trip; return !!T && T.phase === 'load' && !!T.deal.give[k] && this.res[k] >= Math.max(1, this.toPack(k)); }
   canUnload() { const f = this.raft(); return !!f && !!f.cargo && Object.keys(f.cargo).some(k => !this.full(k)); }
   owned(k) { const f = this.raft(); return (this.res[k] || 0) + (f && f.cargo && f.cargo[k] || 0); }
   stopLoad() { const T = this.trip, f = this.raft(); if (!T || T.phase !== 'load') return false; this.trip = null; for (const p of this.people) if (p.carry && p.carry.to === 'raft') { delete p.carry.to; this.free(p); } this.wake(); return !!f; }          // 그만두면 실은 짐은 다시 내려요
