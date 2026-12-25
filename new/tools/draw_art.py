@@ -310,6 +310,54 @@ def pier(stage):
     return p
 save('pier', [pier(0), pier(1)])
 
+def bridge(way, done):                                         # 다리 한 칸: way는 건너는 방향
+    p = House(42, 34, 21, 18); s, z = .5, 3; a, b = (.5, .34) if way == 'i' else (.34, .5)
+    for u, v in [(-a, -b), (a, -b), (-a, b), (a, b)]:
+        x, y = p.at(u * .9, v * .9, 0); x, y = round(x), round(y)
+        for d in range(-4 if done else -8, 5): p.set(x - 1, y + d, BARK[2]); p.set(x, y + d, BARK[1])
+    if done:
+        p.face((-a, b, 0), (a, b, 0), (-a, b, z), lambda q, w: pick(WOOD, .42)); p.face((a, b, 0), (a, -b, 0), (a, b, z), lambda q, w: pick(WOOD, .16))
+        def deck(q, w): t = (q if way == 'i' else w) * 5; return pick(WOOD, (.72 if int(t) % 2 else .84) - (.38 if t % 1 < .2 else 0) + (noise(int(t) * 5, (w if way == 'i' else q) * 6, 4) - .5) * .2)
+        p.face((-a, -b, z), (a, -b, z), (-a, b, z), deck)
+    p.outline(); return p
+save('bridge', [bridge('i', 0), bridge('i', 1), bridge('j', 0), bridge('j', 1)])
+
+def raft(stage):                                               # 뗏목: 통나무를 나란히 엮고 돛을 달아요. 0 엮는 중, 1 대어 둠, 2 돛을 편 모습
+    p = House(62, 76, 31, 58); s = .84; n = 6
+    for k in range(n if stage else 3):
+        v = -s + (k + .5) * 2 * s / n; r = s / n * 1.02
+        p.face((-s, v + r, -1), (s, v + r, -1), (-s, v + r, 4), lambda a, b: pick(BARK, .30 + b * .5)); p.face((-s, v - r, 4), (s, v - r, 4), (-s, v + r, 4), lambda a, b, k=k: pick(BARK, .95 - b * .55 + (noise(a * 9, k * 7, 5) - .5) * .3))
+        x, y = p.at(s, v, 1.5); p.put(['.oo.', 'oiio', 'oiio', '.oo.'], round(x) - 2, round(y) - 2, {'o': '#a8713f', 'i': '#edcf9b'})
+    if stage:
+        for u in (-.55, .5):                                      # 밧줄
+            A, B = p.at(u, -s, 5), p.at(u, s, 5); p.line(*A, *B, '#e9d2a0'); p.line(A[0], A[1] + 1, B[0], B[1] + 1, '#b79a63')
+        x, y = p.at(-.15, -.15, 4); x, y = round(x), round(y)
+        for d in range(50): p.set(x, y - d, BARK[3]); p.set(x + 1, y - d, BARK[1])
+        if stage == 1:
+            for d in range(24): 
+                for a in range(-2, 4): p.set(x + a, y - 20 - d, ['#f7ecd2', '#e6d4ac', '#c9b283'][(a + 2) // 2] if d % 6 else '#b79a63')
+        else:
+            for d in range(33):
+                w = 7 + round(9 * math.sin(math.pi * (d + 3) / 38))
+                for a in range(-w, w + 1): p.set(x + a + 1, y - 14 - d, pick(['#b9a27a', '#d9c69c', '#efe0bb', '#fbf3dc'], .80 - a / w * .34 + (noise(a / 4, d / 5, 8) - .5) * .2) if (d % 11) else '#d9573f')
+            for a in range(-15, 17): p.set(x + a, y - 48, BARK[2]); p.set(x + a, y - 13, BARK[2])
+        p.put(['rrrrr.', 'rRrrrr', 'rrrr..'], x + 2, y - 55 + 2, {'r': '#d9573f', 'R': '#a83a33'})
+    p.outline()
+    return p
+save('raft', [raft(0), raft(1), raft(2)])
+
+def reed(seed):                                                # 갈대: 키 큰 줄기와 부들
+    p = Pic(30, 42, 15, 37); rnd = random.Random(seed)
+    for k in range(15):
+        x0 = 15 + (k - 7) * 1.5 + rnd.uniform(-.6, .6); lean = rnd.uniform(-3.5, 3.5) + (k - 7) * .35; h = rnd.uniform(20, 34) - abs(k - 7) * .9; yb = 37 + (2 if k % 3 == 0 else 0) - abs(k - 7) * .25; c = [['#4c6b32', '#6f8f3f'], ['#6f8f3f', '#9cb552'], ['#8aa348', '#c3cf6d']][k % 3]
+        for d in range(int(h)):
+            t = d / h; x = x0 + lean * t * t; p.set(round(x), round(yb - d), c[1] if t > .45 else c[0])
+        if k % 3 == 1:
+            x, y = round(x0 + lean), round(yb - h)
+            for d in range(6): p.set(x, y - d + 2, '#7a4a28'); p.set(x + 1, y - d + 2, '#5a321f')
+            p.set(x, y - 4, '#c3cf6d')
+    p.outline('#26402c'); return p
+save('reed', [reed(2), reed(7), reed(13)])
 def wreck():                                                   # 모래에 반쯤 묻힌 조각배
     p = Pic(54, 38, 27, 26); L = 44; x0 = 4
     def rim(x): t = (x - x0) / L; return 15 - 9 * (1 - t) ** 3 - 2 * t + (0 if t < .74 else (t - .74) * 26 + (x % 3) * 1.500)
