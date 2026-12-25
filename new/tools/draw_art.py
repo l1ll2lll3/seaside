@@ -207,7 +207,17 @@ def plot():                                                    # 「짓기」 �
         for x in range(32):
             if abs(x - 15.5) / 15 + abs(y - 18) / 7.500 < 1: p.set(x, y, ['#58331f', '#734629', '#734629', '#8a5a3a'][int((x + 2 * y) % 8 / 2)])
     p.outline('#472818'); p.merge(q); return p
-save('crop', [crop(0), crop(1), crop(2), plot()])
+def wheat(stage):
+    p = Pic(32, 30, 16, 21); K = [['l.l.l', 'g.g.g', '.ggg.', '.dgd.'], ['.y.y.y.', 'yYyYyYy', '.Y.Y.Y.', '.w.w.w.', '.wwwww.', '..www..', '..wkw..']][stage]
+    for x, y in [(16, 15), (9, 18), (23, 18), (16, 21), (12, 17), (20, 17), (12, 20), (20, 20)]: p.put(K, x - len(K[0]) // 2, y - len(K) + 3, {'l': '#a9d662', 'g': '#6ca743', 'd': '#3f7d3c', 'y': '#fbe28a', 'Y': '#e9b93f', 'w': '#c9973a', 'k': '#8c5f2c'})
+    return p
+def wplot():
+    p = plot(); q = Pic(32, 30, 16, 21); q.d = {k: c for k, c in p.d.items() if c not in [rgb(x) for x in ('#2f6b3a', '#4f9a3f', '#8fcb52', '#ff8b2e', '#d65f1c', '#ffc06a', '#5a321f')]}
+    for y in range(30):
+        for x in range(32):
+            if abs(x - 15.5) / 15 + abs(y - 18) / 7.500 < 1 and (x, y) not in q.d: q.set(x, y, '#734629')
+    q.merge(wheat(1)); return q
+save('crop', [crop(0), crop(1), crop(2), plot(), wheat(0), wheat(1), wplot()])
 
 # ---------- 건물: u는 오른쪽 아래, v는 왼쪽 아래, z는 위 (한 칸 = 1, 높이는 픽셀) ----------
 class House(Pic):
@@ -472,6 +482,7 @@ def icons():
         '................', '...kkkkkkk......', '..kwwsssSSkk....', '...kkkssSSSSk...', '......kblSSSSk..', '......kbbkSSSSk.', '.....kblk.kSSSk.', '.....kbbk..kSSk.',
         '....kblk...kSSk.', '....kbbk....kSk.', '...kblk.....kSk.', '...kbbk......k..', '..kblk..........', '..kBBk..........', '...kk...........', '................'], 0, 0, P)
     cu = Pic(16, 16, 8, 8); cu.put(['................', '................', '.....kkkkk......', '...kkoOOoskk....', '..koOoogGoosk...', '..kOoooGgoossk..', '.koooogoooosSk..', '.kogGooooossSk..', '.koGgoooosssSk..', '..kooooossgSSk..', '..kssoossgGSk...', '...kkssssSkk....', '.....kkkkk......', '................', '................', '................'], 1, 0, {'k': INK, 'O': '#ffc08a', 'o': '#f08a45', 's': '#c65f2a', 'S': '#8f3f20', 'g': '#4fd0a5', 'G': '#2f9c86'})
-    return [axe, pk, cu]
+    w = Pic(16, 16, 8, 8); w.put(['................', '..k..k...k......', '.kYkkYk.kYk.....', '.kyYkyYkyYk.....', '..kyYyYyYk......', '..kyYkYkYyk.....', '...kYyYyYk......', '...kywywyk......', '....kwwwk.......', '....krrrk.......', '....kwwwk.......', '...kwkwkwk......', '...kwkwkwk......', '...k.k.k.k......', '................', '................'], 2, 1, {'k': INK, 'y': '#fbe28a', 'Y': '#e9b93f', 'w': '#c9973a', 'r': '#d9573f'})
+    return [axe, pk, cu, w]
 save('tools', icons())
 json.dump(META, open(os.path.join(OUT, 'meta.json'), 'w'), indent=1); print({k: (v['w'], v['h'], v['n']) for k, v in META.items()})
