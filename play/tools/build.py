@@ -1,7 +1,7 @@
 """Build the work-pose sheets and the sea tile with Aseprite and put them into the game.
 
   python3 build.py            draw any missing ase/*.aseprite (poses.lua), export each to sheets/*.png,
-                              put the sheets into ../바닷가 섬.html and write sheets/preview.html
+                              put the sheets into ../index.html and write sheets/preview.html
   python3 build.py --redraw   draw every ase/*.aseprite again from poses.lua (hand edits in them are lost)
   python3 build.py --no-inject  everything but changing the game file
 

@@ -2,7 +2,7 @@
 import re, base64, os, sys
 sys.path.insert(0, os.path.dirname(__file__))
 import png
-GAME = os.path.join(os.path.dirname(__file__), '..', '바닷가 섬.html')
+GAME = os.path.join(os.path.dirname(__file__), '..', 'index.html')
 def sheet(name, game=GAME):
     s = open(game, encoding='utf-8').read()
     m = re.search(r"\b" + name + r"\s*[:=]\s*\{\s*w: (\d+), h: (\d+), n: (\d+), ax: (-?\d+), ay: (-?\d+), src: '([A-Za-z0-9+/=]+)'", s)

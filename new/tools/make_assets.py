@@ -3,7 +3,7 @@
 사람·풍차·모닥불·등불·물건 그림은 개선판 게임 파일에서, 나머지는 draw_art.py가 그린 tools/art/에서 가져온다."""
 import re, json, os, base64
 HERE = os.path.dirname(os.path.abspath(__file__))
-SRC = os.path.join(HERE, '..', '..', '개선', '바닷가 섬.html')
+SRC = os.path.join(HERE, '..', '..', 'play', 'index.html')
 WANT = '''fire items pfront pback vfront vback lamp mill sails
 pchop pchopb pmine pmineb pfish pfishb pbuild pbuildb ptill ptillb vchop vchopb vmine vmineb vfish vfishb vbuild vbuildb'''.split()
 text = open(SRC, encoding='utf-8').read()
