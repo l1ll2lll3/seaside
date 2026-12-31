@@ -1,0 +1,77 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+// 바닷가 섬 — 사람. 머리, 몸통, 팔다리를 따로 움직여 걷고, 베고, 캐고, 낚고, 먹고, 자요. 자세는 늘 부드럽게 이어져요
+public class Folk
+{
+    enum St { Idle, Walk, Chop, Mine, Pick, Fish, Build, Till, Give, Cook, Eat, Sleep, Aboard, Find }
+    public struct Pose { public float lean, roll, y, headX, headY, lx, lz, rx, rz, ll, lr, wrist, lie; }
+    public class Body { public int id, look; public Vector3 pos, last; public float yaw, phase, still, cheer, seen; public bool fresh = true; internal Pose p; public int st; }
+    public readonly Dictionary<int, Body> all = new(); readonly World W; readonly Fx X; public readonly List<Vector3> spots = new(); public readonly Vector4[] feet = new Vector4[8]; public bool cooking; public Vector3 cookAt;
+    public Folk(World w, Fx x) { W = w; X = x; }
+    static Quaternion R(float x, float y = 0, float z = 0) => Quaternion.Euler(x, y, z);
+    static Matrix4x4 T(float x, float y, float z, Quaternion q) => Matrix4x4.TRS(new Vector3(x, y, z), q, Vector3.one);
+    static float Ease(float t) => t * t * (3 - 2 * t);
+    static float Swing(float q) => q < .14f ? 1 : q < .68f ? 1 - Ease((q - .14f) / .54f) : Mathf.Pow((q - .68f) / .32f, 2.4f);      // 내려친 채 잠깐, 천천히 들고, 빠르게 내려쳐요
+
+    public void Draw(float dt, Land land)
+    {
+        var F = Link.F; int n = Mathf.Min(20, (int)F[23]); float now = Time.time, rate = F[13]; spots.Clear(); cooking = false; for (int k = 0; k < 8; k++) feet[k] = Vector4.zero; int row = 0;
+        for (int k = 0; k < n; k++)
+        {
+            int q = 40 + k * 20, id = (int)F[q]; if (!all.TryGetValue(id, out var b)) all[id] = b = new Body { id = id, look = (int)F[q + 1] + 1, yaw = 135 }; b.seen = now; if (F[q + 4] < .5f) { b.fresh = true; continue; }
+            float i = F[q + 2], j = F[q + 3]; var st = (St)(int)F[q + 5]; float ph = F[q + 6]; var to = new Vector3(F[q + 7], 0, -F[q + 8]); bool has = F[q + 7] >= 0; int carry = (int)F[q + 9]; var at = new Vector3(i, 0, -j); float mood = F[q + 11];
+            if (st == St.Aboard) { Aboard(b, k, (int)F[q + 14], dt, ref row); continue; }
+            if (has) { var d = to - at; d.y = 0; at += st == St.Fish ? d * .75f : d.magnitude > 1.2f ? Vector3.zero : d * .16f; }
+            float hgt = land.H(at.x, -at.z); var on = W.At(Mathf.RoundToInt(at.x), Mathf.RoundToInt(-at.z)); if (on != null && on.done) hgt = on.kind switch { "bridge" => .08f, "dock" => .06f, "yard" => .07f, _ => hgt }; at.y = hgt;
+            if (b.fresh || (at - b.pos).sqrMagnitude > 4) { b.pos = at; b.last = at; b.fresh = false; } b.pos = Vector3.Lerp(b.pos, at, 1 - Mathf.Exp(-dt * (st == St.Walk ? 40 : 9))); var move = b.pos - b.last; move.y = 0; float went = move.magnitude; b.last = b.pos;
+            float face = b.yaw; if (st == St.Walk && went > .0008f) face = Mathf.Atan2(move.x, move.z) * Mathf.Rad2Deg; else if (has) { var d = to - b.pos; if (d.x * d.x + d.z * d.z > .01f) face = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg; } else if (st != St.Walk && b.st != (int)st) face = Mathf.Atan2(F[q + 15], -F[q + 16]) * Mathf.Rad2Deg; if (F[q + 17] > .5f && st != St.Walk) { var h = W.Hearth(); if (h is Vector3 f) face = Mathf.Atan2(f.x - b.pos.x, f.z - b.pos.z) * Mathf.Rad2Deg; }
+            if (st == St.Sleep && W.Hearth() is Vector3 hh && (hh - b.pos).sqrMagnitude < 12) face = Mathf.Atan2(hh.x - b.pos.x, hh.z - b.pos.z) * Mathf.Rad2Deg + 90; b.yaw = Mathf.LerpAngle(b.yaw, face, 1 - Mathf.Exp(-dt * 11)); if (b.st != (int)st) { b.st = (int)st; b.still = 0; } b.still += dt; if (st == St.Walk) { b.phase += went * 5.6f; land.Step(i, j, dt * rate); if (Random.value < dt * 2.2f * rate) X.Dust(b.pos, F[8] > .4f); } b.cheer = Mathf.Max(0, b.cheer - dt);
+
+            var P = new Pose(); float s = Mathf.Sin(b.phase), quick = 14; string tool = null; float seed = id * 1.7f;
+            switch (st)
+            {
+                case St.Walk: P.ll = s * 38; P.lr = -s * 38; P.lx = -s * 34; P.rx = s * 34; P.lz = P.rz = 8; P.y = Mathf.Abs(Mathf.Cos(b.phase)) * .035f; P.lean = mood > 0 ? 12 : 5; P.headX = mood > 0 ? 14 : 0; P.roll = s * 3; quick = 30; break;
+                case St.Chop: { float w = Swing(ph); P.lx = P.rx = Mathf.Lerp(-172, -62, w); P.lz = P.rz = -14; P.lean = Mathf.Lerp(-9, 24, w); P.wrist = Mathf.Lerp(-35, 66, w); P.ll = -14; P.lr = 14; P.y = -.02f * w; tool = "axe"; quick = 60; break; }
+                case St.Mine: { float w = Swing(ph); P.lx = P.rx = Mathf.Lerp(-178, -48, w); P.lz = P.rz = -14; P.lean = Mathf.Lerp(-10, 34, w); P.wrist = Mathf.Lerp(-30, 72, w); P.ll = -16; P.lr = 16; P.y = -.03f * w; tool = "pick"; quick = 60; break; }
+                case St.Till: { float w = Swing(ph); P.lx = P.rx = Mathf.Lerp(-138, -46, w); P.lz = P.rz = -12; P.lean = Mathf.Lerp(0, 36, w); P.wrist = Mathf.Lerp(-10, 62, w); P.ll = -14; P.lr = 14; tool = "hoe"; quick = 60; break; }
+                case St.Build: { float w = Swing(ph); P.rx = Mathf.Lerp(-150, -72, w); P.wrist = Mathf.Lerp(-40, 40, w); P.lx = -62; P.lz = -10; P.lean = Mathf.Lerp(2, 14, w); P.headX = 6; tool = "hammer"; quick = 60; break; }
+                case St.Pick: case St.Find: { float w = .5f + .5f * Mathf.Sin(ph * Mathf.PI * 2); P.lean = 34; P.lx = Mathf.Lerp(-52, -92, w); P.rx = Mathf.Lerp(-92, -52, w); P.lz = P.rz = -6; P.headX = -8; P.y = -.05f; P.ll = -10; P.lr = 10; quick = 24; break; }
+                case St.Fish: { bool pull = (int)F[q + 12] % 6 == 5; float w = pull ? Ease(Mathf.Clamp01(ph * 1.4f)) : 0; P.rx = P.lx = Mathf.Lerp(-58, -104, w); P.lz = P.rz = -16; P.wrist = Mathf.Lerp(-6, -22, w); P.lean = Mathf.Lerp(4, -14, w); P.headX = 6; P.y = Mathf.Sin(now * 1.6f + seed) * .006f; tool = "rod"; break; }
+                case St.Give: P.lx = P.rx = -68; P.lz = P.rz = -8; P.lean = 26 * Mathf.Sin(Mathf.Clamp01(ph) * Mathf.PI); break;
+                case St.Cook: P.rx = -58 + Mathf.Sin(now * 5 + seed) * 16; P.lx = -30; P.rz = -10 + Mathf.Cos(now * 5 + seed) * 12; P.lean = 16; P.headX = 10; cooking = true; cookAt = to; break;
+                case St.Eat: { P.y = -.2f; P.ll = P.lr = -84; P.lx = -58; P.lz = -14; float w = Mathf.Max(0, Mathf.Sin(now * 2.6f + seed)); P.rx = Mathf.Lerp(-48, -128, w); P.rz = Mathf.Lerp(-10, -26, w); P.headX = Mathf.Lerp(8, -2, w); P.headY = Mathf.Sin(now * .5f + seed * 3) * 26; P.lean = -3; tool = "bowl"; break; }
+                case St.Sleep: P.lie = -90; P.y = .10f; P.lx = P.rx = 4; P.lz = P.rz = 10; P.headY = 20; quick = 5; break;
+                default: { float br = Mathf.Sin(now * 1.9f + seed); P.lean = br * 1.2f; P.lx = 3 + br * 2; P.rx = 3 - br * 2; P.lz = P.rz = 7; P.headY = Mathf.Sin(now * .42f + seed * 5) * 30; P.headX = Mathf.Sin(now * .31f + seed) * 7; float turn = Mathf.Repeat(now * .11f + seed * .37f, 1); if (b.still > 2 && turn < .12f && carry == 0) { P.lx = P.rx = -166; P.lz = P.rz = 14; P.lean = -9; P.headX = -14; } else if (mood > 0) { P.lean = 13; P.headX = 16; } break; }
+            }
+            if (b.cheer > 0 && st is St.Idle or St.Walk && b.cheer > 0) { float w = Mathf.Abs(Mathf.Sin(b.cheer * 8.5f)); P.lx = P.rx = -158 - w * 16; P.lz = P.rz = 16; P.y += w * .17f; P.lean = -4; P.headX = -12; quick = 26; }
+            bool hold = carry > 0 && (st is St.Walk or St.Idle or St.Give or St.Cook || st == St.Eat) && b.cheer <= 0; if (hold) { P.lx = P.rx = -64; P.lz = P.rz = -7; P.lean -= 5; tool = null; }
+            b.p = Blend(b.p, P, 1 - Mathf.Exp(-dt * quick)); var tint = mood > 1.5f ? new Vector4(.78f, .9f, 1.12f, 0) : mood > .5f ? new Vector4(.93f, .88f, 1.05f, 0) : Model.White; if (b.fresh) continue;
+            var hand = Paint(b.look, b.pos, b.yaw, b.p, tint, out var chest); if (st == St.Sleep) Models.Get("blanket" + b.look).Draw(Matrix4x4.TRS(b.pos + Vector3.up * .05f, R(0, b.yaw + 180), Vector3.one));
+            if (tool != null) { if (tool == "bowl") Models.Get("bowl").Draw(chest * T(-.05f, .1f, .27f, R(0))); else Models.Get(tool).Draw(hand); }
+            if (hold) { string m = carry < 10 ? "hold" + carry : "holdx" + (carry - 10); Models.Get(m).Draw(chest * T(0, .10f, .30f, R(0)) * Matrix4x4.Scale(Vector3.one * Mathf.Lerp(.85f, 1.15f, F[q + 10] / 20f))); }
+            if (st == St.Fish) { var tip = hand.MultiplyPoint3x4(new Vector3(0, 0, .95f)); var fw = R(0, b.yaw) * Vector3.forward; bool pull = (int)F[q + 12] % 6 == 5; var bob = b.pos + fw * 1.75f; bob.y = Land.SEA + Mathf.Sin(now * 2.2f + seed) * .02f + (pull ? Mathf.Sin(ph * 14) * .03f : 0); if (pull && ph > .55f) bob = Vector3.Lerp(bob, tip - Vector3.up * .35f, Ease((ph - .55f) / .45f)); var dir = bob - tip; Models.Get("line").Draw(Matrix4x4.TRS(tip, Quaternion.LookRotation(dir), new Vector3(1, 1, dir.magnitude))); if (pull && ph > .55f) Models.Get("fish").Draw(Matrix4x4.TRS(bob - Vector3.up * .12f, R(-80 + Mathf.Sin(now * 22) * 20, b.yaw), Vector3.one)); else Models.Get("bobber").Draw(Matrix4x4.TRS(bob, R(0), Vector3.one)); if (pull && ph < .55f && Random.value < dt * 14) X.Splash(new Vector3(bob.x, Land.SEA, bob.z), 2); }
+            spots.Add(b.pos); if (row < 8) feet[row++] = new Vector4(b.pos.x, b.pos.z, 1, 0); if (id == (int)F[24]) W.Ring(b.pos);
+        }
+        List<int> gone = null; foreach (var b in all.Values) if (now - b.seen > 2) (gone ??= new()).Add(b.id); if (gone != null) foreach (int id in gone) all.Remove(id);
+    }
+    static Pose Blend(Pose a, Pose b, float k) { float L(float x, float y) => x + (y - x) * k; return new Pose { lean = L(a.lean, b.lean), roll = L(a.roll, b.roll), y = L(a.y, b.y), headX = L(a.headX, b.headX), headY = L(a.headY, b.headY), lx = L(a.lx, b.lx), lz = L(a.lz, b.lz), rx = L(a.rx, b.rx), rz = L(a.rz, b.rz), ll = L(a.ll, b.ll), lr = L(a.lr, b.lr), wrist = L(a.wrist, b.wrist), lie = L(a.lie, b.lie) }; }
+    // 뼈대대로 그려요. 돌려주는 것은 오른손의 자리
+    static Matrix4x4 Paint(int look, Vector3 pos, float yaw, Pose p, Vector4 tint, out Matrix4x4 chest) => Paint(look, Matrix4x4.TRS(pos + Vector3.up * p.y, R(p.lie, yaw), Vector3.one * 1.1f), p, tint, out chest);
+    static Matrix4x4 Paint(int look, Matrix4x4 root, Pose p, Vector4 tint, out Matrix4x4 chest)
+    {
+        chest = root * T(0, .29f, 0, R(p.lean, 0, p.roll)); Models.Get("torso" + look).Draw(chest, Model.Whole, tint); Models.Get("head" + look).Draw(chest * T(0, .345f, 0, R(p.headX, p.headY)), Model.Whole, tint);
+        Models.Get("arm" + look).Draw(chest * T(-.175f, .31f, 0, R(p.lx, 0, -p.lz)), Model.Whole, tint); var arm = chest * T(.175f, .31f, 0, R(p.rx, 0, p.rz)); Models.Get("arm" + look).Draw(arm, Model.Whole, tint);
+        Models.Get("leg" + look).Draw(root * T(-.078f, .29f, 0, R(p.ll)), Model.Whole, tint); Models.Get("leg" + look).Draw(root * T(.078f, .29f, 0, R(p.lr)), Model.Whole, tint); return arm * T(0, -.25f, .02f, R(p.wrist));
+    }
+    static readonly Vector3[] Seat = { new(.12f, .12f, -.46f), new(.12f, .12f, .52f), new(-.42f, .12f, -.2f), new(-.45f, .12f, .38f), new(.55f, .12f, .05f), new(-.62f, .12f, .1f) };
+    void Aboard(Body b, int k, int slot, float dt, ref int row)
+    {
+        b.fresh = true; var F = Link.F; bool sail = F[21] > .5f; float t = Time.time * (F[22] > .5f ? 3.4f : 2.1f); var s = Seat[Mathf.Clamp(slot, 0, 5)]; var P = new Pose(); bool rows = sail && slot < 2; if (rows) { float w = Mathf.Sin(t + slot * .2f); P.y = -.17f; P.ll = P.lr = -80; P.lean = w * 17; P.lx = P.rx = -72 + w * 24; P.lz = P.rz = -8; P.wrist = 30; } else { P.y = -.2f; P.ll = P.lr = -84; P.lx = P.rx = -18; P.headY = Mathf.Sin(Time.time * .6f + b.id) * 34; P.lean = 5; }
+        b.p = Blend(b.p, P, 1 - Mathf.Exp(-dt * 12)); var root = W.raft * Matrix4x4.TRS(s + Vector3.up * b.p.y, R(0, rows ? -90 : slot % 2 == 0 ? 90 : 40), Vector3.one * 1.1f); Paint(b.look, root, b.p, Model.White, out _); b.pos = b.last = root.GetPosition();
+        if (rows) { float side = slot == 0 ? -1 : 1, w = Mathf.Sin(t), d = Mathf.Cos(t); Models.Get("oar").Draw(W.raft * Matrix4x4.TRS(new Vector3(-.12f + w * .14f, .5f, side * .55f), Quaternion.LookRotation(new Vector3(-w * .45f, -.42f - d * .2f, side)), Vector3.one * 1.25f)); if (d > .9f && Random.value < dt * 20) X.Splash(W.raft.MultiplyPoint3x4(new Vector3(-.2f, -.25f, side * 1.35f)), 2); }
+    }
+    // 멀리서 손을 흔드는 사람, 장터의 장수
+    public void Wave(int look, Vector3 pos, float yaw, bool calm, float seed) { float t = Time.time * 5.5f + seed; var P = calm ? new Pose { lx = -20, rx = -26 + Mathf.Sin(t * .3f) * 12, lz = 12, rz = 12, headY = Mathf.Sin(t * .12f) * 26, lean = 3 } : new Pose { rx = -160, rz = 18 + Mathf.Sin(t) * 24, lx = 8, lz = 12, y = Mathf.Abs(Mathf.Sin(t * .5f)) * .05f, headX = -8, roll = Mathf.Sin(t) * 3 }; Paint(look, pos, yaw, P, Model.White, out _); }
+    public void Cheer(Vector3? near, float sec = 1.6f) { foreach (var b in all.Values) if (near is not Vector3 v || (b.pos - v).sqrMagnitude < 40) b.cheer = sec; }
+}

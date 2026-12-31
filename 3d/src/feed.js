@@ -1,0 +1,64 @@
+// 바닷가 섬 3D 판 — 규칙(sim.js)의 지금 모습을 유니티가 읽는 숫자와 글줄로 바꿔요
+// 화면을 몰라서 브라우저와 node(유니티 편집기에서 볼 때)가 함께 써요. 받는 쪽은 unity/Assets/Scripts/Link.cs, World.cs
+(function (root) {
+'use strict';
+const SEA = root.SEA || require('../../new/src/sim.js'), { BUILD, GATHER, FOLK, HERD, GROW, SLEN, N } = SEA;
+const LEN = 512, HEAD = 40, STRIDE = 20, MAXP = 20, STEP = .05, SEASON = ['autumn', 'winter', 'spring', 'summer'];
+const MARK = { chop: 1, mine: 2, pick: 3 };
+const WHAT = { chop: 2, mine: 3, pick: 4, reap: 4, collect: 4, fish: 5, build: 6, cook: 9, find: 13 };        // 나머지(나르고 싣는 일)는 8
+const CARRY = { log: 1, stone: 2, fish: 3, carrot: 4, berry: 5, copper: 6, wheat: 7, grill: 8, bread: 9, egg: 10, milk: 11, juice: 12, food: 4 };
+const r2 = v => Math.round(v * 100) / 100;
+
+class Feed {
+  constructor() { this.out = []; this.reset(null); }
+  reset(sim) { this.sim = sim; this.seen = new Map(); this.turn = 0; this.was = new Map(); this.raftWas = null; this.out.length = 0; this.out.push('C'); if (sim) { this.land(); this.sync(true); } }
+  land() { const s = this.sim, L = [], Z = []; for (let i = 0; i < N; i++) { let a = '', b = ''; for (let j = 0; j < N; j++) { const g = s.map[i][j]; a += g === SEA.TILL || g === SEA.DIRT ? SEA.GRASS : g; b += { forest: 1, hill: 2, meadow: 3 }[s.zone(i, j)] || 0; } L.push(a); Z.push(b); } this.out.push(`M|${N}|${L.join('')}|${Z.join('')}`); }
+  line(o) {
+    const s = this.sim, B = BUILD[o.kind], G = GATHER[o.kind], hp = B && !o.done ? Math.round(o.hp / B.beats * 100) : 0; let a = 0, b = 0, c = 0;
+    if (o.kind === 'field') { a = o.crop === 'wheat' ? 1 : 0; b = o.ripe ? 100 : Math.min(95, Math.floor((o.grow || 0) / GROW * 20) * 5); }
+    else if (o.kind === 'bush') a = o.ripe ? 1 : 0; else if (o.kind === 'fire') { a = o.wood || 0; b = s.woodNight() * SLEN; }
+    else if (o.kind === 'mill') a = { flour: 1, light: 2 }[o.role] || 0; else if (HERD[o.kind]) { a = o.feed || 0; b = o.out || 0; }
+    else if (o.kind === 'yard') { a = Math.min(40, s.res.log); b = Math.min(40, s.res.stone); c = Math.min(40, s.res.food); }
+    else if (o.kind === 'store') { let n = 0; for (const k in s.res) n += s.res[k]; a = Math.min(8, Math.ceil(n / 60)); }
+    else if (o.kind === 'bridge') { a = o.way === 'j' ? 1 : 0; b = o.cells ? o.cells.length : 1; }
+    else if (o.kind === 'raft') { let n = 0; for (const k in o.cargo || {}) n += o.cargo[k]; a = Math.min(8, Math.ceil(n / 50)); }
+    else if (FOLK[o.kind]) a = FOLK[o.kind].look;
+    const mark = o.stuck && (o.mark || B && !o.done) ? 4 : o.mark ? FOLK[o.kind] ? 0 : MARK[SEA.toolOf(o)] || 0 : 0, raft = o.kind === 'raft';
+    return `O|${o.id}|${o.kind}|${raft ? r2(o.i) : o.i}|${raft ? r2(o.j) : o.j}|${o.w}|${(o.done ? 1 : 0) | (o.paid ? 2 : 0)}|${hp}|${mark}|${a}|${b}|${c}`;
+  }
+  put(o) { const t = this.line(o); if (this.seen.get(o.id) !== t) { this.seen.set(o.id, t); this.out.push(t); } }
+  sync(all) {                                    // 물건은 여러 장면에 나눠서 살펴봐요. 바뀐 것만 보내요
+    const L = this.sim.obj, n = this.turn = (this.turn + 1) % 6; for (let k = 0; k < L.length; k++) if (all || k % 6 === n) this.put(L[k]);
+    if (all || n === 0) { if (this.seen.size > L.length) { const live = new Set(L.map(o => o.id)); for (const id of [...this.seen.keys()]) if (!live.has(id)) { this.seen.delete(id); this.out.push(`X|${id}|0`); } } }
+  }
+  event(e) {
+    const o = e.o, live = o && o.id !== undefined;
+    if (e.type === 'gone') { if (this.seen.has(o.id)) { this.seen.delete(o.id); this.out.push(`X|${o.id}|${/tree|pine|reed/.test(o.kind) && o.mark === false ? 1 : 0}`); } return; }
+    if (live && this.sim.obj.includes(o)) this.put(o); const at = live ? o : e.p || {}, mid = live ? (o.w - 1) / 2 : 0;
+    this.out.push(`E|${e.type}|${e.what || e.k || e.s || e.to || e.r || ''}|${live ? o.id : e.p ? e.p.id : 0}|${r2((at.i || 0) + mid)}|${r2((at.j || 0) + mid)}|${e.n || 0}|${live ? o.kind : ''}`);
+  }
+  ghost(kind, i, j, ok, cells, way) { const t = kind ? `G|${kind}|${i}|${j}|${ok ? 1 : 0}|${cells ? cells.map(c => c.join(',')).join(';') : ''}|${way === 'j' ? 1 : 0}` : 'G|'; if (t !== this.wasGhost) { this.wasGhost = t; this.out.push(t); } }
+  take() { if (!this.out.length) return ''; const s = this.out.join('\n'); this.out.length = 0; return s; }
+
+  // 규칙은 1초에 20번 움직여요. 그 사이를 부드럽게 잇도록, 한 걸음 전 자리를 기억해요
+  before() { for (const p of this.sim.people) { const w = this.was.get(p.id) || {}; w.i = p.i; w.j = p.j; this.was.set(p.id, w); } const f = this.sim.raft(); this.raftWas = f ? { i: f.i, j: f.j } : null; }
+  frame(F, v, acc) {
+    const s = this.sim, k = SEA.clamp(acc / STEP, 0, 1), mix = (w, o) => { if (!w || Math.hypot(w.i - o.i, w.j - o.j) > .9) return [o.i, o.j]; return [w.i + (o.i - w.i) * k, w.j + (o.j - w.j) * k]; };
+    const h = s.hour, dark = h < 5 || h > 21 ? 1 : h < 7 ? 1 - (h - 5) / 2 : h > 18 ? (h - 18) / 3 : 0, now = s.season(), x = s.yday() % SLEN + ((h + 18) % 24) / 24;
+    F[0] = 1; F[1] = v.ci; F[2] = v.cj; F[3] = v.dist; F[4] = v.pitch; F[5] = v.fov; F[6] = h; F[7] = dark; F[8] = s.snow(); F[9] = now === 'autumn' ? Math.min(1, x / 1.6) : 0; F[10] = SEASON.indexOf(now); F[11] = s.wind(); F[12] = s.t + acc; F[13] = v.rate; F[14] = s.mills('light').length && s.power().lit > 0 ? 1 : 0;
+    F[15] = now === 'winter' ? Math.min(1, F[8] * 3) * (.55 + .45 * Math.sin(x * 5 + 1.2)) : 0;        // 내리는 눈의 세기
+    const f = s.obj.find(o => o.kind === 'raft'), T = s.trip, sail = !!(T && T.phase === 'sail'); if (f) { const [i, j] = mix(this.raftWas, f); F[16] = f.id; F[17] = i; F[18] = j; F[19] = sail ? T.dir[0] : 0; F[20] = sail ? T.dir[1] : 0; F[21] = sail ? 1 : 0; F[22] = sail && T.fast ? 1 : 0; } else F[16] = 0;
+    const P = s.people.slice(0, MAXP); F[23] = P.length; F[24] = v.focus || 0; F[25] = s.night ? 1 : 0; F[26] = v.width || 1; F[27] = now === 'spring' ? 1 - F[8] : 0;
+    P.forEach((p, n) => {
+      const q = HEAD + n * STRIDE, [i, j] = p.st === 'aboard' && f ? [F[17], F[18]] : mix(this.was.get(p.id), p), J = p.st === 'work' && p.job, beat = p.beat || .6; let st = 0, ph = 0, ti = -1, tj = -1, c = p.carry;
+      if (p.st === 'aboard') st = 12; else if (p.moving) st = 1; else if (J) { st = WHAT[J.what] || 8; if (st === 6 && J.o.kind === 'field') st = 7; ph = (p.t + acc - STEP) / beat; if (ph < 0) ph = Math.max(0, 1 + ph); ph = Math.min(ph, .999); ti = J.o.i + (J.o.w - 1) / 2; tj = J.o.j + (J.o.w - 1) / 2; }
+      else if (p.st === 'eat') st = 10; else if (p.st === 'sleep') st = 11;
+      const sx = p.dir, sy = p.front ? 1 : -1;
+      F[q] = p.id; F[q + 1] = p.look; F[q + 2] = i; F[q + 3] = j; F[q + 4] = p.st === 'sleep' && p.inHut ? 0 : 1; F[q + 5] = st; F[q + 6] = ph; F[q + 7] = ti; F[q + 8] = tj; F[q + 9] = c ? CARRY[c.k === 'food' ? c.s || 'food' : c.k] || 1 : 0; F[q + 10] = c ? c.n : 0; F[q + 11] = p.hungry ? 1 : p.cold ? 2 : 0; F[q + 12] = p.beats || 0; F[q + 13] = s.speed(p);
+      F[q + 14] = p.st === 'aboard' ? P.filter(o => o.st === 'aboard').indexOf(p) : -1; F[q + 15] = (sx + sy) / 2; F[q + 16] = (sy - sx) / 2; F[q + 17] = p.st === 'home' || p.st === 'eat' ? 1 : 0;
+    });
+    this.sync(false); return F;
+  }
+}
+root.FEED = { Feed, LEN, STEP }; if (typeof module !== 'undefined') module.exports = root.FEED;
+})(typeof window !== 'undefined' ? window : globalThis);

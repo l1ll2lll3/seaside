@@ -1,0 +1,42 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using UnityEditor;
+using UnityEngine;
+
+// 바닷가 섬 — 단추와 사람 칸의 그림. 섬에 있는 바로 그 모형을 찍어서 3d/src/art.js로 써요. 칸의 크기와 차례는 새 판의 그림표와 같아요
+static class Icons
+{
+    const int Z = 5; struct Shot { public string key; public int fr; public (string, Vector3, Vector3)[] parts; public Vector3 view; public float zoom, dy; }
+    static readonly Dictionary<string, (int w, int h, int n)> Size = new() { ["items"] = (16, 16, 18), ["tools"] = (16, 16, 7), ["pfront"] = (18, 25, 13), ["vfront"] = (18, 25, 52), ["hut"] = (78, 90, 5), ["store"] = (74, 78, 2), ["mill"] = (68, 124, 4), ["pier"] = (42, 40, 2), ["fire"] = (24, 30, 6), ["lamp"] = (14, 30, 2), ["crop"] = (32, 30, 7), ["bridge"] = (42, 34, 4), ["raft"] = (62, 76, 3), ["fence"] = (40, 34, 16), ["snowman"] = (34, 42, 4), ["coop"] = (108, 84, 3), ["pen"] = (108, 84, 3), ["bed"] = (34, 24, 3), ["hen"] = (17, 14, 6), ["goat"] = (27, 21, 3) };
+    static readonly Vector3 O = Vector3.zero, Iso = new(30, -45, 0), Side = new(18, -35, 0);
+    static Shot S(string key, int fr, Vector3 view, params (string, Vector3, Vector3)[] parts) => new() { key = key, fr = fr, view = view, parts = parts, zoom = 1 };
+    static (string, Vector3, Vector3) P(string m, float x = 0, float y = 0, float z = 0, float rx = 0, float ry = 0, float rz = 0) => (m, new Vector3(x, y, z), new Vector3(rx, ry, rz));
+    static Shot Face(string key, int fr, int look) { var L = new List<(string, Vector3, Vector3)> { P("torso" + look, 0, .29f), P("head" + look, 0, .635f), P("arm" + look, -.175f, .6f, 0, 0, 0, -8), P("arm" + look, .175f, .6f, 0, 0, 0, 8), P("leg" + look, -.078f, .29f), P("leg" + look, .078f, .29f) }; var s = S(key, fr, new Vector3(6, 164, 0), L.ToArray()); return s; }
+
+    [MenuItem("바닷가 섬/3 단추 그림 굽기")]
+    public static void Bake()
+    {
+        var L = new List<Shot> {
+            S("items", 0, Side, P("hold1", 0, 0, 0, 0, 20)), S("items", 1, new(10, 0, 0), P("fish", 0, 0, 0, 0, 90, 12)), S("items", 2, Side, P("hold8")), S("items", 3, Side, P("hold2")), S("items", 5, Side, P("hold5")), S("items", 9, Side, P("hold9")), S("items", 10, new(0, 0, 0), P("bigcarrot", 0, 0, 0, 0, 0, -38)), S("items", 14, Side, P("hold4")),
+            S("tools", 0, new(0, 90, 0), P("axe", 0, 0, 0, -48)), S("tools", 1, new(0, 90, 0), P("pick", 0, 0, 0, -48)), S("tools", 2, Side, P("hold6")), S("tools", 3, new(8, 0, 0), P("hold7", 0, 0, 0, 0, 0, -10)), S("tools", 4, Side, P("holdx0")), S("tools", 5, Side, P("holdx1")), S("tools", 6, Side, P("holdx2")),
+            S("hut", 3, Iso, P("hut")), S("store", 1, Iso, P("store"), P("crate", -.4f, .12f, -.35f), P("sack", .1f, .12f, -.35f)), S("mill", 3, Iso, P("mill"), P("sails", .82f, 3.62f, -.82f, 0, -45, 18)), S("pier", 1, Iso, P("dock")), S("fire", 2, Iso, P("fire"), P("flame0", 0, .08f), P("flame1", 0, .1f), P("flame2", 0, .12f)), S("lamp", 1, Iso, P("lamp")),
+            S("crop", 3, Iso, P("soil"), P("carrottop"), P("carrot")), S("crop", 6, Iso, P("soil"), P("wheat1")), S("bridge", 1, Iso, P("plank", 0, 0, 0, 0, 0, 0), P("plank", 1)), S("raft", 1, Iso, P("raft"), P("sailup"), P("flag", 0, 2.38f, .1f)), S("fence", 5, Iso, P("post"), P("post", 1), P("rail"), P("rail", 1, 0, 0, 0, 180)), S("snowman", 2, Iso, P("snowman2")),
+            S("coop", 1, Iso, P("coopfloor"), P("yardfence"), P("coophouse", -.72f, 0, .78f), P("hen0", .3f, 0, -.3f, 0, 60), P("henhead0", .39f, .24f, -.25f, 0, 60)), S("pen", 1, Iso, P("penfloor"), P("yardfence"), P("penhouse", -.72f, 0, .78f), P("goat0", .4f, 0, -.3f, 0, 60), P("goathead0", .64f, .54f, -.16f, 0, 60)), S("bed", 0, Iso, P("bed0")),
+            S("hen", 0, new(12, 0, 0), P("hen0", 0, 0, 0, 0, 100), P("henhead0", .11f, .24f, -.02f, 0, 110)), S("goat", 0, new(12, 0, 0), P("goat0", 0, 0, 0, 0, 100), P("goathead0", .28f, .54f, -.05f, 0, 115), P("goatleg0", -.2f, .36f, -.09f), P("goatleg0", .2f, .36f, -.09f), P("goatleg0", -.2f, .36f, .09f), P("goatleg0", .2f, .36f, .09f)),
+            Face("pfront", 0, 0), Face("vfront", 0, 1), Face("vfront", 13, 2), Face("vfront", 26, 3), Face("vfront", 39, 4),
+        };
+        Models.Reset(); Light(); var mat = new Material(AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shaders/Lit.shader")); var sheets = new Dictionary<string, Texture2D>(); const int LAYER = 31; var lamp = UnityEngine.Object.FindAnyObjectByType<Light>(); var was = lamp ? lamp.transform.rotation : default; if (lamp) { lamp.transform.rotation = Quaternion.Euler(48, -100, 0); lamp.shadows = LightShadows.None; }
+        var cam = new GameObject("찍는 카메라").AddComponent<Camera>(); cam.orthographic = true; cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = Color.clear; cam.cullingMask = 1 << LAYER; cam.nearClipPlane = .1f; cam.farClipPlane = 60; cam.allowHDR = false;
+        foreach (var s in L)
+        {
+            var (w, h, n) = Size[s.key]; if (!sheets.TryGetValue(s.key, out var sheet)) { sheet = new Texture2D(w * n * Z, h * Z, TextureFormat.RGBA32, false); sheet.SetPixels32(new Color32[w * n * Z * h * Z]); sheets[s.key] = sheet; }
+            var made = new List<GameObject>(); var rot = Quaternion.Euler(s.view); var inv = Quaternion.Inverse(rot); Vector3 lo = Vector3.one * 99, hi = -lo; foreach (var (m, p, r) in s.parts) { var g = new GameObject(m) { layer = LAYER }; g.transform.SetPositionAndRotation(p, Quaternion.Euler(r)); var kit = Models.Get(m).mesh; g.AddComponent<MeshFilter>().sharedMesh = kit; var mr = g.AddComponent<MeshRenderer>(); mr.sharedMaterial = mat; var b = new MaterialPropertyBlock(); b.SetVector("_P", new Vector4(.5f, 0, 1000, 1)); b.SetVector("_Tint", new Vector4(1, 1, 1, 0)); mr.SetPropertyBlock(b); made.Add(g); var e = kit.bounds; for (int k = 0; k < 8; k++) { var q = inv * g.transform.TransformPoint(e.center + Vector3.Scale(e.extents, new Vector3((k & 1) * 2 - 1, (k & 2) - 1, (k & 4) / 2 - 1))); lo = Vector3.Min(lo, q); hi = Vector3.Max(hi, q); } }
+            bool face = s.key.EndsWith("front"); float H = Mathf.Max(hi.y - lo.y, (hi.x - lo.x) * h / w) * .5f * 1.02f; var mid = (lo + hi) / 2; if (face) { H = .52f; mid.y = .70f; mid.x = 0; } cam.orthographicSize = H; cam.transform.SetPositionAndRotation(rot * new Vector3(mid.x, mid.y, lo.z - 5), rot);
+            var rt = new RenderTexture(w * Z * 2, h * Z * 2, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 8 }; cam.targetTexture = rt; cam.aspect = w / (float)h; cam.Render(); RenderTexture.active = rt; var t = new Texture2D(w * Z * 2, h * Z * 2, TextureFormat.RGBA32, false); t.ReadPixels(new Rect(0, 0, w * Z * 2, h * Z * 2), 0, 0); RenderTexture.active = null; cam.targetTexture = null; var a = t.GetPixels(); var o = new Color[w * Z * h * Z]; for (int y = 0; y < h * Z; y++) for (int x = 0; x < w * Z; x++) { Color c = default; for (int k = 0; k < 4; k++) c += a[(y * 2 + k / 2) * w * Z * 2 + x * 2 + k % 2]; c /= 4; if (c.a > .003f) { c.r /= c.a; c.g /= c.a; c.b /= c.a; } o[y * w * Z + x] = c; } sheet.SetPixels(s.fr * w * Z, 0, w * Z, h * Z, o); UnityEngine.Object.DestroyImmediate(rt); UnityEngine.Object.DestroyImmediate(t); foreach (var g in made) UnityEngine.Object.DestroyImmediate(g);
+        }
+        var js = new StringBuilder("// 유니티의 「바닷가 섬 → 3 단추 그림 굽기」가 쓴 파일이에요. 직접 고치지 마세요\nwindow.ART = {\n"); foreach (var (k, t) in sheets) { var (w, h, n) = Size[k]; t.Apply(); js.Append($"{k}: {{ w: {w}, h: {h}, n: {n}, img: {{ src: 'data:image/png;base64,{Convert.ToBase64String(t.EncodeToPNG())}' }} }},\n"); if (Environment.GetEnvironmentVariable("ICON_OUT") is { } dir) File.WriteAllBytes(dir + "/" + k + ".png", t.EncodeToPNG()); UnityEngine.Object.DestroyImmediate(t); } js.Append("};\n"); File.WriteAllText("../3d/src/art.js", js.ToString()); UnityEngine.Object.DestroyImmediate(cam.gameObject); if (lamp) { lamp.transform.rotation = was; lamp.shadows = LightShadows.Soft; } Models.Reset(); Debug.Log("[바닷가 섬] 단추 그림을 구웠어요: " + js.Length / 1024 + "KB");
+    }
+    static void Light() { Shader.SetGlobalVector("_SunCol", new Vector4(1.15f, 1.08f, .95f)); Shader.SetGlobalVector("_AmbTop", new Vector4(.62f, .68f, .76f)); Shader.SetGlobalVector("_AmbLow", new Vector4(.42f, .40f, .38f)); Shader.SetGlobalVector("_Now", Vector4.zero); Shader.SetGlobalVector("_Year", Vector4.zero); Shader.SetGlobalVectorArray("_LampPos", new Vector4[16]); Shader.SetGlobalVectorArray("_LampCol", new Vector4[16]); Shader.SetGlobalVectorArray("_Feet", new Vector4[8]); Shader.SetGlobalTexture("_Noise", Texture2D.grayTexture); }
+}

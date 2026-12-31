@@ -1,0 +1,18 @@
+/* 바닷가 섬 3D 판 — 새 판의 모양(new/src/style.css) 위에 덧입혀요. 도트 대신 둥근 모서리와 부드러운 그림 */
+body { background: #1f7fa8 }
+#game canvas, #over { position: fixed; inset: 0; width: 100%; height: 100% }
+#game canvas { outline: none }
+#over { pointer-events: none }
+.paper, #people button, #modal .paper { border-radius: 12px; border-width: 0; box-shadow: 0 4px 14px rgba(18, 38, 52, .30), 0 0 0 1.5px rgba(58, 42, 38, .16) }
+.paper { background: rgba(253, 246, 228, .95) }
+#speed button, #tools button, #tray button, .give button, .swap button { border-radius: 9px } #speed button.on { border-radius: 9px }
+#goal, #hint.auto { border-left: 6px solid var(--sun) }
+#hint button, .row button, .prefs button { border: 0; border-radius: 9px; box-shadow: inset 0 0 0 1.5px rgba(58, 42, 38, .22) }
+#tools button.on { border-color: transparent; box-shadow: inset 0 0 0 2px rgba(58, 42, 38, .35) }
+#people button { background: rgba(253, 246, 228, .95) } #people .face { border-right: 0; background: #a9d58e } #people button.on { box-shadow: 0 0 0 3px #fff, 0 4px 14px rgba(18, 38, 52, .35) }
+.art, .art.soft { image-rendering: auto }
+.label, #tip, #toast, #tray button { border-radius: 9px } .label.call { border: 0; box-shadow: 0 3px 10px rgba(18, 38, 52, .35); border-radius: 12px; padding: 4px 11px } .prog, .prog i, #clock div, #clock i { border-radius: 9px }
+.crowd, #card .how { border-radius: 10px; border-width: 0 }
+.fly { text-shadow: 0 1px 3px rgba(20, 30, 40, .9), 0 0 2px rgba(20, 30, 40, .9) }
+#load { height: 10px; border-radius: 9px; background: var(--paper2); overflow: hidden; margin-top: 14px } #load i { display: block; width: 4%; height: 100%; background: var(--sun); border-radius: 9px; transition: width .3s }
+@media (max-width: 860px) { #people { padding: 3px } }

@@ -5,3 +5,9 @@ license; their copyright notices are kept inside the game files:
 
 The new version in new/ includes Phaser 4.3.0 (https://phaser.io), MIT license,
 Copyright (c) 2026 Richard Davey, Phaser Studio Inc.; see new/lib/phaser-LICENSE.md.
+
+The 3D version in 3d/ is built with Unity 6000.6.1f1 and contains the Unity WebGL
+player runtime in 3d/build/, Copyright (c) Unity Technologies, distributed under
+the Unity terms of service. All models, shaders and icons in unity/ and 3d/ are
+original to this project. The Unity project uses MCP for Unity
+(https://github.com/CoplayDev/unity-mcp, MIT) in the editor only.

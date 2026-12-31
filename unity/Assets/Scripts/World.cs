@@ -1,0 +1,160 @@
+using System.Collections.Generic;
+using System.Globalization;
+using UnityEngine;
+
+// 바닷가 섬 — 규칙이 보낸 물건을 받아 그려요. 글줄의 뜻은 3d/src/feed.js에 있어요
+public class Thing
+{
+    public int id, i, j, w, hp, mark, a, b, c; public string kind; public bool done, paid; public float born, shake, fade = 1, rnd, up = 0; public Vector3 at; public List<Beast> herd; public float turn, full;
+    public float Mid => (w - 1) / 2f;
+}
+public class Beast { public float u, v, tu, tv, wait, yaw, peck, walk; public bool eat, food; }
+public class World
+{
+    public readonly Dictionary<int, Thing> all = new(); readonly Dictionary<int, Thing> cell = new(); readonly List<Thing> trees = new(); readonly List<(Model m, Vector3 at, Quaternion rot, float s, Vector4 p, float t, bool fall)> dying = new(); public Land land; public Fx X; public Folk F; public Matrix4x4 raft = Matrix4x4.identity; float raftYaw; Vector3 raftAt; string ghost; Vector3 ghostAt; bool ghostOk; int ghostWay; List<Vector2Int> ghostCells = new(); public readonly List<(Vector3 at, float r, Vector3 col)> lamps = new();
+    static readonly Dictionary<string, float> Tall = new() { ["hut"] = 3f, ["store"] = 2.3f, ["mill"] = 5.4f, ["coop"] = 1.6f, ["pen"] = 1.6f, ["fire"] = .5f, ["lamp"] = 1.7f, ["dock"] = .5f, ["raft"] = 2.6f, ["snowman"] = 1.4f, ["bridge"] = .6f, ["bed"] = .5f, ["fence"] = .7f, ["field"] = .2f };
+    static readonly Vector4 Chop = new(1, .55f, .12f, .9f), Mine = new(.42f, .72f, 1, .9f), Pick = new(1, .32f, .42f, .9f), Stuck = new(1, .15f, .12f, .95f), Site = new(1, .82f, .3f, .85f);
+    static Quaternion R(float x, float y = 0, float z = 0) => Quaternion.Euler(x, y, z); static Matrix4x4 M(Vector3 p, Quaternion q, float s = 1) => Matrix4x4.TRS(p, q, Vector3.one * s);
+    static float Back(float t) { t = Mathf.Clamp01(t) - 1; return 1 + 2.7f * t * t * t + 1.7f * t * t; }
+    public Thing At(int i, int j) => cell.TryGetValue(i * 100 + j, out var t) ? t : null;
+    public Vector3? Hearth() { foreach (var t in all.Values) if (t.kind == "fire" && t.done) return t.at; return null; }
+    public void Ring(Vector3 p) => Models.Get("mark").Draw(Matrix4x4.TRS(p + Vector3.up * .06f, R(0), Vector3.one * (1.05f + Mathf.Sin(Time.time * 5) * .05f)), new Vector4(1, 1, 0, 1), new Vector4(1, 1, 1, .95f));
+    public bool SomeTree(Vector3 eye, float reach, out Vector3 at, out int tone) { at = default; tone = 0; for (int k = 0; k < 5 && trees.Count > 0; k++) { var t = trees[Random.Range(0, trees.Count)]; if (t.kind != "tree" || (t.at - eye).sqrMagnitude > reach * reach) continue; at = t.at; tone = t.id % 3; return true; } return false; }
+    static int Int(string s) => int.Parse(s, CultureInfo.InvariantCulture); static float Num(string s) => float.Parse(s, CultureInfo.InvariantCulture);
+
+    public void Read(string line)
+    {
+        var a = line.Split('|'); switch (a[0])
+        {
+            case "O": Put(a); break; case "X": Drop(Int(a[1]), a[2] == "1"); break; case "E": Event(a); break;
+            case "G": ghost = a.Length > 5 && a[1] != "" ? a[1] : null; if (ghost != null) { ghostOk = a[4] == "1"; ghostWay = Int(a[6]); ghostAt = new Vector3(Int(a[2]), 0, -Int(a[3])); ghostCells.Clear(); if (a[5] != "") foreach (var q in a[5].Split(';')) { var e = q.Split(','); ghostCells.Add(new(Int(e[0]), Int(e[1]))); } } break;
+        }
+    }
+    void Put(string[] a)
+    {
+        int id = Int(a[1]); bool isNew = !all.TryGetValue(id, out var t); if (isNew) { t = new Thing { id = id, kind = a[2], born = Time.time, rnd = (id * 37 % 97) / 97f }; all[id] = t; } else Cells(t, false);
+        t.i = Mathf.RoundToInt(Num(a[3])); t.j = Mathf.RoundToInt(Num(a[4])); t.w = Int(a[5]); int f = Int(a[6]); t.done = (f & 1) > 0; t.paid = (f & 2) > 0; t.hp = Int(a[7]); t.mark = Int(a[8]); t.a = Int(a[9]); t.b = Int(a[10]); t.c = Int(a[11]); t.at = land.Spot(t.i + t.Mid, t.j + t.Mid); if (t.w > 1 || Tall.ContainsKey(t.kind)) t.at.y = Mathf.Max(t.at.y, -.02f); Cells(t, true); if (isNew && t.kind is "tree") trees.Add(t);
+    }
+    void Cells(Thing t, bool on)
+    {
+        if (t.kind == "raft") return; int n = t.kind == "bridge" ? t.b : t.w; for (int a = 0; a < n; a++) for (int b = 0; b < (t.kind == "bridge" ? 1 : t.w); b++) { int i = t.i + (t.kind == "bridge" ? t.a == 0 ? a : 0 : a), j = t.j + (t.kind == "bridge" ? t.a == 1 ? a : 0 : b); if (on) cell[i * 100 + j] = t; else if (At(i, j) == t) cell.Remove(i * 100 + j); }
+        if (t.kind is "tree" or "pine" or "bigpine" or "bush" or "reed" or "lamp" or "fence" or "pebble" or "lost1" or "lost2" or "lost3" or "stump") return; if (t.kind is "rock" or "copper" or "rubble") { land.Take(t.i, t.j, 1, on, true); return; } if (t.kind is not ("bridge" or "dock")) land.Take(t.i, t.j, t.w, on);
+    }
+    void Drop(int id, bool fall)
+    {
+        if (!all.TryGetValue(id, out var t)) return; all.Remove(id); Cells(t, false); trees.Remove(t); var q = Pose(t); if (t.kind is "tree" or "pine" or "bigpine" or "reed" || t.kind is "rock" or "copper" or "pebble" or "bush" or "rubble" or "stump") dying.Add((Models.Get(Name(t)), t.at, R(0, t.rnd * 360), q, new Vector4(t.rnd, t.id % 3, 1000, 1), 0, fall)); else X.Poof(t.at, 5 * t.w, t.w * .5f);
+        if (fall) { X.Leaves(t.at + Vector3.up * 1.6f, 14, .5f, Link.F[9] > .3f); }
+    }
+    static float Pose(Thing t) => t.kind is "tree" or "pine" or "bigpine" ? .88f + t.rnd * .26f : t.kind is "rock" or "copper" ? .92f + t.rnd * .2f : 1;
+    static string Name(Thing t) => t.kind switch { "tree" => "tree" + (t.id * 7 + t.i * 3 + t.j) % 3, "pine" => "pine" + t.id % 3, "bigpine" => "bigpine" + t.id % 2, "rock" => "rock" + t.id % 3, "copper" => "copper" + t.id % 2, "pebble" => "pebble" + t.id % 3, "rubble" => "rubble" + t.id % 2, "reed" => "reed" + t.id % 3, "bush" => "bush" + t.id % 2, _ => t.kind };
+
+    void Event(string[] a)
+    {
+        string type = a[1], what = a[2]; int id = Int(a[3]); var p = land.Spot(Num(a[4]), Num(a[5])); all.TryGetValue(id, out var t); string kind = a.Length > 7 ? a[7] : "";
+        switch (type)
+        {
+            case "hit":
+                if (t != null && what != "collect" && what != "fish") t.shake = .22f; if (what == "chop") { X.Chips(p + Vector3.up * .5f, 6, 0); if (kind != "reed") X.Leaves(p + Vector3.up * 1.7f, 2, .5f, Link.F[9] > .3f); } else if (what == "mine") X.Chips(p + Vector3.up * .4f, 6, 1); else if (what == "build") { if (kind == "field") X.Chips(p, 4, 2); else if (kind == "snowman") X.Chips(p + Vector3.up * .4f, 5, 1); else { float r = t != null ? t.w * .55f : .5f; var q = p + new Vector3(Random.Range(-r, r), Random.Range(.2f, .9f), Random.Range(-r, r)); X.Chips(q, 3, 0); X.Dust(q, false); } } else if (what is "pick" or "reap") X.Leaves(p + Vector3.up * .4f, 3, .3f, false); break;
+            case "built": if (kind == "field") X.Poof(p, 2, .3f); else { float w = t?.w ?? 1; X.Poof(p, (int)(14 * w), w * .6f); X.Stars(p + Vector3.up * (Tall.TryGetValue(kind, out var h) ? h * .6f : 1), w > 1 ? 40 : 16); if (t != null) { t.up = .5f; t.born = Time.time - 1; } F.Cheer(p, w > 1 ? 2.4f : 1.2f); } break;
+            case "cooked": X.Steam(p + Vector3.up * .8f, 6); break; case "role": X.Stars(p + Vector3.up * 3.5f, 22); break; case "razed": X.Poof(p, 26, 1); X.Chips(p + Vector3.up * .6f, 18, 0); break;
+            case "dealt": X.Stars(raftAt + Vector3.up, 26); F.Cheer(raftAt); break; case "landed": X.Stars(raftAt + Vector3.up, what == "home" ? 40 : 18); F.Cheer(raftAt, 2.2f); X.Splash(raftAt, 14); break;
+            case "joined": X.Stars(p + Vector3.up * .9f, 34); F.Cheer(p, 2.6f); break; case "goal": F.Cheer(null, 1.3f); break; case "gain": if (t != null) t.up = .22f; break; case "stoke": X.Chips(p + Vector3.up * .3f, 5, 0); break; case "fed": X.Leaves(p, 4, .4f, false); break;
+            case "placed": X.Poof(p, 4, .4f); break; case "melt": X.Splash(p + Vector3.up * .4f, 16); break; case "cast": X.Splash(raftAt, 12); break;
+        }
+    }
+
+    public void Draw(float dt, Vector3 eye, float reach)
+    {
+        lamps.Clear(); var G = Link.F; float now = Time.time, dark = G[7], snow = G[8], pulse = .75f + Mathf.Sin(now * 4) * .2f, live = G[13] > 0 ? Mathf.Min(2, G[13]) : 0;
+        foreach (var t in all.Values)
+        {
+            t.shake = Mathf.Max(0, t.shake - dt); t.up = Mathf.Max(0, t.up - dt); if (t.kind == "raft") { Raft(t, dt); continue; } var d = t.at - eye; if (d.x * d.x + d.z * d.z > reach * reach) { if (t.kind == "fire" && t.done) Lamp(t.at, 6, 1, dark); continue; }
+            if (t.mark > 0 && t.kind != "field" || t.mark == 1 || t.mark == 3 || t.mark == 4) { var c = t.mark switch { 1 => Chop, 2 => Mine, 3 => Pick, _ => Stuck }; c.w *= pulse; Tile(t.at, 1, c, .32f); }
+            Thing1(t, dt, now, dark, snow, live, pulse);
+        }
+        for (int k = dying.Count - 1; k >= 0; k--) { var q = dying[k]; q.t += dt; dying[k] = q; if (q.fall) { float u = Mathf.Clamp01(q.t / .62f); var r = Quaternion.AngleAxis(u * u * 88, new Vector3(.5f, 0, .85f)) * q.rot; float gone = Mathf.Clamp01((q.t - .75f) / .35f); if (u >= 1 && q.t - dt < .62f) { var tip = q.at + Quaternion.AngleAxis(88, new Vector3(.5f, 0, .85f)) * Vector3.up * 1.3f; X.Poof(tip, 9, .6f); X.Leaves(tip, 12, .5f, G[9] > .3f); } var p = q.p; p.w = 1 - gone; q.m.Draw(Matrix4x4.TRS(q.at, r, Vector3.one * q.s), p); if (gone >= 1) dying.RemoveAt(k); } else { float u = q.t / .2f; if (u >= 1) { dying.RemoveAt(k); continue; } q.m.Draw(Matrix4x4.TRS(q.at, q.rot, Vector3.one * q.s * (1 - u))); } }
+        if (ghost != null) Ghost(now);
+    }
+    void Tile(Vector3 p, float w, Vector4 c, float fill) => Models.Get("mark").Draw(Matrix4x4.TRS(new Vector3(p.x, Mathf.Max(p.y, -.12f) + .05f, p.z), Quaternion.identity, new Vector3(w, 1, w)), new Vector4(0, w, fill, 1), c);
+    void Lamp(Vector3 p, float r, float k, float dark) { float f = 1 + Mathf.Sin(Time.time * 9 + p.x) * .05f + Mathf.Sin(Time.time * 23 + p.z) * .03f; lamps.Add((p + Vector3.up * .7f, r, new Vector3(1.8f, .52f, .18f) * (k * f * (.12f + dark * 1.05f)))); }
+
+    void Thing1(Thing t, float dt, float now, float dark, float snow, float live, float pulse)
+    {
+        float age = now - t.born, s = Pose(t) * (age < .4f ? .55f + .45f * Back(age / .4f) : 1); var at = t.at; if (t.shake > 0) at.x += Mathf.Sin(t.shake * 75) * .035f * (t.shake / .22f); if (t.up > 0) { float u = t.up / .5f; s *= 1 + Mathf.Sin(u * 12) * .07f * u; }
+        bool site = Tall.ContainsKey(t.kind) && !t.done; float tall = Tall.TryGetValue(t.kind, out var q0) ? q0 : 2; var P = new Vector4(t.rnd, t.id % 3, 1000, 1);
+        if (site)
+        {
+            if (t.kind != "field") Tile(at, t.w, new Vector4(Site.x, Site.y, Site.z, Site.w * pulse), .22f); else { Tile(at, 1, new Vector4(.62f, .4f, .22f, .9f), .5f); if (t.hp > 0) Models.Get("soil").Draw(M(at, R(0), .5f + t.hp / 200f)); return; }
+            if (!t.paid) P.w = .42f; else { P.z = Mathf.Max(.12f, t.hp / 100f) * tall; if (t.w > 1) Models.Get("scaffold").Draw(Matrix4x4.TRS(at, Quaternion.identity, new Vector3(t.w * 1.02f, Mathf.Min(tall, P.z + .9f), t.w * 1.02f))); }
+        }
+        else if (t.kind is "tree" or "pine" or "bigpine" or "hut" or "store" or "mill" or "stall" or "cave" or "coop" or "pen") { t.fade = Mathf.MoveTowards(t.fade, Hides(t, tall) ? .45f : 1, dt * 3.5f); P.w = t.fade; }
+        var m = M(at, Quaternion.identity, s);
+        switch (t.kind)
+        {
+            case "tree": case "pine": case "bigpine": case "rock": case "copper": case "pebble": case "rubble": case "reed": Models.Get(Name(t)).Draw(M(at, R(0, t.rnd * 360), s), P); break;
+            case "stump": Models.Get("stump").Draw(M(at, R(0, t.rnd * 360), s), P); break;
+            case "bush": { var r = M(at, R(0, t.rnd * 360), s); P.y = t.id % 2 * 2; Models.Get(Name(t)).Draw(r, P); if (t.a > 0) Models.Get("berries").Draw(r, P); break; }
+            case "hut": Models.Get("hut").Draw(m, P); if (t.done) { if ((dark > .15f || snow > .2f || Link.F[6] < 9) && Random.value < dt * 2.6f * Mathf.Max(.4f, live)) X.Chimney(at + new Vector3(-.45f, 2.75f, .3f), Link.F[11]); if (dark > .3f) lamps.Add((at + new Vector3(.2f, .7f, -1.3f), 2.6f, new Vector3(1.2f, .62f, .24f) * dark * .75f)); } break;
+            case "store": Models.Get("store").Draw(m, P); if (t.done) for (int k = 0; k < t.a; k++) { float x = -.55f + k % 4 * .36f; Models.Get(k % 3 == 1 ? "sack" : "crate").Draw(m * Matrix4x4.TRS(new Vector3(x, .12f + (k > 3 ? .3f : 0), -.35f + (k % 2) * .08f), R(0, k * 23 % 40 - 20), Vector3.one)); } break;
+            case "mill": { Models.Get("mill").Draw(m, P); if (!t.done) break; t.turn += dt * live * Link.F[11] * 9.5f; Models.Get("sails").Draw(M(at + new Vector3(.82f, 3.62f, -.82f), R(0, -45) * R(0, 0, t.turn)), P); if (t.a == 1) Models.Get("millstone").Draw(M(at + new Vector3(1.15f, 0, .25f), R(0, t.turn * 2))); if (t.a == 2) { float g = dark; lamps.Add((at + new Vector3(.9f, 2.2f, -.9f), 5, new Vector3(1.2f, .9f, .5f) * g)); } break; }
+            case "fire": Models.Get("fire").Draw(m, P); if (!t.done) break; { for (int k = 0; k < 3; k++) { float f = 1 + Mathf.Sin(now * (9 + k * 3) + k) * .12f; Models.Get("flame" + k).Draw(Matrix4x4.TRS(at + Vector3.up * (.08f + k * .02f), R(Mathf.Sin(now * 5 + k) * 5, now * (40 + k * 30), Mathf.Cos(now * 4 + k) * 5), new Vector3(1.35f - k * .33f, (1.0f - k * .24f) * f, 1.35f - k * .33f))); } if (F.cooking && (F.cookAt - t.at).sqrMagnitude < 1) Models.Get("spit").Draw(M(at, R(0, 45), 1.1f)); X.Fire(at, dt, Link.F[11]); Lamp(at, 7.5f, 1, dark); Pile(t); } break;
+            case "lamp": Models.Get("lamp").Draw(m, P); if (t.done && dark > .1f) lamps.Add((at + Vector3.up * 1.2f, Link.F[14] > 0 ? 6 : 4.2f, new Vector3(1.4f, .74f, .32f) * dark * (Link.F[14] > 0 ? 1.15f : .85f))); break;
+            case "yard": Yard(t, m); break;
+            case "dock": Models.Get("dock").Draw(m, P); break;
+            case "bridge": for (int k = 0; k < Mathf.Max(1, t.b); k++) Models.Get("plank").Draw(Matrix4x4.TRS(new Vector3(t.i + (t.a == 0 ? k : 0), 0, -(t.j + (t.a == 1 ? k : 0))), R(0, t.a == 1 ? 90 : 0), Vector3.one * (age < .4f ? s : 1)), P); break;
+            case "bed": Models.Get("bed" + t.id % 3).Draw(m * Matrix4x4.Scale(new Vector3(1, 1 - .62f * snow, 1)), P); break;
+            case "fence": { Models.Get("post").Draw(m, P); (int, int, float)[] L = { (1, 0, 0), (-1, 0, 180), (0, 1, 90), (0, -1, -90) }; foreach (var (a, b, g) in L) if (At(t.i + a, t.j + b) is { kind: "fence" }) Models.Get("rail").Draw(M(at, R(0, g)), P); break; }
+            case "snowman": Models.Get("snowman" + (t.done ? 2 : t.hp > 50 ? 1 : 0)).Draw(m, new Vector4(t.rnd, 0, 1000, t.paid || t.done ? 1 : .5f)); break;
+            case "field": Field(t, at, now, snow); break;
+            case "cave": case "stall": Models.Get(t.kind).Draw(m, P); if (t.kind == "stall") F.Wave(5, at + new Vector3(.1f, .1f, .1f), 180, true, 2); break;
+            case "wreck": Models.Get("wreck").Draw(M(at, R(0, -20)), P); F.Wave(t.a + 1, at + new Vector3(-.15f, .12f, -.05f), 135, false, t.id); break;
+            case "lost1": case "lost2": case "lost3": F.Wave(t.a + 1, at, 135, false, t.id); break;
+            case "coop": case "pen": Herd(t, at, P, dt * live, now, dark); break;
+            default: Models.Get(t.kind).Draw(m, P); break;
+        }
+    }
+    // 뒤에 사람이 있으면 비쳐 보여요
+    bool Hides(Thing t, float tall) { if (F.spots.Count == 0) return false; float h = t.kind switch { "bigpine" => 4, "mill" => 5, _ => 2.4f }, wide = t.kind switch { "tree" => .75f, "pine" => .55f, "bigpine" => .8f, "mill" => .9f, "coop" or "pen" => .8f, _ => 1.15f }, len = h / Mathf.Tan(Link.F[4] * Mathf.Deg2Rad); foreach (var p in F.spots) { float dx = p.x - t.at.x, dz = p.z - t.at.z, a = (dx + dz) * .707f, b = (-dx + dz) * .707f; if (Mathf.Abs(a) < wide && b > t.w * .3f && b < len) return true; } return false; }
+
+    void Field(Thing t, Vector3 at, float now, float snow)
+    {
+        Models.Get("soil").Draw(M(at, R(0))); if (snow > .6f && t.b < 100) return; t.full = Mathf.MoveTowards(t.full, t.b, Time.deltaTime * 60); float g = t.full / 100; var P = new Vector4(t.rnd, 0, 1000, 1); var r = R(0, t.id % 4 * 90);
+        if (t.a == 0) { if (g < .3f) Models.Get("sprout").Draw(Matrix4x4.TRS(at, r, new Vector3(1, .6f + g * 1.6f, 1)), P); else Models.Get("carrottop").Draw(Matrix4x4.TRS(at + Vector3.up * (1 - g) * .02f, r, new Vector3(1, .35f + g * .75f, 1)), P); if (t.b >= 100) Models.Get("carrot").Draw(M(at, r), P); }
+        else if (g < .25f) Models.Get("sprout").Draw(Matrix4x4.TRS(at, r, new Vector3(1, .8f + g * 2, 1)), P); else Models.Get(t.b >= 100 ? "wheat1" : "wheat0").Draw(Matrix4x4.TRS(at, r, new Vector3(1, .3f + g * .75f, 1)), P);
+    }
+    void Yard(Thing t, Matrix4x4 m)
+    {
+        Models.Get("yard").Draw(m); int n = Mathf.Min(9, Mathf.CeilToInt(t.a / 4f)); for (int k = 0; k < n; k++) { int row = k < 4 ? 0 : k < 7 ? 1 : 2, c = row == 0 ? k : row == 1 ? k - 4 : k - 7; Models.Get("log").Draw(m * Matrix4x4.TRS(new Vector3(0, .165f + row * .15f, .38f - (c + row * .5f) * .17f), Quaternion.identity, Vector3.one)); }
+        for (int k = 0; k < Mathf.Min(5, Mathf.CeilToInt(t.b / 6f)); k++) Models.Get("pebble" + k % 3).Draw(m * Matrix4x4.TRS(new Vector3(.27f - k % 2 * .16f, .08f + k / 2 * .1f, -.32f), R(0, k * 70), Vector3.one * .62f)); if (t.c > 0) Models.Get(t.c > 14 ? "hold4" : "hold5").Draw(m * Matrix4x4.TRS(new Vector3(-.28f, .08f, -.3f), Quaternion.identity, Vector3.one * .95f));
+    }
+    void Pile(Thing t)
+    {
+        if (t.a <= 0) return; int n = Mathf.Clamp(Mathf.CeilToInt(t.a / Mathf.Max(1f, t.b) * 15), 1, 15); (int, int)[] side = { (0, -1), (-1, 0), (1, 0), (0, 1) }; Vector3 p = t.at + new Vector3(-.5f, 0, .6f); foreach (var (a, b) in side) if (At(t.i + a, t.j + b) == null && land.Dry(t.i + a, t.j + b)) { p = land.Spot(t.i + a, t.j + b); break; }
+        int k = 0; for (int row = 0; row < 5 && k < n; row++) for (int c = 0; c < 5 - row && k < n; c++, k++) Models.Get("log").Draw(Matrix4x4.TRS(p + new Vector3(0, .09f + row * .15f, -.34f + (c + row * .5f) * .17f), Quaternion.identity, Vector3.one * .95f)); }
+    void Raft(Thing t, float dt)
+    {
+        var G = Link.F; bool sail = G[21] > .5f; raftAt = G[16] == t.id ? new Vector3(G[17], 0, -G[18]) : new Vector3(t.i, 0, -t.j); float now = Time.time; raftAt.y = Land.SEA + .06f + Mathf.Sin(now * 1.5f) * (sail ? .045f : .025f); if (sail) raftYaw = Mathf.LerpAngle(raftYaw, Mathf.Atan2(G[20], G[19]) * Mathf.Rad2Deg, 1 - Mathf.Exp(-dt * 2.5f)); var q = R(0, raftYaw) * R(Mathf.Sin(now * 1.1f) * (sail ? 3.2f : 1.6f), 0, Mathf.Sin(now * 1.45f + 1) * (sail ? 3.4f : 1.4f)); raft = Matrix4x4.TRS(raftAt, q, Vector3.one);
+        Shader.SetGlobalVector("_Raft", new Vector4(raftAt.x, raftAt.z, sail ? 1 : 0, t.done ? 1 : 0)); var f = R(0, raftYaw) * Vector3.right; Shader.SetGlobalVector("_RaftDir", new Vector4(f.x, f.z, 0, 0)); var P = new Vector4(0, 0, 1000, t.done || t.paid ? 1 : .45f); if (!t.done) { Tile(new Vector3(t.i, Land.SEA + .1f, -t.j), 1, Site, .22f); if (t.paid) P.z = Mathf.Max(.15f, t.hp / 100f * 2.6f); }
+        Models.Get("raft").Draw(raft, P); if (!t.done) return; t.turn = Mathf.MoveTowards(t.turn, sail ? 1 : 0, dt * 1.5f); if (t.turn > .02f) Models.Get("sailup").Draw(raft * Matrix4x4.TRS(new Vector3(0, 2.2f * (1 - t.turn), 0), Quaternion.identity, new Vector3(t.turn, t.turn, 1))); if (t.turn < .5f) Models.Get("saildown").Draw(raft); Models.Get("flag").Draw(raft * Matrix4x4.TRS(new Vector3(0, 2.38f, .1f), R(0, sail ? 0 : 200 - raftYaw + Mathf.Sin(now) * 12), Vector3.one));
+        for (int k = 0; k < t.a; k++) Models.Get(k % 3 == 2 ? "sack" : "crate").Draw(raft * Matrix4x4.TRS(new Vector3(-.58f + k % 2 * .30f, .11f + k / 4 * .3f, -.42f + k / 2 % 2 * .8f), R(0, k * 31 % 30), Vector3.one * .85f)); if (sail && Random.value < dt * (G[22] > .5f ? 26 : 10)) X.Splash(raft.MultiplyPoint3x4(new Vector3(.85f, 0, Random.Range(-.6f, .6f))), 1);
+    }
+    // 우리: 짐승은 마당을 돌아다니다 먹이를 먹고, 밤에는 집에 들어가요
+    void Herd(Thing t, Vector3 at, Vector4 P, float dt, float now, float dark)
+    {
+        bool hen = t.kind == "coop"; var near = P; near.w = 1; Models.Get(hen ? "coopfloor" : "penfloor").Draw(M(at, R(0)), near); Models.Get("yardfence").Draw(M(at, R(0)), near); var house = at + new Vector3(-.72f, 0, .78f); Models.Get(hen ? "coophouse" : "penhouse").Draw(M(house, R(0), 1.05f), P); if (!t.done) return;
+        var tr = at + new Vector3(.35f, 0, -1.0f); Models.Get("trough").Draw(M(tr, R(0))); if (t.a > 0) Models.Get("feed").Draw(Matrix4x4.TRS(tr + Vector3.up * (t.a > 9 ? .03f : -.02f), R(0), Vector3.one)); if (t.b > 0) Models.Get(hen ? "holdx0" : "holdx1").Draw(M(at + new Vector3(.95f, .02f, .95f), R(0), .8f + t.b * .04f));
+        int n = hen ? 3 : 2; if (t.herd == null) { t.herd = new(); for (int k = 0; k < n; k++) t.herd.Add(new Beast { u = k * .7f - .5f, v = -.1f - k * .2f, tu = k * .7f - .5f, tv = -.1f - k * .2f, wait = k * .8f, yaw = k * 120 }); }
+        for (int k = 0; k < n; k++)
+        {
+            var b = t.herd[k]; bool bed = dark > .7f; if (bed) { b.tu = -.8f; b.tv = .42f; } float du = b.tu - b.u, dv = b.tv - b.v, d = Mathf.Sqrt(du * du + dv * dv), st = dt * (hen ? .8f : .62f); bool go = d > .03f; if (bed && !go) continue; if (go) { float m = Mathf.Min(1, st / d); b.u += du * m; b.v += dv * m; b.yaw = Mathf.LerpAngle(b.yaw, Mathf.Atan2(du, dv) * Mathf.Rad2Deg, 1 - Mathf.Exp(-dt * 7)); b.walk += st * (hen ? 26 : 13); } else { if (b.eat && b.food) b.yaw = Mathf.LerpAngle(b.yaw, 180, 1 - Mathf.Exp(-dt * 6)); if ((b.wait -= dt) <= 0) { b.wait = Random.Range(1.2f, 4.5f); b.food = t.a > 0 && Random.value < .5f; b.eat = b.food || Random.value < .55f; if (b.food) { b.tu = .35f + (k - (n - 1) / 2f) * .42f; b.tv = -.62f; } else { b.tu = Random.Range(-.6f, 1.15f); b.tv = Random.Range(-.65f, .25f); } } }
+            float peck = !go && b.eat ? Mathf.Max(0, Mathf.Sin(now * (hen ? 9 : 4.5f) + k * 2)) : 0; b.peck = Mathf.Lerp(b.peck, peck, .4f); var root = M(at + new Vector3(b.u, .015f + (go ? Mathf.Abs(Mathf.Sin(b.walk)) * .02f : 0), b.v), R(0, b.yaw), hen ? 1.35f : 1.12f); int c = k == 1 ? 1 : 0;
+            if (hen) { Models.Get("hen" + c).Draw(root); Models.Get("henhead" + c).Draw(root * Matrix4x4.TRS(new Vector3(0, .24f, .11f + (go ? Mathf.Sin(b.walk * 2) * .02f : 0)), R(b.peck * 105), Vector3.one)); }
+            else { Models.Get("goat" + c).Draw(root); Models.Get("goathead" + c).Draw(root * Matrix4x4.TRS(new Vector3(0, .54f, .28f), R(b.peck * 78 + Mathf.Sin(now * .8f + k) * 5), Vector3.one)); for (int e = 0; e < 4; e++) Models.Get("goatleg" + c).Draw(root * Matrix4x4.TRS(new Vector3(e % 2 == 0 ? -.09f : .09f, .36f, e < 2 ? .2f : -.2f), R(go ? Mathf.Sin(b.walk + (e == 0 || e == 3 ? 0 : Mathf.PI)) * 26 : 0), Vector3.one)); }
+        }
+    }
+    void Ghost(float now)
+    {
+        float w = ghost is "hut" or "store" or "mill" ? 2 : ghost is "coop" or "pen" ? 3 : 1, m = (w - 1) / 2; var p = ghostAt + new Vector3(m, 0, -m); var tint = ghostOk ? new Vector4(1, 1.05f, 1, .06f) : new Vector4(1, .45f, .42f, .04f); var P = new Vector4(0, 0, 1000, .72f + Mathf.Sin(now * 5) * .08f); void D(string k, Vector3 o) => Models.Get(k).Draw(M(p + o, R(0)), P, tint);
+        switch (ghost) { case "bridge": if (ghostCells.Count == 0) D("plank", Vector3.zero); foreach (var c in ghostCells) Models.Get("plank").Draw(Matrix4x4.TRS(new Vector3(c.x, 0, -c.y), R(0, ghostWay == 1 ? 90 : 0), Vector3.one), P, tint); break; case "coop": D("yardfence", Vector3.zero); D("coophouse", new Vector3(-.72f, 0, .78f)); break; case "pen": D("yardfence", Vector3.zero); D("penhouse", new Vector3(-.72f, 0, .78f)); break; case "raft": D("raft", Vector3.up * (Land.SEA + .06f)); D("saildown", Vector3.up * (Land.SEA + .06f)); break; case "snowman": D("snowman2", Vector3.zero); break; case "bed": D("bed0", Vector3.zero); break; case "fire": D("fire", Vector3.zero); D("flame0", Vector3.up * .08f); break; case "mill": D("mill", Vector3.zero); Models.Get("sails").Draw(M(p + new Vector3(.82f, 3.62f, -.82f), R(0, -45)), P, tint); break; case "fence": D("post", Vector3.zero); break; case "field": case "wheat": break; default: D(ghost, Vector3.zero); break; }
+    }
+}

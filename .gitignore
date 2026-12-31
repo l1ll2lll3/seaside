@@ -1,3 +1,14 @@
 .DS_Store
 __pycache__/
 *.pyc
+# 유니티가 저절로 만드는 폴더
+unity/Library/
+unity/Temp/
+unity/Logs/
+unity/obj/
+unity/Builds/
+unity/UserSettings/
+unity/*.csproj
+unity/*.sln
+unity/*.slnx
+unity/Data/
