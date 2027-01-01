@@ -23,7 +23,7 @@ class Feed {
     else if (o.kind === 'mill') a = { flour: 1, light: 2 }[o.role] || 0; else if (HERD[o.kind]) { a = o.feed || 0; b = (o.out || 0) + (o.meal === 'wheat' ? 100 : 0); c = (o.extra || 0) + (o.young ? 20 : 0); }
     else if (o.kind === 'net') a = o.haul ? 3 : o.set ? 2 : 1;
     else if (o.kind === 'yard') { a = Math.min(40, s.res.log); b = Math.min(40, s.res.stone); c = Math.min(40, s.res.food); }
-    else if (SEA.STEPS[o.kind]) { const q = s.craft(o); if (q) { a = q.k; b = Math.round(q.u * 20) * 5; const L = o.casks || [], r = L.filter(c => s.day > c.day).length; c = o.kind === 'brewery' ? L.length * 10 + r : 0; } }
+    else if (SEA.STEPS[o.kind]) { const q = s.craft(o); if (q) { a = q.r === 'wine' && (q.k === 1 || q.k === 2) ? 5 + q.k : q.k; b = Math.round(q.u * 20) * 5; const L = o.casks || [], r = L.filter(c => s.ripe(c)).length; c = o.kind === 'brewery' ? L.length * 10 + r : 0; } }
     else if (o.kind === 'forge') { a = o.make ? 1 : 0; b = o.beat || 0; }
     else if (o.kind === 'store') { let n = 0; for (const k in s.res) n += s.res[k]; a = Math.min(8, Math.ceil(n / 60)); }
     else if (o.kind === 'bridge') { a = o.way === 'j' ? 1 : 0; b = o.cells ? o.cells.length : 1; }
