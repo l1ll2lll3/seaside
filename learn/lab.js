@@ -1,0 +1,29 @@
+// 실습 칸 안에서 도는 쪽: 코드를 받아 실행하고, 적은 글과 오류와 과제 결과를 바깥에 알려요
+(function () {
+'use strict';
+const tell = (type, d) => parent.postMessage(Object.assign({ lab: 1, type }, d), '*'), G = window;
+const show = (v, deep) => typeof v === 'string' ? (deep ? `'${v}'` : v) : v instanceof Error ? v.message : Array.isArray(v) ? `[${v.slice(0, 60).map(x => show(x, 1)).join(', ')}]` : v && typeof v === 'object' ? deep > 2 ? '{ … }' : `{ ${Object.keys(v).slice(0, 30).map(k => `${k}: ${show(v[k], (deep || 0) + 1)}`).join(', ')} }` : typeof v === 'function' ? '함수' : String(v);
+G.$out = []; G.$clicks = 0; G.$done = false; G.$src = '';
+console.log = console.info = (...a) => { const t = a.map(v => show(v)).join(' '); if (G.$out.length < 400) { G.$out.push(t); tell('log', { text: t }); } };
+// 끝나지 않는 반복 막기: 한 번에 2초 넘게 돌면 멈춰요
+let armed = false, t0 = 0, n = 0; G.__g = () => { if (!armed) { armed = true; t0 = performance.now(); setTimeout(() => { armed = false; }, 0); } if (++n % 500 === 0 && performance.now() - t0 > 2000) throw new Error('끝나지 않는 반복'); return true; };
+let broke = false; const WORDS = [[/끝나지 않는 반복/, () => '반복이 2초 넘게 안 끝나서 멈췄어요. 반복이 끝나는 조건과, 그 안에서 값이 바뀌는지 봐요.'], [/(\S+) is not defined/, m => `「${m[1]}」이라는 이름을 못 찾았어요. 철자와 큰 글자, 작은 글자를 봐요. 글자라면 따옴표로 감싸요.`], [/Can't find variable: (\S+)/, m => `「${m[1]}」이라는 이름을 못 찾았어요. 철자와 큰 글자, 작은 글자를 봐요.`], [/Assignment to constant/, () => 'const로 만든 값은 바꿀 수 없어요. 바꿀 값이면 let으로 만들어요.'], [/has already been declared|redeclar|duplicate variable/i, () => '같은 이름을 두 번 만들었어요. 두 번째에는 let이나 const를 빼요.'], [/(\S+) is not a function/, m => `「${m[1]}」은 부를 수 있는 함수가 아니에요. 이름의 철자를 봐요.`], [/of (undefined|null)|(undefined|null) is not an object/, () => '아무것도 없는 것(undefined나 null)에서 무언가를 꺼내려고 했어요. 그 앞의 값이 정말 있는지 console.log로 봐요.'], [/Unexpected end of input/, () => '닫는 괄호가 모자라요. 여는 { ( [ 마다 닫는 짝이 있는지 세어 봐요.'], [/missing \) after argument/, () => '닫는 괄호 )가 빠졌거나, 쉼표나 따옴표가 빠졌어요.'], [/Invalid or unexpected token|unterminated|Unexpected EOF/i, () => '따옴표를 열고 닫지 않았거나, 쓸 수 없는 글자가 있어요.'], [/Unexpected (token|identifier|string|number)/, () => '여기쯤에서 뜻이 통하지 않아요. 바로 앞에 빠진 기호( , ; ) } )가 없는지 봐요.'], [/illegal base64|그림은 없어요/, m => m.input]];
+const fail = (msg, line) => { if (broke) return; broke = true; msg = String(msg).replace(/^Uncaught (\w+: )?/, '').replace(/^\w*Error: /, ''); let ko = ''; for (const [r, f] of WORDS) { const m = msg.match(r); if (m) { ko = f(m); break; } } tell('error', { text: ko || msg, raw: ko && ko !== msg ? msg : '', line: line || 0 }); };
+addEventListener('error', e => fail(e.message || '알 수 없는 오류', /내코드/.test(decodeURIComponent(e.filename || '')) || !/\.js/.test(e.filename || '') ? e.lineno : 0)); addEventListener('unhandledrejection', e => fail(e.reason && e.reason.message || e.reason));
+// 글쇠와 누르기
+const down = {}, base = {}; addEventListener('keydown', e => { if (/^Arrow| /.test(e.key)) e.preventDefault(); if (!down[e.key]) delete base[e.key]; down[e.key] = true; }, true); addEventListener('keyup', e => { down[e.key] = false; }, true); addEventListener('pointerdown', () => { G.$clicks++; }, true);
+G.$moved = (key, fn, sign) => { const b = base[key] || (down[key] ? base[key] = { at: fn() } : null); return !!b && (b.ok = b.ok || (fn() - b.at) * sign > 3); };
+const seen = new Map(); G.$wrapped = fn => { const k = String(fn), v = fn(), m = seen.get(k) || { top: -1e9, ok: false }; if (m.top > 240 && v < 100) m.ok = true; m.top = Math.max(m.top, v); seen.set(k, m); return m.ok; };
+G.$px = (x, y) => [...ctx.getImageData(x * 2, y * 2, 1, 1).data]; G.$tapAt = (x, y) => { for (const f of onClick.list) f(x, y); }; G.picture = k => 'data:image/png;base64,' + ART[k].src;
+const key = (type, k) => dispatchEvent(new KeyboardEvent(type, { key: k, bubbles: true, cancelable: true }));
+const press = (k, ms) => { key('keydown', k); setTimeout(() => key('keyup', k), ms); }, click = (x, y) => { const c = document.querySelector('#stage canvas') || canvas, b = c.getBoundingClientRect(), o = { clientX: b.left + x / 360 * b.width, clientY: b.top + y / 240 * b.height, bubbles: true, cancelable: true, button: 0, buttons: 1 }; c.dispatchEvent(new PointerEvent('pointerdown', o)); c.dispatchEvent(new MouseEvent('mousedown', o)); c.dispatchEvent(new PointerEvent('pointerup', { ...o, buttons: 0 })); dispatchEvent(new MouseEvent('mouseup', { ...o, buttons: 0 })); };
+const pics = Promise.all(Object.values(G.ART || {}).map(a => a.img ? a.img.decode().catch(() => {}) : 0));
+addEventListener('message', async e => {
+  if (e.source !== parent) return; const d = e.data; if (d.type === 'key') return key(d.on ? 'keydown' : 'keyup', d.key); if (d.type !== 'run') return; await pics;
+  const store = d.store || {}, LS = { getItem: k => k in store ? store[k] : null, setItem(k, v) { store[k] = String(v); tell('store', { store }); }, removeItem(k) { delete store[k]; tell('store', { store }); }, clear() { for (const k in store) delete store[k]; tell('store', { store }); } }; Object.defineProperty(G, 'localStorage', { value: LS, configurable: true });
+  G.$src = d.src; const s = document.createElement('script'); s.textContent = d.code + '\n//# sourceURL=내코드.js'; document.body.append(s); G.$done = !broke; tell('ran', {});
+  const pass = d.checks.map(() => false); let first = true; const look = () => { if (!broke || first) d.checks.forEach((c, k) => { if (pass[k]) return; let ok = false; const log = console.log; console.log = () => {}; try { ok = !!(0, eval)(c); } catch (x) { } console.log = log; if (ok) { pass[k] = true; tell('pass', { k }); } }); first = false; if (pass.every(Boolean)) clearInterval(timer); }; const timer = setInterval(look, 120);
+  if (d.test) setTimeout(() => { try { new Function('click', 'press', d.test)(click, press); } catch (x) { tell('log', { text: '시험 오류 ' + x.message }); } }, 400);        // 만든 사람이 답을 시험할 때만 써요
+});
+tell('ready', {});
+})();
