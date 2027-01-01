@@ -394,6 +394,49 @@ def brewery(stage):
     p.outline(); return p
 save('brewery', [brewery(k) for k in range(5)])
 
+# ---------- 치즈방: 흰 회벽에 푸른 기와, 문 앞 탁자에 치즈. 0 터, 1 벽, 2 다 지음, 3 솥을 데우는 중, 4 시렁에 치즈가 있음 ----------
+LIME = ['#8d8a86', '#b3aea4', '#d6d0c2', '#ece6d8', '#fbf7ec']
+def dairy(stage):
+    p = House(82, 90, 41, 68); n = 24; hh = [6, 14, n, n, n][stage]
+    p.poly(p.pts([(-W, -W, 3), (W, -W, 3), (W, W, 3), (-W, W, 3)]), lambda x, y: pick(STONE, .52 if (x + 2 * y) % 8 > 1 else .32)); p.face((-W, W, 0), (W, W, 0), (-W, W, 3), footing(28)); p.face((W, W, 0), (W, -W, 0), (W, W, 3), lambda a, b: pick(STONE, .34 if (a * 28) % 5 > 1 else .12))
+    def lime(H, dark): return lambda a, b: pick(LIME, .86 - dark + (noise(a * 7, b * H / 3, 4) - .5) * .26 - (.16 if b < .12 else 0))
+    if stage < 2: p.face((-W, -W, 3), (W, -W, 3), (-W, -W, hh), lime(hh, .12)); p.face((-W, W, 3), (-W, -W, 3), (-W, W, hh), lime(hh, .24))
+    if stage: p.face((-W, W, 3), (W, W, 3), (-W, W, hh), lime(hh, 0)); p.face((W, W, 3), (W, -W, 3), (W, W, hh), lime(hh, .30))
+    if stage >= 2:
+        p.face((-.78, W, 3), (-.30, W, 3), (-.78, W, 18), lambda a, b: WOOD[0] if a < .12 or a > .88 or b > .92 else pick(WOOD, .5 if int(a * 9) % 3 else .3) if stage != 3 or b < .55 else '#ffd98a')
+        p.face((-.10, W, 7), (.72, W, 7), (-.10, W, 18), lambda a, b: WOOD[1] if a < .06 or a > .94 or b < .08 or b > .92 or .46 < b < .54 else '#4a3a30')        # 시렁이 보이는 넓은 창
+        for k in range(6 if stage == 4 else 2):
+            x, y = p.at(.03 + (k % 3) * .27, W, 8.2 + (k // 3) * 5); p.put(['yYYyo', 'yyyoo'], round(x) - 1, round(y) - 2, {'y': '#f2c94e', 'Y': '#fff0ae', 'o': '#c9932e'})
+        p.face((W, .35, 9), (W, -.20, 9), (W, .35, 17), lambda a, b: WOOD[2] if a < .14 or a > .86 or b < .14 or b > .86 or .44 < a < .56 else '#6f95ad')
+        E, R, U = 1.06, 41, 1.06
+        p.poly(p.pts([(W, W, n), (W, 0, 40), (W, -W, n)]), lambda x, y: pick(LIME, .52)); p.poly(p.pts([(U, 0, R), (U, -E, 20), (U, -E, 17), (U, 0, R - 4)]), SLATE[0]); p.face((-U, E, 20), (U, E, 20), (-U, 0, R), shingle(48, 6, .08)); p.poly(p.pts([(U, E, 20), (U, 0, R), (U, 0, R - 3), (U, E, 17)]), SLATE[1]); A, B = p.at(-U, E, 20), p.at(U, E, 20)
+        for x in range(round(A[0]), round(B[0]) + 1): y = round(A[1] + (x - A[0]) / 2); p.set(x, y, SLATE[1]); p.set(x, y + 1, SLATE[0])
+        A, B = p.at(-U, 0, R), p.at(U, 0, R)
+        for x in range(round(A[0]), round(B[0]) + 1): y = round(A[1] + (x - A[0]) / 2); p.set(x, y - 1, SLATE[4]); p.set(x, y, SLATE[3]); p.set(x, y + 1, SLATE[1])
+        cx, cy = p.at(-.45, -.5, 0)
+        for a in range(7):
+            for z in range(28, 52): p.set(round(cx) + a - 4, round(cy) - z, LIME[4] if z >= 50 else pick(LIME, .78 - a * .1))
+        x, y = map(round, p.at(W + .05, .80, 3)); p.put(['.kkk.', '.ksk.', 'kwWsk', 'kwwsk', 'kwwsk', 'kwwsk', '.kkk.'], x - 1, y - 6, {'k': INK, 'w': '#c3cbd6', 'W': '#eef3f8', 's': '#8b95a5'})       # 우유 통
+    p.outline(); return p
+save('dairy', [dairy(k) for k in range(5)])
+
+# ---------- 염소 쉼터: 갈대 지붕을 얹은 낮은 집. 0 터, 1 기둥, 2 다 지음 ----------
+def fold(stage):
+    p = House(80, 62, 40, 44); n = 13
+    p.poly(p.pts([(-W, -W, 0), (W, -W, 0), (W, W, 0), (-W, W, 0)]), lambda x, y: pick(STRAW, .34 + h2(x, y, 7) * .34))
+    if stage: p.face((-W, -W, 0), (W, -W, 0), (-W, -W, n), logs(n, .14, 3)); p.face((-W, W, 0), (-W, -W, 0), (-W, W, n), logs(n, .28, 4))
+    for u, v in [(-W, W), (W, -W), (W, W)]: p.post(u, v, 0, n if stage else 6, 3, 3)
+    if stage >= 2:
+        x, y = map(round, p.at(.1, .35, 0)); p.put(['..yYy.y..', '.yYyYyYy.', 'yYyyYyyYy', '.oyoyoyo.'], x - 4, y - 3, {'y': '#d3a64c', 'Y': '#f7e4a0', 'o': '#8c5f2c'})
+        E, R, U = 1.10, 27, 1.10; p.poly(p.pts([(U, 0, R), (U, -E, 10), (U, -E, 7), (U, 0, R - 4)]), '#5d6b34'); p.face((-U, E, 10), (U, E, 10), (-U, 0, R), lambda a, b: pick(['#6d7a3a', '#8f9a4c', '#b3b365', '#d3cb84', '#eae3a8'], .3 + b * .35 + (h2(int(a * 46), int(b * 5), 6) - .5) * .5 - (.25 if (b * 4) % 1 < .14 else 0))); p.poly(p.pts([(U, E, 10), (U, 0, R), (U, 0, R - 4), (U, E, 7)]), '#8f9a4c'); A, B = p.at(-U, E, 10), p.at(U, E, 10)
+        for x in range(round(A[0]), round(B[0]) + 1):
+            y = A[1] + (x - A[0]) / 2
+            for k in range(1 + int(h2(x, 2, 9) * 3)): p.set(x, round(y) + k - 1, '#8f9a4c' if k < 2 else '#6d7a3a')
+        A, B = p.at(-U, 0, R), p.at(U, 0, R)
+        for x in range(round(A[0]), round(B[0]) + 1): y = round(A[1] + (x - A[0]) / 2); p.set(x, y - 1, '#eae3a8'); p.set(x, y, '#d3cb84'); p.set(x, y + 1, '#8f9a4c' if x % 5 else '#5d6b34')
+    p.outline(); return p
+save('fold', [fold(k) for k in range(3)])
+
 # ---------- 오두막 안: 가로 8칸, 세로 7칸. 뒷벽 두 면과 마루, 화덕, 선반, 창문, 문 ----------
 RW, RD, RH = 8, 7, 48
 def room():
@@ -494,7 +537,10 @@ def dishes():                                                  # 상에 오르�
         (['...........', '...........', '...........', '..kkkkkkk..', '.kppppppPk.', 'kppPPPPppPk', '.kpppppPPk.', '..kkkkkkk..', '...........'], {}),
         (['...........', '...........', '...www.....', '..wwyywww..', '.kwyYYyww..', 'kpwwYywwpPk', '.kpwwwwPPk.', '..kkkkkkk..', '...........'], {'w': '#fffdf4', 'y': '#ffd95a', 'Y': '#f5a623'}),
         (['...........', '...........', '...........', '..kkkkkkk..', '.kppwwppPk.', 'kppwyYwppPk', '.kpppwpPPk.', '..kkkkkkk..', '...........'], {'w': '#fffdf4', 'y': '#ffd95a', 'Y': '#f5a623'}),
+        (['...........', '...........', '....yyyy...', '.kkyYYYyyk.', 'kbyYhYyyObk', 'kbyyyyyOObk', '.kBbBbBbBk.', '..kkkkkkk..', '...........'], {'y': '#f2c94e', 'Y': '#ffe89a', 'h': '#c99a2e', 'O': '#d9a638'}),
+        (['.....w..w..', '..tt..t....', '.mMmtmMmw..', '.MmMmMmMk..', 'kpgMmMmgMpk', 'kppppppppPk', '.kPPPPPPPk.', '..kkkkkkk..', '...........'], {'m': '#b5623a', 'M': '#7c3a24', 't': '#e0a070', 'g': '#8ab845', 'w': '#fff6e6'}),
         (['...........', '..w....w...', '.cCc.cCcw..', '.CcCcCcCk..', 'kpcCcCcCcpk', 'kppppppppPk', '.kPPPPPPPk.', '..kkkkkkk..', '...........'], {'c': '#e39a44', 'C': '#b0662a', 'w': '#fff6e6'})]; out = []
+    R.append(R.pop(9)); R.append(R.pop(9))        # 9 치킨, 10 치즈, 11 염소구이: 옛 번호는 그대로
     for rows, q in R: p = Pic(11, 9, 5, 6); p.put(rows, 0, 0, {**K, **q}); out.append(p)
     return out
 save('dish', dishes())
@@ -901,6 +947,8 @@ def icons():
     nail = Pic(16, 16, 8, 8)
     for x, y in ((3, 3), (9, 2), (6, 7)): nail.put(['kkkkk', 'kwsSk', '.ksk.', '.ksk.', '.ksk.', '.kSk.', '..k..'], x, y, P)
     flour = Pic(16, 16, 8, 8); flour.put(['................', '.....kkkk.......', '....kwWWwk......', '.....krrk.......', '....kwwwwk......', '...kwWWwwsk.....', '..kwWwwwwwsk....', '..kwWwyywwsk....', '..kwwyYyywsk....', '..kwwwyywwsk....', '..kwwwwwwssk....', '...kwwwwssk.....', '....kkkkkk......', '................', '................', '................'], 1, 1, {'k': '#5a4030', 'w': '#f3e6c8', 'W': '#fffaf0', 's': '#cdb68c', 'r': '#b4553c', 'y': '#d9a441', 'Y': '#f0cf6a'})
-    return [axe, pk, cu, w, egg, milk, ju, pan, hoe, homi, beer, gr, gj, nail, flour]
+    cheese = Pic(16, 16, 8, 8); cheese.put(['................', '................', '.......kkkk.....', '.....kkYYYYkk...', '...kkYYYhYYyyk..', '..kYYYYYYYyyook.', '.kyyyyyyyyyoook.', '.kyyyyyyyyoooOk.', '.kyyhhyyyyoohOk.', '.kyyhhyyyyoooOk.', '.kyyyyyyhyoooOk.', '.koooooooooOOk..', '..kkkkkkkkkkk...', '................', '................', '................'], 0, 0, {'k': '#7a5520', 'Y': '#fff0ae', 'y': '#f7d566', 'o': '#e0aa3c', 'O': '#b98428', 'h': '#c99a2e'})
+    meat = Pic(16, 16, 8, 8); meat.put(['................', '..........kk....', '.........kwwk...', '.........kwwwk..', '........kswkk...', '....kkkksskk....', '...kmMMmmsk.....', '..kmMmmmmmk.....', '.kmMmmfmmmk.....', '.kmmmffmmmk.....', '.kmmfmmmmdk.....', '.kdmmmmmdk......', '..kddmddk.......', '...kkkkk........', '................', '................'], 0, 0, {'k': INK, 'w': '#fff6e6', 's': '#e2cdb0', 'm': '#c4573f', 'M': '#e48a68', 'd': '#8f3730', 'f': '#f2c0a0'})
+    return [axe, pk, cu, w, egg, milk, ju, pan, hoe, homi, beer, gr, gj, nail, flour, cheese, meat]
 save('tools', icons())
 json.dump(META, open(os.path.join(OUT, 'meta.json'), 'w'), indent=1); print({k: (v['w'], v['h'], v['n']) for k, v in META.items()})
