@@ -217,7 +217,13 @@ def wplot():
         for x in range(32):
             if abs(x - 15.5) / 15 + abs(y - 18) / 7.500 < 1 and (x, y) not in q.d: q.set(x, y, '#734629')
     q.merge(wheat(1)); return q
-save('crop', [crop(0), crop(1), crop(2), plot(), wheat(0), wheat(1), wplot()])
+def vine(stage):                                               # 포도: 받침대를 타고 오르는 덩굴
+    p = Pic(32, 30, 16, 21); K = [['.l.g.', '.gbl.', '.lbg.', '..b..', '..b..'], ['.lggl.', 'lgGgGl', 'gvVgvg', '.VvVv.', '.gvVg.', '..vb..', '..bb..', '..bb..']][stage]
+    for x, y in [(16, 14), (9, 17), (23, 17), (16, 21)]: p.put(K, x - len(K[0]) // 2, y - len(K) + 3, {'l': '#a9d662', 'g': '#5f9c44', 'G': '#3f7d3c', 'b': '#7a4c30', 'v': '#8a4fb5', 'V': '#5f2f8a'})
+    return p
+def vplot():
+    p = wplot(); W0 = [rgb(x) for x in ('#fbe28a', '#e9b93f', '#c9973a', '#8c5f2c')]; p.d = {k: ('#734629' and rgb('#734629')) if c in W0 else c for k, c in p.d.items()}; p.merge(vine(1)); return p
+save('crop', [crop(0), crop(1), crop(2), plot(), wheat(0), wheat(1), wplot(), vine(0), vine(1), vplot()])
 
 # ---------- 건물: u는 오른쪽 아래, v는 왼쪽 아래, z는 위 (한 칸 = 1, 높이는 픽셀) ----------
 class House(Pic):
@@ -421,13 +427,14 @@ def dishes():                                                  # 상에 오르�
         (['...........', '...........', '..s.ss.s...', '.ksSsSsSkk.', 'kpSssSssSpk', 'kppppppppPk', '.kPPPPPPPk.', '..kkkkkkk..', '...........'], {'s': '#a9cfe6', 'S': '#5f9fc0'}),
         (['...........', '...........', '...........', '..kkkkkkk..', '.kppppppPk.', 'kppPPPPppPk', '.kpppppPPk.', '..kkkkkkk..', '...........'], {}),
         (['...........', '...........', '...www.....', '..wwyywww..', '.kwyYYyww..', 'kpwwYywwpPk', '.kpwwwwPPk.', '..kkkkkkk..', '...........'], {'w': '#fffdf4', 'y': '#ffd95a', 'Y': '#f5a623'}),
-        (['...........', '...........', '...........', '..kkkkkkk..', '.kppwwppPk.', 'kppwyYwppPk', '.kpppwpPPk.', '..kkkkkkk..', '...........'], {'w': '#fffdf4', 'y': '#ffd95a', 'Y': '#f5a623'})]; out = []
+        (['...........', '...........', '...........', '..kkkkkkk..', '.kppwwppPk.', 'kppwyYwppPk', '.kpppwpPPk.', '..kkkkkkk..', '...........'], {'w': '#fffdf4', 'y': '#ffd95a', 'Y': '#f5a623'}),
+        (['...........', '..w....w...', '.cCc.cCcw..', '.CcCcCcCk..', 'kpcCcCcCcpk', 'kppppppppPk', '.kPPPPPPPk.', '..kkkkkkk..', '...........'], {'c': '#e39a44', 'C': '#b0662a', 'w': '#fff6e6'})]; out = []
     for rows, q in R: p = Pic(11, 9, 5, 6); p.put(rows, 0, 0, {**K, **q}); out.append(p)
     return out
 save('dish', dishes())
 def mugs():
     out = []
-    for c, d in [('#a9dcea', '#7fc0d8'), ('#ffffff', '#e3ebf2'), ('#ff9a3a', '#e07a1c'), ('#ffce4a', '#fff8e6'), ('#9a3a6a', '#c0568a')]:       # 물, 우유, 당근 주스, 맥주, 포도
+    for c, d in [('#a9dcea', '#7fc0d8'), ('#ffffff', '#e3ebf2'), ('#ff9a3a', '#e07a1c'), ('#ffce4a', '#fff8e6'), ('#7a2a4a', '#a8446a'), ('#8a4fb5', '#b07ad6')]:       # 물, 우유, 당근 주스, 맥주, 포도주, 포도 주스
         p = Pic(8, 8, 3, 7); p.put(['.kkkk...', 'kddddk..', 'kccccbk.', 'kbbbbkbk', 'kbBbBbk.', 'kbbbbk..', '.kkkk...'], 0, 0, {'k': INK, 'c': c, 'd': d, 'b': WOOD[3], 'B': WOOD[1]}); out.append(p)
     return out
 save('mug', mugs())
@@ -532,6 +539,21 @@ def pier(stage):
         for a in range(-3, 4): p.set(x + a, y + (1 if abs(a) < 2 else 0), '#d9f3f2')
     return p
 save('pier', [pier(0), pier(1)])
+def net(k):                                                     # 그물: 물에 박은 말뚝 둘. 0 터, 1 걷어 둔 그물, 2 쳐 둔 그물, 3 물고기가 든 그물
+    p = House(44, 40, 22, 24); A, B = (-.42, .42), (.42, -.42)
+    for (u, v) in (A, B): p.post(u, v, -2, 15 if k else 8, 3, 3)
+    if k == 1:
+        a, b = p.at(*A, 12), p.at(*B, 12); p.line(*a, *b, WOOD[4])
+        for q in range(1, 9): x = a[0] + (b[0] - a[0]) * q / 9; y = a[1] + (b[1] - a[1]) * q / 9; L = 3 + (q * 5) % 4; [p.set(round(x), round(y) + z, '#d8cfae' if z % 2 else '#a89c78') for z in range(1, L + 2)]
+    if k >= 2:
+        for t in range(0, 29):
+            u = -.42 + .84 * t / 28; x, y = p.at(u, -u + math.sin(t / 28 * math.pi) * .62, 0)
+            for z in range(0, 5): p.set(round(x), round(y) - z + 1, '#f0e8cc' if (t + z) % 2 else '#b8ad86')
+            if t % 5 == 2: p.put(['rr', 'RR'], round(x) - 1, round(y) - 6, {'r': '#f0644a', 'R': '#b8382c'})
+    if k == 3:
+        for x, y in [(19, 24), (25, 27), (22, 30), (28, 23)]: p.put(['.ss..t', 'swssst', '.SSs.t'], x - 3, y - 2, {'s': '#8fc0e0', 'S': '#5f8fb8', 'w': '#ffffff', 't': '#5f8fb8'})
+    p.outline(); return p
+save('net', [net(k) for k in range(4)])
 
 def bridge(way, done):                                         # 다리 한 칸: way는 건너는 방향
     p = House(42, 34, 21, 18); s, z = .5, 3; a, b = (.5, .34) if way == 'i' else (.34, .5)
@@ -711,6 +733,9 @@ def icons():
     pan = Pic(16, 16, 8, 8); pan.put(['................', '................', '............kk..', '...........kBbk.', '..........kBbk..', '...kkkkkkkBbk...', '..kSSSSSSSkk....', '.kSsddddddsk....', '.kSdwwwddddk....', '.kSdwyYwwddk....', '.kSdwYYwwddk....', '.kSsdwwwddsk....', '..kSsddddsk.....', '...kkkkkkk......', '................', '................'], 0, 0, {'k': INK, 'B': '#6a4129', 'b': '#9a653c', 'S': '#8b95a5', 's': '#5c6472', 'd': '#3d434f', 'w': '#fffaf0', 'y': '#ffd95a', 'Y': '#f5a623'})
     hoe = Pic(16, 16, 8, 8); hoe.put(['................', '....kkkkkk......', '...kwssssbk.....', '..kwsSkkkbbk....', '..kwsSk.kblk....', '..kwsSk.kbbk....', '..kwsk..kblk....', '...kk...kbbk....', '.......kblk.....', '.......kbbk.....', '.......kblk.....', '......kbbk......', '......kblk......', '......kBBk......', '.......kk.......', '................'], 1, 0, P)
     homi = Pic(16, 16, 8, 8); homi.put(['................', '....kkkk........', '...kwsssk.......', '..kwssSSSk......', '..kwsSkkSSk.....', '.kwssk..kSk.....', '.kwsk....kSk....', '.kssk....kSk....', '..kk....kSk.....', '.......kkk......', '......kblk......', '.....kbbk.......', '....kblk........', '....kBBk........', '.....kk.........', '................'], 1, 0, P)
-    return [axe, pk, cu, w, egg, milk, ju, pan, hoe, homi]
+    beer = Pic(16, 16, 8, 8); beer.put(['................', '...kkkkkkk......', '..kwwwwwwwk.....', '..kwWwwWwwkkk...', '..kYwYYwYYk..k..', '..kYyYYYyYk..k..', '..kYyYYYyOk..k..', '..kYyYYYyOk..k..', '..kYyYYYyOk..k..', '..kYyYYYyOkkk...', '..kYyYYYyOk.....', '..kOOOOOOOk.....', '...kkkkkkk......', '................', '................', '................'], 1, 1, {'k': INK, 'w': '#ffffff', 'W': '#e6e0d0', 'Y': '#ffc23a', 'y': '#ffe08a', 'O': '#d98a1c'})
+    gr = Pic(16, 16, 8, 8); gr.put(['.......kk.......', '......kbk.gg....', '....kkkbkgGg....', '...kvvkvvkg.....', '..kvVvkvVvvk....', '..kvvvkvvvkvk...', '...kkvvvkkvVk...', '...kvVvkvvvk....', '...kvvkvVvk.....', '....kkkvvk......', '.....kvvk.......', '.....kVvk.......', '......kk........', '................', '................', '................'], 1, 1, {'k': '#3a1f55', 'v': '#8a4fb5', 'V': '#c08ae0', 'b': '#7a4c30', 'g': '#8ab845', 'G': '#5f963c'})
+    gj = Pic(16, 16, 8, 8); gj.put(['................', '................', '...kkkkkkkkkk...', '...kwooooooWk...', '...kwOOOOOooWk..', '...kwOOOOOoak...', '...kwOOOOOoak...', '....kwOOOoak....', '....kwOOOoak....', '....kwOOOoak....', '....kwOOOoak....', '.....kooooak....', '.....kkkkkk.....', '................', '................', '................'], 0, 1, {'k': '#3a1f55', 'w': '#e6c8f6', 'W': '#d9b0f0', 'o': '#9a5cc8', 'O': '#8a4fb5', 'a': '#5f2f8a'})
+    return [axe, pk, cu, w, egg, milk, ju, pan, hoe, homi, beer, gr, gj]
 save('tools', icons())
 json.dump(META, open(os.path.join(OUT, 'meta.json'), 'w'), indent=1); print({k: (v['w'], v['h'], v['n']) for k, v in META.items()})

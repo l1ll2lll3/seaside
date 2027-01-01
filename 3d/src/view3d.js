@@ -3,8 +3,8 @@
 'use strict';
 const { BUILD, GATHER, FOLK, WATER } = SEA, { toW, toT } = VIEW, SQ = Math.SQRT2, FOV = 26, rad = Math.PI / 180;
 // 물건의 키와 반지름(칸). 누를 때와 이름표 자리에 써요. 유니티의 모형과 맞춰 두었어요
-const TALL = { tree: 2.5, pine: 2.5, bigpine: 4.2, rock: .8, copper: .85, pebble: .35, rubble: .6, bush: .8, reed: 1.5, hut: 2.9, forge: 2.9, store: 2.7, mill: 5.6, fire: .9, lamp: 1.6, dock: .25, yard: .7, cave: 2.4, stall: 2.5, wreck: 1.3, lost1: 1.3, lost2: 1.3, lost3: 1.3, snowman: 1.5, coop: 2, pen: 2, bridge: .2, raft: 2.6, fence: .7 };
-const WIDE = { tree: .85, pine: .7, bigpine: .95, rock: .55, copper: .55, pebble: .35, rubble: .5, bush: .55, reed: .45, hut: 1.2, forge: 1.2, store: 1.2, mill: 1.05, fire: .5, lamp: .25, cave: 1.4, stall: 1.2, wreck: 1, lost1: .4, lost2: .4, lost3: .4, snowman: .45, coop: 1.7, pen: 1.7, raft: .8, dock: .55, bridge: .55, fence: .5, yard: .6 };
+const TALL = { tree: 2.5, pine: 2.5, bigpine: 4.2, rock: .8, copper: .85, pebble: .35, rubble: .6, bush: .8, reed: 1.5, hut: 2.9, forge: 2.9, store: 2.7, mill: 5.6, fire: .9, lamp: 1.6, dock: .25, net: .8, yard: .7, cave: 2.4, stall: 2.5, wreck: 1.3, lost1: 1.3, lost2: 1.3, lost3: 1.3, snowman: 1.5, coop: 2, pen: 2, bridge: .2, raft: 2.6, fence: .7 };
+const WIDE = { tree: .85, pine: .7, bigpine: .95, rock: .55, copper: .55, pebble: .35, rubble: .5, bush: .55, reed: .45, hut: 1.2, forge: 1.2, store: 1.2, mill: 1.05, fire: .5, lamp: .25, cave: 1.4, stall: 1.2, wreck: 1, lost1: .4, lost2: .4, lost3: .4, snowman: .45, coop: 1.7, pen: 1.7, raft: .8, net: .6, dock: .55, bridge: .55, fence: .5, yard: .6 };
 const FLAT = new Set(['field', 'stump', 'bed', 'bridge', 'dock', 'yard']);
 
 class Pen {                                      // view.js가 덧그리던 네모와 마름모: 유니티 화면 위의 얇은 종이에 그려요
@@ -88,8 +88,9 @@ class Island3D extends VIEW.Island {
     else if (e.type === 'built') { if (e.o.kind !== 'field') S.play('done'); }
     else if (e.type === 'market') { const f = at(this.sim.raft()), q = this.sim.obj.find(o => o.kind === 'stall'), g = q ? at(q) : f; this.follow = false; this.goSee((f[0] + g[0]) / 2, (f[1] + g[1]) / 2); S.play('goal'); }
     else if (e.type === 'pack' || e.type === 'load') S.play('tap'); else if (e.type === 'dealt') S.play('join');
-    else if (e.type === 'cast') { this.follow = true; S.play('sail'); }
-    else if (e.type === 'landed') { const [x, y] = at(this.sim.raft()); this.follow = false; this.goSee(x, y); S.play('join'); }
+    else if (e.type === 'bite') S.near('pick', ...at(this.sim.raft())); else if (e.type === 'netset' || e.type === 'netup' || e.type === 'brood') S.near('put', ...at(e.o));
+    else if (e.type === 'cast') { const T = this.sim.trip; if (!T || !T.out || T.hand) this.follow = true; S.play('sail'); }
+    else if (e.type === 'landed') { const [x, y] = at(this.sim.raft()); if (!e.out || this.follow) this.goSee(x, y); this.follow = false; S.play('join'); }
     else if (e.type === 'joined') { this.addPerson(e.p); S.play('join'); } else if (e.type === 'goal') S.play('goal'); else if (e.type === 'marked') S.play('mark');
     APP.ui.onEvent(e);
   }
@@ -101,7 +102,7 @@ class Island3D extends VIEW.Island {
     for (const e of sim.events.splice(0)) this.onEvent(e);
     const K = this.keys, on = (...k) => k.some(q => K[q].isDown), sp = 520 * dt; let dx = 0, dy = 0; if (!APP.ui.modal && !this.inside) { if (on('A', 'LEFT')) dx += sp; if (on('D', 'RIGHT')) dx -= sp; if (on('W', 'UP')) dy += sp; if (on('S', 'DOWN')) dy -= sp; } if (dx || dy) { AUTO.hold(4); this.pan(dx, dy); }
     if (this.fly && !this.inside) { const [i, j] = toT(...this.fly), k = 1 - Math.exp(-dt * 5); this.ci += (i - this.ci) * k; this.cj += (j - this.cj) * k; this.keepIn(); if (Math.hypot(i - this.ci, j - this.cj) < .08) this.fly = null; }
-    { const T = sim.trip; if (T && T.phase === 'sail' && this.follow && !this.dragging && !this.inside) { const [i, j] = this.feed.raftAt(this.acc), k = 1 - Math.exp(-dt * 3); this.fly = null; this.ci += (i - this.ci) * k; this.cj += (j - this.cj) * k; } }
+    { const T = sim.trip; if (T && (T.phase === 'sail' || T.phase === 'angle') && this.follow && !this.dragging && !this.inside) { const [i, j] = this.feed.raftAt(this.acc), k = 1 - Math.exp(-dt * 3); this.fly = null; this.ci += (i - this.ci) * k; this.cj += (j - this.cj) * k; } }
     this.sky3(); for (const s of this.ppl.values()) [s.x, s.y] = toW(s.p.i, s.p.j);
     AUTO.frame(dt); if (this.inside) { this.over.clear(); this.feed.ghost(null); } else this.overlays(); APP.ui.frame(dt); ROOM.frame(dt); if (this.inside) this.aim();
     const L = this.lens(); this.feed.frame(F, { room: this.inside && ROOM.open ? ROOM.S : null, ci: this.ci, cj: this.cj, dist: L.dist, pitch: this.pitch(), fov: FOV, rate: live ? this.speed : 0, focus: APP.focus ? APP.focus.id : 0, width: innerWidth }, this.acc);

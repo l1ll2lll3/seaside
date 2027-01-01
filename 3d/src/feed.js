@@ -5,9 +5,9 @@
 const SEA = root.SEA || require('../../new/src/sim.js'), { BUILD, GATHER, FOLK, HERD, GROW, SLEN, N } = SEA;
 const LEN = 512, HEAD = 40, STRIDE = 20, MAXP = 20, STEP = .05, SEASON = ['autumn', 'winter', 'spring', 'summer'];
 const MARK = { chop: 1, mine: 2, pick: 3 };
-const WHAT = { chop: 2, mine: 3, pick: 4, reap: 4, collect: 4, fish: 5, build: 6, bunk: 6, forge: 6, cook: 9, find: 13 };        // 나머지(나르고 싣는 일)는 8
-const CARRY = { log: 1, stone: 2, fish: 3, carrot: 4, berry: 5, copper: 6, wheat: 7, grill: 8, bread: 9, egg: 10, milk: 11, juice: 12, food: 4 };
-const SIT = { stand: 0, walk: 1, cook: 9, lie: 11, sit: 14, toast: 15, talk: 16, eat: 17, work: 18, hold: 0 }, ROOM_AT = 200, FOOD = { grill: 0, bread: 1, egg: 2, carrot: 3, berry: 4, fish: 5, chicken: 6 }, DRINKS = ['water', 'milk', 'juice', 'beer', 'wine'];      // 오두막 안의 자세. 방은 섬에서 먼 (200, 200)에 있어요
+const WHAT = { chop: 2, mine: 3, pick: 4, reap: 4, collect: 4, fish: 5, build: 6, bunk: 6, forge: 6, angle: 19, pull: 4, catch: 4, cook: 9, find: 13 };        // 나머지(나르고 싣는 일)는 8
+const CARRY = { log: 1, stone: 2, fish: 3, carrot: 4, berry: 5, copper: 6, wheat: 7, grill: 8, bread: 9, egg: 10, milk: 11, juice: 12, beer: 13, grape: 14, gjuice: 15, wine: 16, chicken: 17, food: 4 };
+const SIT = { stand: 0, walk: 1, cook: 9, lie: 11, sit: 14, toast: 15, talk: 16, eat: 17, work: 18, hold: 0 }, ROOM_AT = 200, FOOD = { grill: 0, bread: 1, egg: 2, carrot: 3, berry: 4, fish: 5, chicken: 6 }, DRINKS = ['water', 'milk', 'juice', 'beer', 'wine', 'gjuice'];      // 오두막 안의 자세. 방은 섬에서 먼 (200, 200)에 있어요
 const r2 = v => Math.round(v * 100) / 100;
 
 const EVE = () => root.EVENING || require('../../new/src/evening.js');
@@ -17,9 +17,10 @@ class Feed {
   land() { const s = this.sim, L = [], Z = []; for (let i = 0; i < N; i++) { let a = '', b = ''; for (let j = 0; j < N; j++) { const g = s.map[i][j]; a += g === SEA.TILL || g === SEA.DIRT ? SEA.GRASS : g; b += { forest: 1, hill: 2, meadow: 3 }[s.zone(i, j)] || 0; } L.push(a); Z.push(b); } this.out.push(`M|${N}|${L.join('')}|${Z.join('')}`); }
   line(o) {
     const s = this.sim, B = BUILD[o.kind], G = GATHER[o.kind], hp = B && !o.done ? Math.round(o.hp / B.beats * 100) : 0; let a = 0, b = 0, c = 0;
-    if (o.kind === 'field') { a = o.crop === 'wheat' ? 1 : 0; b = o.ripe ? 100 : Math.min(95, Math.floor((o.grow || 0) / GROW * 20) * 5); }
+    if (o.kind === 'field') { a = { wheat: 1, grape: 2 }[o.crop] || 0; b = o.ripe ? 100 : Math.min(95, Math.floor((o.grow || 0) / SEA.growOf(o) * 20) * 5); }
     else if (o.kind === 'bush') a = o.ripe ? 1 : 0; else if (o.kind === 'fire') { a = o.wood || 0; b = s.woodNight() * SLEN; }
-    else if (o.kind === 'mill') a = { flour: 1, light: 2 }[o.role] || 0; else if (HERD[o.kind]) { a = o.feed || 0; b = o.out || 0; }
+    else if (o.kind === 'mill') a = { flour: 1, light: 2 }[o.role] || 0; else if (HERD[o.kind]) { a = o.feed || 0; b = o.out || 0; c = (o.extra || 0) + (o.young ? 20 : 0); }
+    else if (o.kind === 'net') a = o.haul ? 3 : o.set ? 2 : 1;
     else if (o.kind === 'yard') { a = Math.min(40, s.res.log); b = Math.min(40, s.res.stone); c = Math.min(40, s.res.food); }
     else if (o.kind === 'forge') { a = o.make ? 1 : 0; b = o.beat || 0; }
     else if (o.kind === 'store') { let n = 0; for (const k in s.res) n += s.res[k]; a = Math.min(8, Math.ceil(n / 60)); }
@@ -48,8 +49,8 @@ class Feed {
   raftAt(acc) { const f = this.sim.raft(), w = this.raftWas, k = SEA.clamp(acc / STEP, 0, 1); return w && Math.hypot(w.i - f.i, w.j - f.j) < 2 ? [w.i + (f.i - w.i) * k, w.j + (f.j - w.j) * k] : [f.i, f.j]; }
   // 오두막 안: evening.js가 정한 자리와 자세를 그대로 옮겨요
   indoors(F, S, v) {
-    const s = this.sim, U = S.pan, h = S.hour, dark = h < 5 || h > 20.5 ? 1 : h < 7 ? (7 - h) / 2 : h > 17.5 ? (h - 17.5) / 3 : 0; F[28] = 1; F[29] = S.bunks; F[30] = S.work; F[31] = S.fire; F[32] = S.lamp; F[33] = dark; F[34] = U && S.t < S.T.a + .1 ? (U.i < U.n ? Math.min(.999, U.u) : 1) : -1; F[35] = U ? Math.min(U.i, U.done) : 0; F[36] = U ? U.n : 0; F[37] = U ? Math.max(.06, U.heat) : 0; F[38] = Math.max(0, DRINKS.indexOf(S.drink)); F[39] = S.day ? 1 : 0; F[23] = Math.min(MAXP, S.people.length); F[24] = 0;
-    if (U && U.i >= U.n) F[35] = U.n; S.people.slice(0, MAXP).forEach((q, n) => { const k = HEAD + n * STRIDE, lie = q.pose === 'lie', x = ROOM_AT + q.x + (lie ? q.dir[0] * .5 : 0), y = ROOM_AT + q.y + (lie ? q.dir[1] * .5 : 0), mug = q.pose === 'toast' || q.pose === 'talk' && !(S.line && S.line.who.k === q.k); F[k] = q.p.id; F[k + 1] = q.p.look; F[k + 2] = x; F[k + 3] = y; F[k + 4] = 1; F[k + 5] = SIT[q.pose] || 0; F[k + 6] = q.pose === 'toast' ? SEA.clamp((S.t - S.T.b - .5) / .5, 0, 1) : 0; F[k + 7] = x + q.dir[0] * 3; F[k + 8] = y + q.dir[1] * 3; F[k + 9] = 0; F[k + 10] = 0; F[k + 11] = 0; F[k + 12] = S.line && S.line.who.k === q.k ? 1 : 0; F[k + 13] = 1; F[k + 14] = -1; F[k + 15] = 0; F[k + 16] = 0; F[k + 17] = mug ? -1 - q.k : 0; F[k + 18] = lie ? q.h + (q.h > .2 ? -.06 : 0) : q.h; F[k + 19] = mug ? 2 : q.carry === 'mug' ? 5 : q.carry === 'plate' ? (S.menu.fry ? 3 : 1) : q.pose === 'hold' ? 1 : 0; });
+    const s = this.sim, U = S.pan, h = S.hour, dark = h < 5 || h > 20.5 ? 1 : h < 7 ? (7 - h) / 2 : h > 17.5 ? (h - 17.5) / 3 : 0; F[28] = 1; F[29] = S.bunks; F[30] = S.work; F[31] = S.fire; F[32] = S.lamp; F[33] = dark; F[34] = U && S.t < S.T.a + .1 ? (U.i < U.n ? Math.min(.999, U.u) : 1) : S.bird && S.night === 'eat' && S.t > 1.5 && S.t < S.T.a ? -2 : -1; F[35] = U ? Math.min(U.i, U.done) : 0; F[36] = U ? U.n : 0; F[37] = U ? Math.max(.06, U.heat) : 0; F[38] = Math.max(0, DRINKS.indexOf(S.drink)); F[39] = S.day ? 1 : 0; F[23] = Math.min(MAXP, S.people.length); F[24] = 0;
+    if (U && U.i >= U.n) F[35] = U.n; S.people.slice(0, MAXP).forEach((q, n) => { const k = HEAD + n * STRIDE, lie = q.pose === 'lie', x = ROOM_AT + q.x + (lie ? q.dir[0] * .5 : 0), y = ROOM_AT + q.y + (lie ? q.dir[1] * .5 : 0), mug = q.pose === 'toast' || q.pose === 'talk' && !(S.line && S.line.who.k === q.k); F[k] = q.p.id; F[k + 1] = q.p.look; F[k + 2] = x; F[k + 3] = y; F[k + 4] = 1; F[k + 5] = SIT[q.pose] || 0; F[k + 6] = q.pose === 'toast' ? SEA.clamp((S.t - S.T.b - .5) / .5, 0, 1) : 0; F[k + 7] = x + q.dir[0] * 3; F[k + 8] = y + q.dir[1] * 3; F[k + 9] = 0; F[k + 10] = 0; F[k + 11] = 0; F[k + 12] = S.line && S.line.who.k === q.k ? 1 : 0; F[k + 13] = 1; F[k + 14] = -1; F[k + 15] = 0; F[k + 16] = 0; F[k + 17] = mug ? -1 - q.k : 0; F[k + 18] = lie ? q.h + (q.h > .2 ? -.06 : 0) : q.h; F[k + 19] = mug ? 2 : q.carry === 'mug' ? 5 : q.carry === 'plate' ? (S.menu.fry ? 3 : S.bird ? 4 : 1) : q.pose === 'hold' ? 1 : 0; });
     const line = 'H|' + S.dishes.map(d => `${FOOD[d.k] || 0},${d.x},${d.y},${r2(d.left)}`).join(';') + '|' + S.mugs.map(m => `${m.k},${EVE().PLATE[m.k][0]},${EVE().PLATE[m.k][1]},${r2(Math.max(0, m.egg))}`).join(';'); if (line !== this.wasRoom) { this.wasRoom = line; this.out.push(line); }
   }
   frame(F, v, acc) {
@@ -64,8 +65,8 @@ class Feed {
       if (p.st === 'aboard') st = 12; else if (p.moving) st = 1; else if (J) { st = WHAT[J.what] || 8; if (st === 6 && J.o.kind === 'field') st = 7; ph = (p.t + acc - STEP) / beat; if (ph < 0) ph = Math.max(0, 1 + ph); ph = Math.min(ph, .999); ti = J.o.i + (J.o.w - 1) / 2; tj = J.o.j + (J.o.w - 1) / 2; }
       else if (p.st === 'eat') st = 10; else if (p.st === 'sleep') st = 11;
       const sx = p.dir, sy = p.front ? 1 : -1;
-      F[q] = p.id; F[q + 1] = p.look; F[q + 2] = i; F[q + 3] = j; F[q + 4] = p.inside ? 0 : 1; F[q + 5] = st; F[q + 6] = ph; F[q + 7] = ti; F[q + 8] = tj; F[q + 9] = c ? CARRY[c.k === 'food' ? c.s || 'food' : c.k] || 1 : 0; F[q + 10] = c ? c.n : 0; F[q + 11] = p.hungry ? 1 : p.cold ? 2 : 0; F[q + 12] = p.beats || 0; F[q + 13] = s.speed(p);
-      F[q + 14] = p.st === 'aboard' ? P.filter(o => o.st === 'aboard').indexOf(p) : J && J.what === 'reap' && s.got.homi ? -2 : -1; F[q + 15] = (sx + sy) / 2; F[q + 16] = (sy - sx) / 2; F[q + 17] = p.st === 'home' || p.st === 'eat' ? 1 : 0;
+      F[q] = p.id; F[q + 1] = p.look; F[q + 2] = i; F[q + 3] = j; F[q + 4] = p.inside ? 0 : 1; F[q + 5] = st; F[q + 6] = ph; F[q + 7] = ti; F[q + 8] = tj; F[q + 9] = c ? CARRY[c.k === 'food' ? c.s || 'food' : c.k] || 1 : 0; F[q + 10] = c ? c.n : 0; F[q + 11] = p.hungry ? 1 : p.cold ? 2 : 0; F[q + 12] = J && J.what === 'angle' ? (p.beats % 5 === 4 ? 5 : 0) : p.beats || 0; F[q + 13] = s.speed(p);
+      F[q + 14] = p.st === 'aboard' ? P.filter(o => o.st === 'aboard').indexOf(p) : J && J.what === 'reap' && s.got.homi ? -2 : -1; F[q + 15] = (sx + sy) / 2; F[q + 16] = (sy - sx) / 2; F[q + 17] = p.st === 'aboard' ? (T && T.phase === 'angle' ? 1 : 0) : p.st === 'home' || p.st === 'eat' ? 1 : 0; if (p.st === 'aboard' && T && T.phase === 'angle') F[q + 6] = T.t % 4 / 4;
     });
     F[28] = 0; if (v.room) this.indoors(F, v.room, v); this.sync(false); return F;
   }
