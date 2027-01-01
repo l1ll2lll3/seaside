@@ -4,7 +4,7 @@ using UnityEngine;
 public class Island : MonoBehaviour
 {
     public Camera cam; public Light sun; public Material lit, mark, sea; public Shader puff;      // 재질을 파일로 두어야 묶어 그리는 셰이더가 웹 판에 들어가요
-    Material litM, seaM; Land land; World world; Folk folk; Fx fx; Sky sky; string mapWas; Matrix4x4[] one = { Matrix4x4.identity }; MaterialPropertyBlock block;
+    Material litM, seaM; Land land; World world; Folk folk; Fx fx; Sky sky; Room room; string mapWas; Matrix4x4[] one = { Matrix4x4.identity }; MaterialPropertyBlock block;
 
     void Start()
     {
@@ -17,13 +17,14 @@ public class Island : MonoBehaviour
         int a = 0; while (a < all.Length)
         {
             int b = all.IndexOf('\n', a); if (b < 0) b = all.Length; var s = all.Substring(a, b - a); a = b + 1; if (s.Length == 0) continue;
-            if (s[0] == 'M') { var q = s.Split('|'); if (land == null || q[2] != mapWas) { land?.Drop(); fx?.Drop(); land = new Land(q[2], q[3]); fx = new Fx(transform, land, puff); mapWas = q[2]; } world = new World { land = land, X = fx }; world.F = folk = new Folk(world, fx); }
-            else if (s[0] == 'C') { if (world != null) foreach (var t in world.all.Values) land.Take(t.i, t.j, t.w, false); } else world?.Read(s);
+            if (s[0] == 'M') { var q = s.Split('|'); if (land == null || q[2] != mapWas) { land?.Drop(); fx?.Drop(); land = new Land(q[2], q[3]); fx = new Fx(transform, land, puff); mapWas = q[2]; } world = new World { land = land, X = fx }; world.F = folk = new Folk(world, fx); room = new Room(fx); }
+            else if (s[0] == 'C') { if (world != null) foreach (var t in world.all.Values) land.Take(t.i, t.j, t.w, false); } else if (s[0] == 'H') room?.Read(s); else world?.Read(s);
         }
     }
     void Update()
     {
         Read(Link.Tick(Time.unscaledDeltaTime * 1000)); if (world == null || Link.F[0] < .5f) return; float dt = Mathf.Min(.1f, Time.deltaTime);
+        if (Room.On) { folk.Draw(dt, land); room.Draw(dt); sky.Draw(dt, world, room); Model.Flush(); return; }        // 오두막 안을 볼 때는 섬을 그리지 않아요
         folk.Draw(dt, land); world.Draw(dt, sky.Eye, sky.Reach); fx.Life(dt, sky.Eye, sky.Reach, folk.spots, world); land.Tick(dt * Mathf.Max(0, Link.F[13])); sky.Draw(dt, world);
         var rp = new RenderParams(litM) { matProps = block, receiveShadows = true, shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off }; foreach (var m in land.ground) { rp.worldBounds = m.bounds; Graphics.RenderMeshInstanced(rp, m, 0, one); } foreach (var m in land.grass) { rp.worldBounds = m.bounds; Graphics.RenderMeshInstanced(rp, m, 0, one); }
         Graphics.RenderMesh(new RenderParams(seaM) { worldBounds = land.sea.bounds, receiveShadows = true }, land.sea, 0, Matrix4x4.identity); Model.Flush();

@@ -55,3 +55,13 @@ footer { position: fixed; z-index: 3; left: 10px; right: 10px; bottom: max(10px,
 @media (prefers-reduced-motion: reduce) { .label.call, #tools button.want { animation: none } #tools button.want:not(.on) { background: #ffdf8f } }
 @media (min-width: 861px) { #tray { max-width: calc(100% - 330px) } }
 @media (max-width: 1100px) { #res [data-k=copper], #res [data-k=wheat], #res [data-k=grill], #res [data-k=bread] { display: none } }
+/* 오두막 안 */
+#room { position: fixed; inset: 0; z-index: 2 } #roomcv { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated } #roomfade { position: fixed; inset: 0; z-index: 6; background: #120d16; opacity: 0; pointer-events: none; transition: opacity .3s } #roomfade.on { opacity: 1 }
+.inroom #goal, .inroom #dock, .inroom #hint, .inroom #idle, .inroom #pop, .inroom #tray, .inroom #say, .inroom #labels, .inroom #tip, .inroom #autoBtn, .inroom #demo { display: none !important }
+.inroom footer { bottom: calc(max(10px, env(safe-area-inset-bottom)) + 64px) }
+#roomcap { position: absolute; left: 50%; top: calc(max(10px, env(safe-area-inset-top)) + 52px); transform: translateX(-50%); padding: 6px 18px 8px; text-align: center; white-space: nowrap; max-width: calc(100vw - 16px) } #roomcap b { display: block; font: 400 21px/1.2 'Do Hyeon', sans-serif } #roomcap span { font-size: 13px; color: var(--soft) }
+#roomsay { position: absolute; left: 0; top: 0; padding: 7px 14px 9px; max-width: min(300px, 82vw); font-weight: 700 } #roomsay b { display: block; font: 400 16px/1.2 'Do Hyeon', sans-serif; color: #a8521a } #roomsay::after { content: ''; position: absolute; left: var(--tip, 50%); bottom: -9px; margin-left: -7px; border: 7px solid transparent; border-top-color: var(--paper); border-bottom: 0 }
+#roombar { position: absolute; left: 0; right: 0; bottom: max(12px, env(safe-area-inset-bottom)); display: flex; justify-content: center; gap: 10px } #roombar button { background: var(--paper); border: var(--line); border-radius: 4px; box-shadow: 0 3px 0 rgba(30, 20, 24, .45); padding: 10px 20px; min-height: 46px; font: 400 18px/1.1 'Do Hyeon', sans-serif } #roombed { background: var(--sun) !important }
+#roompan { position: absolute; right: max(18px, calc(50vw - 560px)); bottom: 84px; width: 396px; height: 276px; image-rendering: pixelated; border: var(--line); border-radius: 4px; box-shadow: 0 3px 0 rgba(30, 20, 24, .45) }
+@media (max-width: 860px) { #roompan { right: 50%; transform: translateX(50%); width: min(330px, 86vw); height: auto; aspect-ratio: 132 / 92 } }
+@media (max-height: 520px) { #roompan { width: 198px; height: 138px; right: 14px; transform: none; bottom: 14px } #roomcap { left: 12px; transform: none; text-align: left } }

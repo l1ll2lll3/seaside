@@ -1,0 +1,86 @@
+// 바닷가 섬 — 오두막 안의 저녁. 누가 언제 어디서 무엇을 하는지를 시각만 보고 정해요
+// 화면을 몰라서 새 판(room.js)과 3D 판(3d/src/feed.js)이 함께 써요. 방은 가로 8칸(x), 세로 7칸(y)이고 뒷벽은 x=0과 y=0이에요
+(function (root) {
+'use strict';
+const SEA = root.SEA || require('./sim.js'), W = 8, D = 7, STEP = 2.5, clamp = SEA.clamp;      // STEP: 집 안에서 걷는 빠르기(1초에 몇 칸)
+// 식탁을 빙 도는 길. 모든 자리는 이 네모 위의 한 점(gate)에서 드나들어요
+const X0 = 1.75, X1 = 7.25, Y0 = 2.05, Y1 = 6.05, RW = X1 - X0, RH = Y1 - Y0, RING = 2 * (RW + RH), CORNER = [0, RW, RW + RH, 2 * RW + RH];
+const onRing = (x, y) => y <= Y0 + .01 ? x - X0 : x >= X1 - .01 ? RW + y - Y0 : y >= Y1 - .01 ? RW + RH + X1 - x : 2 * RW + RH + Y1 - y;
+const ringAt = s => { s = (s % RING + RING) % RING; return s < RW ? [X0 + s, Y0] : s < RW + RH ? [X1, Y0 + s - RW] : s < 2 * RW + RH ? [X1 - (s - RW - RH), Y1] : [X0, Y1 - (s - 2 * RW - RH)]; };
+const P = (x, y, gx, gy, dx, dy, h = 0) => ({ x, y, g: [gx, gy], dir: [dx, dy], h });
+const DOOR = P(7.2, .6, 7.25, Y0, 0, 1), HEARTH = P(3.3, 1.45, 3.3, Y0, 0, -1), SIDE = P(4.72, 1.25, 4.72, Y0, -1, 0), COUNTER = P(5.5, 1.25, 5.5, Y0, 0, -1), BARREL = P(6.35, 1.25, 6.35, Y0, 0, -1);
+const SEATS = [P(4.5, 2.72, 4.5, Y0, 0, 1, .3), P(3.5, 2.72, 3.5, Y0, 0, 1, .3), P(5.5, 2.72, 5.5, Y0, 0, 1, .3), P(2.35, 3.7, X0, 3.7, 1, 0, .3), P(6.65, 3.7, X1, 3.7, -1, 0, .3), P(4.5, 4.72, 4.5, Y1, 0, -1, .3)];
+const PLATE = [[4.5, 3.4], [3.5, 3.4], [5.5, 3.4], [3.05, 3.75], [5.95, 3.75], [4.5, 4.05]];        // 저마다의 접시 자리
+const BUNK = [1.25, 3.4, 5.55], LEVEL = [.42, 1.38];        // 2층 침대 세 개의 가운데 y, 아래층과 위층의 높이
+const bedAt = k => P(.55, BUNK[k >> 1], X0, Math.max(Y0, BUNK[k >> 1]), 0, 1, LEVEL[k & 1]), FLOOR = [P(3.1, 5.75, 3.1, Y1, 0, 1, .04), P(6.1, 5.75, 6.1, Y1, 0, 1, .04)];
+function polyline(from, to) {                   // 지금 있는 자리에서 다음 자리까지: 길로 나가서, 가까운 쪽으로 돌아, 들어가요
+  const L = [[from.x, from.y]]; if (from.g) L.push(from.g); const a = onRing(...(from.g || [from.x, from.y])), b = onRing(...to.g); let d = ((b - a) % RING + RING) % RING; const back = d > RING / 2; if (back) d -= RING;
+  const C = CORNER.map(c => back ? (((a - c) % RING) + RING) % RING : ((c - a) % RING + RING) % RING).map((q, k) => [q, CORNER[k]]).filter(([q]) => q > .01 && q < Math.abs(d) - .01).sort((p, q) => p[0] - q[0]); for (const [, c] of C) L.push(ringAt(c)); L.push(to.g, [to.x, to.y]); return L;
+}
+function along(L, far) { for (let k = 1; k < L.length; k++) { const a = L[k - 1], b = L[k], d = Math.hypot(b[0] - a[0], b[1] - a[1]); if (d < 1e-4) continue; if (far < d) { const q = { x: a[0] + (b[0] - a[0]) * far / d, y: a[1] + (b[1] - a[1]) * far / d, dir: [(b[0] - a[0]) / d, (b[1] - a[1]) / d] }; if (k === 1 && L.length > 2) q.g = L[1]; else if (k === L.length - 1) q.g = L[k - 1]; return q; } far -= d; } return null; }
+// 차례표(언제, 어디로, 무엇을)를 따라 지금 자리를 셈해요
+function walk(list, t) {
+  let at = list[0].at, t0 = list[0].t, cur = list[0], L = null, pos = null; for (let k = 1; k <= list.length; k++) { const n = list[k], end = n && n.t <= t ? n.t : t; pos = L ? along(L, Math.max(0, end - t0) * STEP) : null; if (!n || n.t > t) break; L = polyline(pos || at, n.at); at = n.at; t0 = n.t; cur = n; pos = null; }
+  return pos ? { x: pos.x, y: pos.y, h: 0, dir: pos.dir, pose: 'walk', carry: cur.carry || '', item: cur } : { x: at.x, y: at.y, h: at.h, dir: at.dir, pose: cur.pose || 'stand', carry: '', item: cur };
+}
+
+// ---------- 오가는 말 ----------
+const josa = (w, a, b) => w + ((w.charCodeAt(w.length - 1) - 0xac00) % 28 > 0 ? a : b), DRINK = { juice: '당근 주스', milk: '우유', water: '물' };
+const TALE = [['순이', '할머니가 그러셨어요. 첫눈 오는 밤에 빈 소원은 봄에 이루어진대요.'], ['돌쇠', '굴속에서는 혼자라 그렇게 추웠는데, 오늘은 불도 있고 다들 있으니 하나도 안 추워요.'], ['꽃님', '갈대섬에 있을 때 밤마다 먼 바다에서 불빛을 봤어요. 우리 말고 또 누가 있는 걸까요?'], ['바우', '봄이 오면 더 큰 배를 만들고 싶어요. 이번에는 안 부서지는 걸로요.'], ['순이', '작년 겨울 생각나요? 이제는 눈이 와도 하나도 겁이 안 나요.'], ['돌쇠', '돌을 높이 쌓고 그 위에 불을 켜면 먼 배에서도 보일까요?']];
+// 그날 있었던 일에서 고르는 이야기. [누가, 말, 그럴 만한가]. 앞의 것일수록 그날만의 일이에요
+const NEWS = (s, d, M) => [
+  ['돌쇠', '이 후라이팬, 내가 두드린 거예요. 자루가 조금 삐뚤어도 잘 구워지죠?', M.fry && s.stat.fry < 3], ['순이', '각자 하나씩이라니! 노른자는 아껴 뒀다가 마지막에 먹을래요.', M.fry], ['바우', '가장자리가 바삭한 게 내 거예요. 아무도 손대지 말아요.', M.fry], ['꽃님', '아침에 닭장에서 꺼낸 달걀이에요. 아직 따뜻했어요.', M.fry],
+  ['바우', `오늘 ${josa(s.made[s.made.length - 1] || '', '을', '를')} 다 만들었어요. 내일 낮에 다시 봐요, 꽤 튼튼해요.`, s.made.length && !['괭이', '호미', '후라이팬'].includes(s.made[s.made.length - 1])], ['돌쇠', `${josa(s.made[s.made.length - 1] || '', '이', '가')} 손에 잘 맞던가요? 날은 내가 더 갈아 둘게요.`, ['괭이', '호미', '후라이팬'].includes(s.made[s.made.length - 1])],
+  ['바우', `나무를 ${d.tree}그루나 벴더니 어깨가 뻐근해요. 그래도 쌓인 걸 보면 든든해요.`, d.tree >= 4], ['돌쇠', `오늘 캔 돌이 ${d.stone}개예요. 그중 하나는 꼭 거북이처럼 생겼어요.`, d.stone >= 6], ['꽃님', '장터 장수가 우리 당근이 제일 달다고 했어요. 정말이에요!', d.deal > 0], ['순이', `열매를 ${d.berry}개 땄는데… 사실 두 개는 따면서 먹었어요.`, d.berry >= 3], ['순이', '방앗간에서 막 나온 빵 냄새, 바깥까지 났어요.', M.bread], ['꽃님', '생선 가시 조심해요. 천천히 먹어요, 밤은 길어요.', M.grill],
+  ['순이', '눈 밟는 소리 들었어요? 꼭 누가 뒤에서 따라오는 것 같아요.', s.season() === 'winter'], ['꽃님', '창밖에 꽃잎이 날려요. 내일은 문을 열어 두고 일해요.', s.season() === 'spring'], ['바우', '곧 눈이 와요. 지붕 틈은 내가 낮에 다 막아 뒀어요.', s.season() === 'autumn' && s.year0], ['꽃님', '오늘 바다가 거울 같았어요. 이런 밤에는 별이 물에도 떠요.', s.season() === 'summer'],
+  ['순이', '우리 배가 부서지던 날 생각나요? 그때는 이렇게 웃으며 밥 먹을 줄 몰랐어요.', s.people.length > 2], ['바우', '이 식탁, 다리 하나가 짧아요. 내일 꼭 고칠게요. 어제도 그랬지만요.', 1], ['꽃님', '갈대로 방석을 엮고 있어요. 다 되면 하나씩 줄게요.', 1], ['돌쇠', '가만히 들어 봐요. 파도가 숨 쉬는 것 같죠?', 1], ['순이', '내일은 제가 불 당번 할게요. 오늘은 너무 많이 태웠어요.', 1], ['바우', '설거지는 제일 늦게 먹은 사람이 하기로 했죠? 다들 왜 갑자기 빨라져요.', 1], ['돌쇠', '배부르고 등 따뜻하고. 더 바랄 게 없어요.', 1], ['꽃님', '창가에 조개껍데기를 올려 뒀어요. 누가 제일 먼저 알아채나 봤는데 아무도 모르네요.', 1],
+];
+function talk(s, L, T, M) {
+  const has = n => L.some(p => p.name === n), out = [], day = {}; for (const k in s.stat) day[k] = s.stat[k] - (s.dawn[k] || 0); const say = (t, name, text) => out.push({ t, name, text }), cook = L[s.day % L.length], R = Math.abs(Math.imul(s.seed + 11, s.day * 7919 + 31));
+  if (!Object.keys(M).length) { const q = L.find(p => p.name !== '나') || L[0]; say(2, q.name, '오늘은 상에 올릴 게 없네요. 내일은 먹을 것부터 구해요.'); return out; }
+  if (M.fry) { const c = cook.name; say(1, c, c === '나' ? '다들 모여 봐요. 오늘은 계란 후라이예요!' : '오늘은 계란 후라이예요! 한 사람에 하나씩이에요.'); const o = L.filter(p => p !== cook && p.name !== '나'), q = o[R % Math.max(1, o.length)]; if (q) say(T.a * .5, q.name, ['지글지글 소리만 들어도 배고파요.', '노른자는 터뜨리지 말아 줘요!', '하얀 데가 부풀어요. 지금 뒤집… 아니, 그대로가 좋아요.'][R % 3]); }
+  else if (cook.name !== '나') say(1.5, cook.name, M.grill ? '생선이 노릇노릇해요. 조금만 기다려요.' : M.bread ? '빵을 불에 살짝 데울게요. 겉이 바삭해져요.' : M.carrot ? '당근을 얇게 썰어 구우면 더 달아요.' : '열매가 잘 익었어요. 하나 집어 먹고 싶은 걸 참았어요.');
+  const D = M.juice ? 'juice' : M.milk ? 'milk' : 'water', host = L.find(p => p.name === ['순이', '바우', '꽃님', '돌쇠'][s.day % 4]) || L.find(p => p.name !== '나') || L[0]; say(T.b, host.name, D === 'water' ? '물잔이면 어때요. 오늘도 수고했어요, 건배!' : `${josa(DRINK[D], '으로', '로')} 건배! 오늘도 다들 수고했어요.`.replace('주스으로', '주스로'));
+  const tale = s.season() === 'winter' && s.wood() > 0 ? TALE[((s.stat.winters || 0) * SEA.SLEN + s.seasonDay() - 1) % TALE.length] : null, pool = NEWS(s, day, M).filter(q => q[2] && has(q[0])), fresh = pool.filter(q => q[2] !== 1), calm = pool.filter(q => q[2] === 1), L3 = []; if (tale && has(tale[0])) L3.push(tale);
+  const take = (A, n) => { const q = A.splice(n % Math.max(1, A.length), 1)[0]; if (q && L3.every(z => z[0] !== q[0] || z[1] !== q[1])) L3.push(q); }; if (fresh.length) { const last = L3.length ? L3[0][0] : '', A = fresh.filter(q => q[0] !== last), q = A[R % Math.max(1, A.length)]; if (q) take(fresh, fresh.indexOf(q)); } while (L3.length < 3 && (calm.length || fresh.length)) { const last = L3.length ? L3[L3.length - 1][0] : '', A = L3.length < 2 && fresh.some(q => q[0] !== last) ? fresh : calm.length ? calm : fresh, k = A.findIndex((q, z) => q[0] !== last && z >= R % A.length); take(A, k < 0 ? Math.max(0, A.findIndex(q => q[0] !== last)) : k); }
+  L3.forEach((q, k) => say(T.c - 4 + k * 4.2, q[0], q[1])); return out;
+}
+
+// ---------- 한 장면 ----------
+function times(s) { const M = s.menu || {}, a = M.fry ? 20 : 11; return { a, b: a + 4.4, c: a + 19.5, d: a + 28.4, end: a + 38 }; }        // a 요리 끝, b 건배, c 이야기, d 잠자리로
+function scene(s) {
+  const house = s.house(); if (!house) return null; const night = s.night, L = night ? s.people.filter(p => p.door === house.id && p.st !== 'aboard') : [], h = s.hour, M = night === 'gather' || !s.menu ? {} : s.menu, T = times(night === 'gather' ? {} : s), D0 = s.dusk || 19, E = Math.max(20, D0 + .6), perHour = SEA.DAY_SEC / 14;
+  const t = !night ? -99 : night === 'gather' ? -(E - h) * perHour : night === 'eat' ? clamp((h - E) / (21.5 - E), 0, 1) * (T.end - .01) : T.end + ((h + 24 - 21.5) % 24) / 10 * SEA.NIGHT_SEC;
+  const S = { on: true, t, T, menu: M, night, bunks: house.bunks || 1, work: house.order ? (house.lug ? 1 : 0) : -1, people: [], dishes: [], mugs: [], drink: M.juice ? 'juice' : M.milk ? 'milk' : 'water', pan: null, fire: night ? 1 : .12, lamp: night ? 1 : 0, day: !night, line: null, title: '', sub: '', cam: { x: 4, y: 3.3, h: .6, z: 1 }, season: s.season(), hour: h };
+  if (!night) { S.title = '오두막 안'; S.sub = s.people.some(p => s.isle(p) === 'home') ? '낮에는 모두 밖에서 일해요' : '비어 있어요'; return S; }
+  const n = L.length, food = Object.keys(M).length > 0, cook = food ? s.day % n : -1, helper = n > 1 && food ? (s.day + 1) % n : -1, pour = n > 2 && food ? (s.day + 2) % n : cook, done = t > T.d;
+  L.forEach((p, k) => { if (!p.inside) return;
+    const tin = Math.min(t, night === 'sleep' ? -5 : t - (s.t - (p.inT === undefined ? -99 : p.inT))), seat = SEATS[k % 6], list = [{ t: tin, at: DOOR }], go = (w, at, pose, carry) => list.push({ t: Math.max(w, list[list.length - 1].t + .01), at, pose, carry });
+    if (night !== 'gather' && tin < 0) go(tin, seat, 'sit'); const t0 = Math.max(tin, .1);
+    if (k === cook) { go(t0, HEARTH, 'cook'); go(T.a, seat, 'sit', 'plate'); } else if (k === helper) { go(t0, M.fry ? SIDE : COUNTER, M.fry ? 'hold' : 'work'); go(T.a + .7, seat, 'sit', 'plate'); } else go(tin, seat, 'sit');
+    if (k === pour) { if (k !== cook) { go(T.a - 2.2, BARREL, 'work'); go(T.a + .4, seat, 'sit', 'mug'); } }
+    if (night === 'sleep' || done) { const bed = p.inHut === false && night === 'sleep' ? null : k < 2 * S.bunks ? bedAt(k) : null; go(T.d + k * 1.15, bed || (s.beddable() > k ? DOOR : FLOOR[k % 2]), bed || s.beddable() <= k ? 'lie' : 'gone'); }
+    const q = walk(list, t); if (q.pose === 'gone') return; const seated = q.item.pose === 'sit' && q.pose === 'sit'; let pose = q.pose; if (seated) pose = !food ? 'sit' : t < T.b ? 'sit' : t < T.b + 2.6 ? 'toast' : t < T.c - 4 ? 'eat' : 'talk';
+    S.people.push({ p, k, x: q.x, y: q.y, h: q.h, dir: q.dir, pose, carry: q.carry, up: q.item.pose === 'lie' && k & 1 });
+  });
+  if (!S.people.length) { S.title = '오두막 안'; S.sub = night === 'sleep' ? '' : '모두 집으로 오고 있어요'; S.lamp = night === 'sleep' ? 0 : 1; return S; }
+  const served = t >= T.a + 2.6 && t < T.end - 2, left = clamp(1 - (t - T.b - 2.6) / (T.c - T.b + 1), 0, 1);        // left: 상에 남은 양
+  if (food && served) { let c = 0; for (const k of ['grill', 'bread', 'egg', 'carrot', 'berry', 'fish']) if (M[k] && c < 4) S.dishes.push({ k, x: [4, 5, 3.55, 5.5][c], y: [3.72, 3.72, 3.85, 3.85][c++], left }); }
+  if (food && t >= T.a + 2.6 && t < T.end - 2) for (let k = 0; k < n; k++) S.mugs.push({ k, x: PLATE[k][0] + (k < 3 ? .3 : 0), y: PLATE[k][1] + (k > 2 && k < 5 ? .28 : 0), egg: M.fry ? clamp(1 - (t - T.b - 3 - k * .3) / 6.5, 0, 1) : -1, left });
+  // 후라이팬: 한 사람에 하나씩, 차례로 톡 깨서 익히고 접시에 담아요
+  if (M.fry && t > 0 && t < T.a) { const t0 = 3.8, c = (T.a - .8 - t0) / n, q = (t - t0) / c, i = Math.floor(q); S.pan = q < 0 ? { i: 0, n, u: 0, heat: t / t0, done: 0 } : i < n ? { i, n, u: q - i, heat: 1, done: i } : { i: n, n, u: 1, heat: 1, done: n }; if (S.pan.u > .9) S.pan.done = Math.min(n, i + 1); }
+  else if (M.fry && t >= T.a) S.pan = { i: n, n, u: 1, heat: 0, done: n };
+  S.lamp = t < T.end - 1.2 ? 1 : clamp((T.end - t) / 1.2, 0, 1); S.fire = t < T.d ? 1 : clamp(1 - (t - T.d) / 12, .28, 1);
+  const near = (x, y, h, z) => { S.cam = { x, y, h, z }; }; if (M.fry && t > 2.5 && t < T.a - .6) near(3.5, 1, .55, 1.75); else if (food && t > T.a + 2.4 && t < T.d + .6) near(4.4, 3.3, .6, 1.32);
+  const U = S.pan, name = L[Math.max(0, cook)].name; if (night === 'gather') [S.title, S.sub] = ['해 질 무렵', '하나둘 집으로 들어와요'];
+  else if (night === 'sleep') [S.title, S.sub] = ['깊은 밤', s.season() === 'winter' ? '눈은 소리 없이 쌓이고, 불씨가 방을 데워요' : '파도 소리만 들려요'];
+  else if (!food) [S.title, S.sub] = ['빈 상', '오늘은 먹을 것이 없어요'];
+  else if (t < T.a) [S.title, S.sub] = M.fry ? ['계란 후라이', U.u === 0 && !U.i ? `${josa(name, '이', '가')} 팬을 뜨겁게 달궈요` : U.i >= n ? '모두 접시에 담았어요' : U.u < .14 ? '달걀을 톡 깨요' : U.u < .42 ? '흰자가 하얗게 익어요' : U.u < .8 ? '가장자리가 바삭해져요' : `접시에 담아요 · ${Math.min(n, U.i + 1)}/${n}`] : ['저녁 준비', `${josa(name, '이', '가')} ${M.grill ? '생선을 구워요' : M.bread ? '빵을 데워요' : M.carrot ? '당근을 구워요' : '열매를 씻어요'}`.replace('나이 ', '내가 ').replace('나가 ', '내가 ')];
+  else if (t < T.b) [S.title, S.sub] = ['저녁상', '상을 차리고 잔을 채워요']; else if (t < T.b + 2.6) [S.title, S.sub] = ['건배', `${DRINK[S.drink]} 한 잔씩`]; else if (t < T.c - 4) [S.title, S.sub] = ['저녁상', M.fry ? '계란 후라이를 하나씩 맛있게 먹어요' : Object.keys(M).filter(k => SEA.DISH[k]).map(k => SEA.DISH[k]).join(', ')];
+  else if (t < T.d) [S.title, S.sub] = ['두런두런', '오늘 있었던 일을 나눠요']; else [S.title, S.sub] = ['잘 자요', s.beds(house) >= n ? '저마다 침대로 올라가요' : s.beddable() >= n ? '몇 명은 옆 오두막으로 자러 가요' : '몇 명은 바닥에 이불을 깔아요'];
+  if (S.sub.startsWith('나가 ')) S.sub = '내가 ' + S.sub.slice(3);
+  if (night === 'eat') { const Z = talk(s, L, T, M); for (const z of Z) if (t >= z.t && t < z.t + 3.9) { const q = S.people.find(o => o.p.name === z.name); if (q) S.line = { ...z, who: q }; } }
+  return S;
+}
+root.EVENING = { scene, times, W, D, PLATE, BUNK, LEVEL, DRINK, TALE }; if (typeof module !== 'undefined') module.exports = root.EVENING;
+})(typeof window !== 'undefined' ? window : globalThis);

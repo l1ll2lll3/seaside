@@ -28,6 +28,9 @@ public class Fx
     public void Leaves(Vector3 p, int n, float r, bool autumn) { for (int k = 0; k < n; k++) Shoot(leaf, p + Ball(r), new Vector3(V(-.4f, .7f), V(-.5f, .3f), V(-.4f, .4f)), V(.07f, .12f), V(1.4f, 2.8f), Of(autumn ? Fall : Green), V(-200, 200)); }
     public void Stars(Vector3 p, int n) { for (int k = 0; k < n; k++) Shoot(star, p, new Vector3(V(-1.6f, 1.6f), V(1.8f, 4.2f), V(-1.6f, 1.6f)), V(.08f, .17f), V(.7f, 1.4f), Of(Party)); }
     public void Splash(Vector3 p, int n) { for (int k = 0; k < n; k++) Shoot(drop, p + Ball(.08f), new Vector3(V(-.6f, .6f), V(.8f, 1.9f), V(-.6f, .6f)), V(.04f, .09f), V(.35f, .65f), H("e4f7f6")); }
+    public void Spark(Vector3 p, int n) { for (int k = 0; k < n; k++) Shoot(spark, p, new Vector3(V(-.9f, .9f), V(.5f, 1.9f), V(-.9f, .9f)), V(.025f, .05f), V(.25f, .6f), H("ffc25a")); }
+    public void Wisp(Vector3 p) => Shoot(smoke, p + Ball(.05f), Vector3.up * V(.18f, .34f), V(.07f, .15f), V(.7f, 1.4f), new Color(1, 1, 1, .5f));      // 집 안의 가는 김
+    public void Ash(Vector3 p) => Shoot(spark, p + Ball(.08f), new Vector3(V(-.1f, .1f), V(.3f, .8f), V(-.05f, .05f)), V(.015f, .03f), V(.4f, .9f), H("ffb347"));
     public void Steam(Vector3 p, int n) { for (int k = 0; k < n; k++) Shoot(smoke, p + Ball(.1f), Vector3.up * V(.4f, .8f), V(.25f, .4f), V(.8f, 1.5f), Color.white); }
     public void Chimney(Vector3 p, float wind) => Shoot(smoke, p + Ball(.05f), new Vector3(.12f + wind * .035f, V(.45f, .75f), .06f), V(.3f, .55f), V(2.2f, 3.6f), H("eee7dc"));
     public void Fire(Vector3 p, float dt, float wind) { if (Random.value < dt * 5) Chimney(p + Vector3.up * .75f, wind); if (Random.value < dt * 7) Shoot(spark, p + Ball(.15f) + Vector3.up * .4f, new Vector3(V(-.2f, .35f), V(.7f, 1.5f), V(-.2f, .2f)), V(.03f, .06f), V(.6f, 1.6f), H("ffb347")); }

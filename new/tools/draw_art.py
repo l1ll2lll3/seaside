@@ -47,7 +47,7 @@ class Pic:
         for y in range(s.h):
             for x in range(s.w):
                 px, py = x + .5 - O[0], y + .5 - O[1]; a, b = (px * V[1] - py * V[0]) / det, (U[0] * py - U[1] * px) / det
-                if 0 <= a < 1 and 0 <= b < 1: s.set(x, y, fn(a, b))
+                if 0 <= a < 1 and 0 <= b < 1: s.set(x, y, fn(a, b) if callable(fn) else fn)
     def outline(s, c=INK, diag=False):
         N = [(1, 0), (-1, 0), (0, 1), (0, -1)]; add = {(x + a, y + b) for x, y in s.d for a, b in N} - set(s.d)
         for x, y in add: s.set(x, y, c)
@@ -291,6 +291,146 @@ def hut(stage, lit=False):
     p.outline(); return p
 save('hut', [hut(0), hut(1), hut(2), hut(3), hut(4, True)])
 
+# ---------- 대장간: 앞이 트인 돌집. 화덕과 모루, 기와지붕과 굵은 굴뚝. 0 터, 1 기둥, 2 다 지음, 3 불을 지핌 ----------
+def forge(stage):
+    p = House(80, 92, 40, 70); n = 25; lit = stage == 3
+    p.poly(p.pts([(-W, -W, 3), (W, -W, 3), (W, W, 3), (-W, W, 3)]), lambda x, y: pick(STONE, .42 + (h2((x + 2 * y) // 7, (2 * y - x) // 7, 4) - .5) * .3 - (.18 if (x + 2 * y) % 7 < 1 else 0)))
+    p.face((-W, W, 0), (W, W, 0), (-W, W, 3), footing(28)); p.face((W, W, 0), (W, -W, 0), (W, W, 3), lambda a, b: pick(STONE, .34 if (a * 28) % 5 > 1 else .12))
+    def brick(H, dark):
+        def f(a, b):
+            z = b * H; k = int(z // 5); q = a * 5 + (k % 2) * .5; return pick(STONE, .62 - dark + (h2(int(q), k, 6) - .5) * .28 - (.28 if z % 5 < 1 or q % 1 < .12 else 0))
+        return f
+    hh = [6, 15, n, n][stage]; p.face((-W, -W, 3), (W, -W, 3), (-W, -W, hh), brick(hh - 3, .16)); p.face((-W, W, 3), (-W, -W, 3), (-W, W, hh), brick(hh - 3, .26))
+    if stage:
+        p.face((-.7, -.30, 3), (.15, -.30, 3), (-.7, -.30, 14), brick(11, 0)); p.face((.15, -.30, 3), (.15, -.85, 3), (.15, -.30, 14), brick(11, .3)); p.poly(p.pts([(-.7, -.85, 14), (.15, -.85, 14), (.15, -.30, 14), (-.7, -.30, 14)]), STONE[3])
+        p.face((-.52, -.30, 4), (-.02, -.30, 4), (-.52, -.30, 11), (lambda a, b: '#fff0a0' if b < .35 and .2 < a < .8 else '#ffb03a' if b < .65 else '#e0562a') if lit else '#241c26')
+    if stage >= 2:
+        x, y = map(round, p.at(.10, .50, 3)); p.put(['..kkkkkkkkk.', '.kwwwsssssSk', 'kwssssssssSk', '.kkkSSSSSkk.', '...kSSSSk...', '..kkSSSSkk..', '.kbbbbbbbbk.', '.kbBbBbBbBk.', '.kkkkkkkkkk.'], x - 6, y - 9, {'k': INK, 'w': '#e9eef4', 's': '#aab3c2', 'S': '#6d7480', 'b': WOOD[2], 'B': WOOD[0]})
+        x, y = map(round, p.at(-.45, .62, 3)); p.put(['.kkkkkk.', 'kbwwwwbk', 'kbaaaabk', 'kBbbbbBk', 'kBBBBBBk', '.kkkkkk.'], x - 4, y - 6, {'k': INK, 'b': WOOD[3], 'B': WOOD[1], 'w': '#a9dcea', 'a': '#5f9fc0'})
+    for u, v in [(-W, W), (W, -W), (W, W)]: p.post(u, v, 0, n if stage else 9, 3, 3)
+    if stage >= 2:
+        cx, cy = p.at(-.30, -.58, 0)
+        for a in range(10):
+            for z in range(26, 60): p.set(round(cx) + a - 5, round(cy) - z, STONE[4] if z >= 58 else pick(STONE, .66 - a * .06 - (.24 if z % 5 == 0 or (a + (z // 5) * 4) % 6 == 0 else 0)))
+        for a in range(3, 7): p.set(round(cx) + a - 5, round(cy) - 59, '#e0562a' if lit else '#2f2b3c')
+        E, R, U = 1.04, 42, 1.06
+        p.poly(p.pts([(U, 0, R), (U, -E, 21), (U, -E, 18), (U, 0, R - 4)]), SLATE[0]); p.face((-U, E, 21), (U, E, 21), (-U, 0, R), shingle(48, 6, .02))
+        p.poly(p.pts([(U, E, 21), (U, 0, R), (U, 0, R - 3), (U, E, 18)]), SLATE[1]); A, B = p.at(-U, E, 21), p.at(U, E, 21)
+        for x in range(round(A[0]), round(B[0]) + 1): y = round(A[1] + (x - A[0]) / 2); p.set(x, y, SLATE[1]); p.set(x, y + 1, SLATE[0])
+        A, B = p.at(-U, 0, R), p.at(U, 0, R)
+        for x in range(round(A[0]), round(B[0]) + 1): y = round(A[1] + (x - A[0]) / 2); p.set(x, y - 1, SLATE[4]); p.set(x, y, SLATE[3]); p.set(x, y + 1, SLATE[1])
+    p.outline(); return p
+save('forge', [forge(k) for k in range(4)])
+
+# ---------- 오두막 안: 가로 8칸, 세로 7칸. 뒷벽 두 면과 마루, 화덕, 선반, 창문, 문 ----------
+RW, RD, RH = 8, 7, 48
+def room():
+    p = House(8 * 32 - 8, 8 * 16 + RH + 8, RD * 16 + 4, RH + 4)
+    p.poly(p.pts([(0, 0, 0), (RW, 0, 0), (RW, RD, 0), (0, RD, 0)]), lambda x, y: '#000000')
+    for (x, y) in list(p.d):                                     # 마루: x를 따라 놓인 널
+        X, Y = x + .5 - p.ax, y + .5 - p.ay; u, v = (X / 16 + Y / 8) / 2, (Y / 8 - X / 16) / 2; k = int(v * 2); q = u / 2.7 + h2(k, 3, 8); p.d[x, y] = rgb(pick(WOOD, .60 + (h2(k, int(q), 2) - .5) * .22 + (noise(u * 2.2, v * 9, 5) - .5) * .20 - (.30 if (v * 2) % 1 < .10 else 0) - (.26 if q % 1 < .025 else 0)))
+    def wall(H, L, dark, seed):
+        f = logs(H, dark, seed, 6); return lambda a, b: f(a * L / 2, b)
+    p.face((0, 0, 0), (RW, 0, 0), (0, 0, RH), wall(RH, RW, .06, 11)); p.face((0, RD, 0), (0, 0, 0), (0, RD, RH), wall(RH, RD, .22, 12))
+    for a in range(0, RH): x, y = p.at(0, 0, a); p.set(round(x), round(y) - 1, WOOD[0]); p.set(round(x) - 1, round(y) - 1, WOOD[1])
+    A, B, C = p.at(0, RD, RH), p.at(0, 0, RH), p.at(RW, 0, RH)
+    for (a, b) in [(A, B), (B, C)]:
+        for d, c in [(0, WOOD[4]), (-1, WOOD[3]), (-2, WOOD[1])]: p.line(a[0], a[1] + d, b[0], b[1] + d, c)
+    def brick(H, L, dark):
+        def f(a, b):
+            z = b * H; k = int(z // 5); q = a * L + (k % 2) * .5; return pick(STONE, .66 - dark + (h2(int(q + 9), k, 16) - .5) * .30 - (.28 if z % 5 < 1 or q % 1 < .12 else 0))
+        return f
+    # 창문: 유리 자리는 비워 두고, 밖은 화면에서 그려요
+    def window(a0, a1, z0, z1):
+        for y in range(p.h):
+            for x in range(p.w):
+                u = (x + .5 - p.ax) / 16; z = p.ay + u * 8 - y - .5
+                if a0 <= u < a1 and z0 <= z < z1:
+                    a, b = (u - a0) / (a1 - a0), (z - z0) / (z1 - z0)
+                    if a < .08 or a > .92 or b < .10 or b > .90: p.set(x, y, WOOD[4] if b > .9 or a < .08 else WOOD[2])
+                    elif abs(a - .5) < .05 or abs(b - .5) < .045: p.set(x, y, WOOD[3])
+                    else: p.d.pop((x, y), None)
+    window(4.75, 6.15, 20, 39)
+    for a in range(int(1.5 * 16)): x, y = p.at(4.7, 0, 19); p.set(round(x) + a, round(y + a / 2), WOOD[4]); p.set(round(x) + a, round(y + a / 2) + 1, WOOD[1])
+    for k, c in [(3, '#f6e3c8'), (12, '#f2b8a0'), (19, '#dfe7ee')]: x, y = p.at(4.7, 0, 19); p.put(['ab', 'bb'], round(x) + k, round(y + k / 2) - 2, {'a': '#ffffff', 'b': c})
+    # 커튼
+    for s, e in [(4.62, 4.86), (6.02, 6.26)]:
+        for x in range(round(p.ax + s * 16), round(p.ax + e * 16)):
+            for z in range(21, 41): p.set(x, round(p.ay + (x - p.ax) / 2 - z), ['#b8453d', '#d9614f', '#a33a36'][(x + z // 9) % 3])
+    # 문
+    def door(a, b): return WOOD[0] if a < .10 or a > .90 or b > .94 else '#f2cf6a' if .72 < a < .82 and .44 < b < .52 else pick(WOOD, .42 if int(a * 12) % 3 else .16)
+    p.face((6.75, 0, 0), (7.65, 0, 0), (6.75, 0, 34), door)
+    # 화덕: 벽에 붙은 돌 굴뚝과, 앞으로 나온 돌바닥
+    p.face((2.35, 0, 0), (4.25, 0, 0), (2.35, 0, RH), brick(RH, 5, .02)); p.poly(p.pts([(2.2, 0, 4), (4.4, 0, 4), (4.4, .95, 4), (2.2, .95, 4)]), lambda x, y: pick(STONE, .72 - (.3 if (x + 2 * y) % 9 < 1 or (x - 2 * y) % 11 < 1 else 0)))
+    p.face((2.2, .95, 0), (4.4, .95, 0), (2.2, .95, 4), brick(5, 5, 0)); p.face((4.4, .95, 0), (4.4, 0, 0), (4.4, .95, 4), brick(5, 3, .26)); p.face((2.75, 0, 4), (3.85, 0, 4), (2.75, 0, 21), lambda a, b: '#1d161f' if abs(a - .5) < .5 - max(0, b - .7) else STONE[1])
+    p.face((2.2, .22, 24), (4.4, .22, 24), (2.2, .22, 27), lambda a, b: WOOD[4] if b > .6 else WOOD[2]); p.poly(p.pts([(2.2, 0, 27), (4.4, 0, 27), (4.4, .22, 27), (2.2, .22, 27)]), WOOD[3])
+    for u, c in [(2.5, '#cf5a45'), (2.85, '#5f9fc0'), (4.05, '#e9c86e')]: x, y = map(round, p.at(u, .1, 27)); p.put(['.k.', 'kck', 'kcC', 'kkk'], x - 1, y - 4, {'k': INK, 'c': c, 'C': '#ffffff'})
+    # 찬장과 선반
+    p.face((4.85, .62, 0), (6.05, .62, 0), (4.85, .62, 13), lambda a, b: WOOD[1] if a % .5 < .05 or b > .9 else '#f2cf6a' if abs(a % .5 - .25) < .04 and .5 < b < .62 else pick(WOOD, .52)); p.face((6.05, .62, 0), (6.05, 0, 0), (6.05, .62, 13), lambda a, b: pick(WOOD, .22)); p.poly(p.pts([(4.8, 0, 14), (6.1, 0, 14), (6.1, .68, 14), (4.8, .68, 14)]), lambda x, y: pick(WOOD, .82 - (.2 if (x + 2 * y) % 8 < 1 else 0)))
+    x, y = map(round, p.at(5.15, .35, 14)); p.put(['.kkkk.', 'kwwwwk', 'kwssWk', '.kkkk.'], x - 3, y - 4, {'k': INK, 'w': '#f6ecd2', 's': '#e9b066', 'W': '#d9c8a0'})
+    # 통: 잔을 채우는 곳
+    x, y = map(round, p.at(6.42, .42, 0)); p.put(['.kkkkkk.', 'kllllllk', 'kBBBBBBk', 'kbbBbbBk', 'kbbBbbBk', 'kSSSSSSk', 'kbbBbbBk', 'kbbBbyYk', 'kSSSSSSk', 'kbbBbbBk', 'kBBBBBBk', '.kkkkkk.'], x - 4, y - 11, {'k': INK, 'l': WOOD[4], 'b': WOOD[2], 'B': WOOD[1], 'S': '#8b95a5', 'y': '#f2cf6a', 'Y': '#c9973a'})
+    # 깔개
+    for (x, y) in list(p.d):
+        X, Y = x + .5 - p.ax, y + .5 - p.ay; u, v = (X / 16 + Y / 8) / 2, (Y / 8 - X / 16) / 2
+        if 2.55 < u < 6.45 and 2.95 < v < 5.25 and p.d[x, y][3] and Y > X * .5 and Y > -X * .5:
+            e = min(u - 2.55, 6.45 - u, v - 2.95, 5.25 - v); p.d[x, y] = rgb('#8f3a3c' if e < .12 else '#e9c86e' if e < .24 else '#b8503f' if (int(u * 4) + int(v * 4)) % 2 else '#a8453c')
+    return p
+save('room', [room()])
+def bunk(part):                                                # 0 뒤쪽 틀과 아래층, 1 위층 바닥과 사다리, 2 위층 앞 난간
+    p = House(64, 92, 34, 56); L, B = .95, .55; lo, up = 7, 25; u0, u1, v0, v1 = -B, B, -L, L
+    def slab(z, t):
+        p.face((u0, v1, z), (u1, v1, z), (u0, v1, z + t), lambda a, b: WOOD[3] if b > .5 else WOOD[1]); p.face((u1, v1, z), (u1, v0, z), (u1, v1, z + t), lambda a, b: WOOD[2] if b > .5 else WOOD[0]); p.poly(p.pts([(u0, v0, z + t), (u1, v0, z + t), (u1, v1, z + t), (u0, v1, z + t)]), lambda x, y: '#efe2c4' if (x + y) % 9 else '#dccba4')
+        p.poly(p.pts([(u0 + .1, v0 + .05, z + t + 2), (u1 - .1, v0 + .05, z + t + 2), (u1 - .1, v0 + .42, z + t + 2), (u0 + .1, v0 + .42, z + t + 2)]), '#ffffff')
+    if part == 0: p.post(u0, v0, 0, 40, 3, 2); p.post(u1, v0, 0, 40, 3, 2); slab(lo - 3, 4)
+    if part == 1:
+        p.post(u0, v1, 0, 24, 3, 3); slab(up - 3, 4)
+    if part == 2:
+        p.post(u0, v1, 24, 40, 3, 3); p.post(u1, v1, 0, 40, 3, 4)
+        for z in (31, 37):
+            A, C = p.at(u1, v1, z), p.at(u1, v0, z); p.line(A[0], A[1], C[0], C[1], WOOD[3]); p.line(A[0], A[1] + 1, C[0], C[1] + 1, WOOD[1])
+        for w in (.15, .55):                                   # 사다리
+            A, C = p.at(u1 + .05, w, 0), p.at(u1 + .05, w, 33); p.line(A[0], A[1], C[0], C[1], WOOD[4])
+        for z in range(5, 31, 6): A, C = p.at(u1 + .05, .15, z), p.at(u1 + .05, .55, z); p.line(A[0], A[1], C[0], C[1], WOOD[3])
+    p.outline(); return p
+save('bunk', [bunk(0), bunk(1), bunk(2)])
+def quilt(k):                                                  # 덮은 이불. 사람마다 옷 색이에요
+    p = House(42, 34, 21, 16); C = [('#f47f2e', '#c95f1c', '#ffb36a'), ('#55a35a', '#3c7f44', '#8fce86'), ('#3f7fd6', '#2c5ca8', '#7fb0f0'), ('#a35ccf', '#7c3fa6', '#cf9aec'), ('#2fb39c', '#1f8474', '#74dccb')][k]; u, a, b = .42, -.35, .86
+    p.face((-u, b, 0), (u, b, 0), (-u, b, 5), C[1]); p.face((u, b, 0), (u, a, 0), (u, b, 5), lambda x, y: C[1] if y < .5 else C[0]); p.poly(p.pts([(-u, a, 5), (u, a, 5), (u, b, 5), (-u, b, 5)]), lambda x, y: C[2] if (x + 2 * y) % 10 < 2 or (x - 2 * y) % 10 < 2 else C[0]); p.poly(p.pts([(-u, a, 6), (u, a, 6), (u, a + .2, 6), (-u, a + .2, 6)]), '#f6ecd2'); p.outline(); return p
+save('quilt', [quilt(k) for k in range(5)])
+def table():
+    p = House(92, 66, 42, 32); u, v, z = 1.65, .55, 12
+    for a, b in [(-u + .15, -v + .12), (u - .15, -v + .12), (-u + .15, v - .1), (u - .15, v - .1)]: p.post(a, b, 0, z, 3, 2)
+    p.face((-u, v, z - 2), (u, v, z - 2), (-u, v, z + 1), lambda a, b: WOOD[3] if b > .5 else WOOD[1]); p.face((u, v, z - 2), (u, -v, z - 2), (u, v, z + 1), lambda a, b: WOOD[1] if b > .5 else WOOD[0]); p.poly(p.pts([(-u, -v, z + 1), (u, -v, z + 1), (u, v, z + 1), (-u, v, z + 1)]), lambda x, y: pick(WOOD, .88 - (.22 if (x - 2 * y) % 9 < 1 else 0))); p.outline(); return p
+def bench():
+    p = House(76, 50, 36, 22); u, v, z = 1.45, .16, 6
+    for a in (-u + .15, u - .15): p.post(a, 0, 0, z, 3, 1)
+    p.face((-u, v, z - 2), (u, v, z - 2), (-u, v, z), WOOD[2]); p.face((u, v, z - 2), (u, -v, z - 2), (u, v, z), WOOD[1]); p.poly(p.pts([(-u, -v, z), (u, -v, z), (u, v, z), (-u, v, z)]), WOOD[3]); p.outline(); return p
+def stool():
+    p = House(18, 20, 9, 12); u, z = .24, 6
+    for a, b in [(-u, 0), (u, 0)]: p.post(a * .7, b, 0, z, 2, 1)
+    p.face((-u, u, z - 2), (u, u, z - 2), (-u, u, z), WOOD[2]); p.face((u, u, z - 2), (u, -u, z - 2), (u, u, z), WOOD[1]); p.poly(p.pts([(-u, -u, z), (u, -u, z), (u, u, z), (-u, u, z)]), WOOD[3]); p.outline(); return p
+save('table', [table()]); save('bench', [bench()]); save('stool', [stool()])
+def dishes():                                                  # 상에 오르는 것. 11x9
+    K = {'k': INK, 'p': '#f6ecd2', 'P': '#d3c29a', 'b': WOOD[3], 'B': WOOD[1]}; R = [
+        (['...........', '...........', '..f.ff.f...', '.kfFfFfFkk.', 'kpFffFffFpk', 'kppppppppPk', '.kPPPPPPPk.', '..kkkkkkk..', '...........'], {'f': '#e08a44', 'F': '#a8582a'}),
+        (['...........', '...ee.ee...', '..eEEeEEe..', '.keEeEEeEk.', 'kbeeeeeeebk', 'kbBbBbBbBbk', '.kBbBbBbBk.', '..kkkkkkk..', '...........'], {'e': '#c98a42', 'E': '#f0c078'}),
+        (['...........', '...........', '...w.ww....', '.kwWwWWwkk.', 'kbWwWWwWwbk', 'kbBbBbBbBbk', '.kBbBbBbBk.', '..kkkkkkk..', '...........'], {'w': '#fff6e6', 'W': '#e6cdb0'}),
+        (['...........', '...g..g.g..', '..gGg.Gg...', '.kooOoOokk.', 'kpOooOooOpk', 'kppppppppPk', '.kPPPPPPPk.', '..kkkkkkk..', '...........'], {'g': '#8ab845', 'G': '#5f963c', 'o': '#ff8a28', 'O': '#d9671c'}),
+        (['...........', '...........', '...r.rr....', '.krRrRrRkk.', 'kpRrRrRrRpk', 'kppppppppPk', '.kPPPPPPPk.', '..kkkkkkk..', '...........'], {'r': '#f0637a', 'R': '#c93a4a'}),
+        (['...........', '...........', '..s.ss.s...', '.ksSsSsSkk.', 'kpSssSssSpk', 'kppppppppPk', '.kPPPPPPPk.', '..kkkkkkk..', '...........'], {'s': '#a9cfe6', 'S': '#5f9fc0'}),
+        (['...........', '...........', '...........', '..kkkkkkk..', '.kppppppPk.', 'kppPPPPppPk', '.kpppppPPk.', '..kkkkkkk..', '...........'], {}),
+        (['...........', '...........', '...www.....', '..wwyywww..', '.kwyYYyww..', 'kpwwYywwpPk', '.kpwwwwPPk.', '..kkkkkkk..', '...........'], {'w': '#fffdf4', 'y': '#ffd95a', 'Y': '#f5a623'}),
+        (['...........', '...........', '...........', '..kkkkkkk..', '.kppwwppPk.', 'kppwyYwppPk', '.kpppwpPPk.', '..kkkkkkk..', '...........'], {'w': '#fffdf4', 'y': '#ffd95a', 'Y': '#f5a623'})]; out = []
+    for rows, q in R: p = Pic(11, 9, 5, 6); p.put(rows, 0, 0, {**K, **q}); out.append(p)
+    return out
+save('dish', dishes())
+def mugs():
+    out = []
+    for c, d in [('#a9dcea', '#7fc0d8'), ('#ffffff', '#e3ebf2'), ('#ff9a3a', '#e07a1c'), ('#ffce4a', '#fff8e6'), ('#9a3a6a', '#c0568a')]:       # 물, 우유, 당근 주스, 맥주, 포도
+        p = Pic(8, 8, 3, 7); p.put(['.kkkk...', 'kddddk..', 'kccccbk.', 'kbbbbkbk', 'kbBbBbk.', 'kbbbbk..', '.kkkk...'], 0, 0, {'k': INK, 'c': c, 'd': d, 'b': WOOD[3], 'B': WOOD[1]}); out.append(p)
+    return out
+save('mug', mugs())
 def crate(p, u, v, s, h, fruit=None):
     def f(t): return lambda a, b: WOOD[max(0, t - 2)] if a < .14 or a > .86 or b < .16 or b > .84 else WOOD[t] if int(b * h) % 3 else WOOD[t - 1]
     p.face((u - s, v + s, 0), (u + s, v + s, 0), (u - s, v + s, h), f(4)); p.face((u + s, v + s, 0), (u + s, v - s, 0), (u + s, v + s, h), f(2))
@@ -568,6 +708,9 @@ def icons():
         one.outline('#6a4129'); egg.merge(one)
     milk = Pic(16, 16, 8, 8); milk.put(['................', '......kkkk......', '......kbbk......', '......kkkk......', '......kwgk......', '.....kwwwgk.....', '....kwwwwwgk....', '....kwWWWwgk....', '....kWWWWWsk....', '....kWWWWWsk....', '....kWWWWWsk....', '....kWWWWWsk....', '....kWWWWWsk....', '....kkssssk.....', '.....kkkkk......', '................'], 0, 0, {'k': '#3f5a7a', 'b': '#5f8fc0', 'w': '#d6e8f4', 'g': '#a9c8de', 'W': '#ffffff', 's': '#d3dfe8'})
     ju = Pic(16, 16, 8, 8); ju.put(['..........gg....', '........g.gGg...', '.........gGg....', '...kkkkkkkkkk...', '...kwooooooWk...', '...kwOOOOOooWk..'[:16], '...kwOOOOOoak...', '...kwOOOOOoak...', '....kwOOOoak....', '....kwOOOoak....', '....kwOOOoak....', '....kwOOOoak....', '.....kooooak....', '.....kkkkkk.....', '................', '................'], 0, 0, {'k': '#6a3a22', 'w': '#ffe0b0', 'W': '#ffd9a0', 'o': '#f59a3a', 'O': '#ff8a28', 'a': '#d9671c', 'g': '#5f963c', 'G': '#8ab845'})
-    return [axe, pk, cu, w, egg, milk, ju]
+    pan = Pic(16, 16, 8, 8); pan.put(['................', '................', '............kk..', '...........kBbk.', '..........kBbk..', '...kkkkkkkBbk...', '..kSSSSSSSkk....', '.kSsddddddsk....', '.kSdwwwddddk....', '.kSdwyYwwddk....', '.kSdwYYwwddk....', '.kSsdwwwddsk....', '..kSsddddsk.....', '...kkkkkkk......', '................', '................'], 0, 0, {'k': INK, 'B': '#6a4129', 'b': '#9a653c', 'S': '#8b95a5', 's': '#5c6472', 'd': '#3d434f', 'w': '#fffaf0', 'y': '#ffd95a', 'Y': '#f5a623'})
+    hoe = Pic(16, 16, 8, 8); hoe.put(['................', '....kkkkkk......', '...kwssssbk.....', '..kwsSkkkbbk....', '..kwsSk.kblk....', '..kwsSk.kbbk....', '..kwsk..kblk....', '...kk...kbbk....', '.......kblk.....', '.......kbbk.....', '.......kblk.....', '......kbbk......', '......kblk......', '......kBBk......', '.......kk.......', '................'], 1, 0, P)
+    homi = Pic(16, 16, 8, 8); homi.put(['................', '....kkkk........', '...kwsssk.......', '..kwssSSSk......', '..kwsSkkSSk.....', '.kwssk..kSk.....', '.kwsk....kSk....', '.kssk....kSk....', '..kk....kSk.....', '.......kkk......', '......kblk......', '.....kbbk.......', '....kblk........', '....kBBk........', '.....kk.........', '................'], 1, 0, P)
+    return [axe, pk, cu, w, egg, milk, ju, pan, hoe, homi]
 save('tools', icons())
 json.dump(META, open(os.path.join(OUT, 'meta.json'), 'w'), indent=1); print({k: (v['w'], v['h'], v['n']) for k, v in META.items()})

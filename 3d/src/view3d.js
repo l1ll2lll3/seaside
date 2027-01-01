@@ -3,8 +3,8 @@
 'use strict';
 const { BUILD, GATHER, FOLK, WATER } = SEA, { toW, toT } = VIEW, SQ = Math.SQRT2, FOV = 26, rad = Math.PI / 180;
 // 물건의 키와 반지름(칸). 누를 때와 이름표 자리에 써요. 유니티의 모형과 맞춰 두었어요
-const TALL = { tree: 2.5, pine: 2.5, bigpine: 4.2, rock: .8, copper: .85, pebble: .35, rubble: .6, bush: .8, reed: 1.5, hut: 2.9, store: 2.7, mill: 5.6, fire: .9, lamp: 1.6, dock: .25, yard: .7, cave: 2.4, stall: 2.5, wreck: 1.3, lost1: 1.3, lost2: 1.3, lost3: 1.3, snowman: 1.5, coop: 2, pen: 2, bridge: .2, raft: 2.6, fence: .7 };
-const WIDE = { tree: .85, pine: .7, bigpine: .95, rock: .55, copper: .55, pebble: .35, rubble: .5, bush: .55, reed: .45, hut: 1.2, store: 1.2, mill: 1.05, fire: .5, lamp: .25, cave: 1.4, stall: 1.2, wreck: 1, lost1: .4, lost2: .4, lost3: .4, snowman: .45, coop: 1.7, pen: 1.7, raft: .8, dock: .55, bridge: .55, fence: .5, yard: .6 };
+const TALL = { tree: 2.5, pine: 2.5, bigpine: 4.2, rock: .8, copper: .85, pebble: .35, rubble: .6, bush: .8, reed: 1.5, hut: 2.9, forge: 2.9, store: 2.7, mill: 5.6, fire: .9, lamp: 1.6, dock: .25, yard: .7, cave: 2.4, stall: 2.5, wreck: 1.3, lost1: 1.3, lost2: 1.3, lost3: 1.3, snowman: 1.5, coop: 2, pen: 2, bridge: .2, raft: 2.6, fence: .7 };
+const WIDE = { tree: .85, pine: .7, bigpine: .95, rock: .55, copper: .55, pebble: .35, rubble: .5, bush: .55, reed: .45, hut: 1.2, forge: 1.2, store: 1.2, mill: 1.05, fire: .5, lamp: .25, cave: 1.4, stall: 1.2, wreck: 1, lost1: .4, lost2: .4, lost3: .4, snowman: .45, coop: 1.7, pen: 1.7, raft: .8, dock: .55, bridge: .55, fence: .5, yard: .6 };
 const FLAT = new Set(['field', 'stump', 'bed', 'bridge', 'dock', 'yard']);
 
 class Pen {                                      // view.js가 덧그리던 네모와 마름모: 유니티 화면 위의 얇은 종이에 그려요
@@ -38,7 +38,7 @@ class Island3D extends VIEW.Island {
 
   // ---------- 카메라: 가까이 가면 눈높이로 낮아지고, 멀어지면 위에서 내려다봐요 ----------
   fitZoom() { return innerWidth < 600 ? 1.7 : innerWidth < 1000 ? 1.9 : 2.3; }
-  pitch() { return Phaser.Math.Clamp(47 - (this.zoom - .8) * 5.2, 29, 47); }
+  pitch() { return this.inside ? 33 : Phaser.Math.Clamp(47 - (this.zoom - .8) * 5.2, 29, 47); }
   lens() { const f = innerHeight / 2 / Math.tan(FOV / 2 * rad), p = this.pitch() * rad; return { f, dist: f / (16 * SQ * this.zoom), s: Math.sin(p), c: Math.cos(p) }; }
   see(i, j, h = 0) { const L = this.lens(), di = i - this.ci, dj = j - this.cj, a = (di - dj) / SQ, b = -(di + dj) / SQ, d = L.dist + b * L.c - h * L.s, k = L.f / Math.max(.1, d); return [innerWidth / 2 + a * k, innerHeight / 2 - (b * L.s + h * L.c) * k, k, d]; }        // 칸 → 화면. k는 그 자리의 한 칸 크기
   tile(px, py) { const L = this.lens(), u = (px - innerWidth / 2) / L.f, v = Math.min((innerHeight / 2 - py) / L.f, L.s / L.c * .9), b = v * L.dist / (L.s - v * L.c), a = u * (L.dist + b * L.c); return [this.ci + (a - b) / SQ, this.cj + (-a - b) / SQ]; }       // 화면 → 땅의 칸
@@ -47,6 +47,10 @@ class Island3D extends VIEW.Island {
   zoomTo(z, px, py) { z = Phaser.Math.Clamp(z, .8, 5.5); if (px === undefined) { this.zoom = z; return; } const a = this.tile(px, py); this.zoom = z; const b = this.tile(px, py); this.ci += a[0] - b[0]; this.cj += a[1] - b[1]; this.keepIn(); }
   pan(dx, dy) { const L = this.lens(), k = L.dist / L.f, a = -dx * k, b = dy * k / L.s; this.fly = null; this.follow = false; this.ci += (a - b) / SQ; this.cj += (-a - b) / SQ; this.keepIn(); }
   keepIn() { const [x, y] = toW(this.ci, this.cj); [this.ci, this.cj] = toT(Phaser.Math.Clamp(x, -1150, 1230), Phaser.Math.Clamp(y, 50, 1260)); }
+
+  // ---------- 오두막 안: 카메라를 방으로 옮겨요. 나가면 보던 곳으로 돌아와요 ----------
+  indoors(on) { if (on === !!this.inside) return; if (on) { this.inside = { ci: this.ci, cj: this.cj, zoom: this.zoom }; this.fly = null; this.follow = false; } else { const q = this.inside; this.inside = null; this.ci = q.ci; this.cj = q.cj; this.zoom = q.zoom; } }
+  aim() { const c = ROOM.cam, S = ROOM.S; if (!c || !S) return; const wide = innerWidth / 246, tall = (innerHeight - 130) / 178, z = S.cam.z > 1.6 ? 1.28 : 1; this.near = this.near || 1; this.near += (z - this.near) * .05; this.zoom = Math.min(wide, tall) * c.z * this.near; const k = c.h / Math.tan(this.pitch() * rad) / SQ; this.ci = 200 + c.x - k; this.cj = 200 + c.y - k; }       // 바라보는 점이 h만큼 떠 있는 셈
 
   // ---------- 무엇을 눌렀나 ----------
   objAtScreen(px, py, test) {
@@ -60,7 +64,7 @@ class Island3D extends VIEW.Island {
     }
     if (test === 'exact') return best; return best && test(best) ? best : near;
   }
-  personAt(px, py) { let b = null, bd = 1e9; for (const s of this.ppl.values()) { const p = s.p; if (p.st === 'sleep' && p.inHut) continue; const [x, y, k, d] = this.see(p.i, p.j), y1 = this.see(p.i, p.j, 1.25)[1]; if (Math.abs(px - x) < Math.max(12, k * .36) && py < y + 6 && py > y1 - 4 && d < bd) { bd = d; b = p; } } return b; }
+  personAt(px, py) { let b = null, bd = 1e9; for (const s of this.ppl.values()) { const p = s.p; if (p.inside) continue; const [x, y, k, d] = this.see(p.i, p.j), y1 = this.see(p.i, p.j, 1.25)[1]; if (Math.abs(px - x) < Math.max(12, k * .36) && py < y + 6 && py > y1 - 4 && d < bd) { bd = d; b = p; } } return b; }
   targets(D) {
     const sim = this.sim, ok = this.tool === 'erase' ? o => sim.canErase(o) : o => sim.canMark(o, this.tool) && !o.mark;
     if (D.far < 8) { const hit = this.objAtScreen(D.x, D.y, 'exact'), o = hit && ok(hit) ? hit : this.objAtScreen(D.x, D.y, ok); return o ? [o] : []; }
@@ -75,9 +79,9 @@ class Island3D extends VIEW.Island {
   // ---------- 규칙에서 온 소식: 소리와 글은 여기서, 움직임과 불꽃은 유니티가 ----------
   onEvent(e) {
     const S = APP.sound, at = o => this.center(o); this.feed.event(e);
-    if (e.type === 'hit') { const [x, y] = at(e.o), n = { chop: 'chop', mine: 'mine', pick: 'pick', reap: 'pick' }[e.what] || (e.what === 'build' ? e.o.kind === 'field' || e.o.kind === 'snowman' ? 'dig' : 'knock' : ''); if (n) S.near(n, x, y); }
+    if (e.type === 'hit') { const [x, y] = at(e.o), n = { chop: 'chop', mine: 'mine', pick: 'pick', reap: 'pick' }[e.what] || (e.what === 'build' ? e.o.kind === 'field' || e.o.kind === 'snowman' ? 'dig' : 'knock' : e.what === 'forge' ? 'clang' : e.what === 'smelt' ? 'dig' : ''); if (n) S.near(n, x, y); }
     else if (e.type === 'gone') this.dropObj(e.o);
-    else if (e.type === 'cooked') S.near('get', ...at(e.o)); else if (e.type === 'fed') S.near('pick', ...at(e.o)); else if (e.type === 'stoke') S.near('knock', ...at(e.o));
+    else if (e.type === 'lug') S.near('knock', ...at(e.o)); else if (e.type === 'bunk' || e.type === 'forged') S.play('done'); else if (e.type === 'cooked') S.near('get', ...at(e.o)); else if (e.type === 'fed') S.near('pick', ...at(e.o)); else if (e.type === 'stoke') S.near('knock', ...at(e.o));
     else if (e.type === 'role') S.play('done'); else if (e.type === 'razed') S.play('put');
     else if (e.type === 'gain') { const [x, y] = at(e.o); APP.ui.fly(e.k, e.n, ...this.toScreen(x, y - 18)); S.near('get', x, y); }
     else if (e.type === 'placed' || e.type === 'regrow') { this.addObj(e.o); if (e.type === 'placed') S.play('put'); }
@@ -95,13 +99,14 @@ class Island3D extends VIEW.Island {
     const dt = Math.min(.1, ms / 1000), sim = this.sim, live = !this.paused && !APP.ui.modal; this.time.now = performance.now();
     if (live) { this.acc += dt * this.speed; let n = 0; while (this.acc >= .05 && n++ < 12) { this.feed.before(); sim.step(.05); this.acc -= .05; } if (n >= 12) this.acc = 0; }
     for (const e of sim.events.splice(0)) this.onEvent(e);
-    const K = this.keys, on = (...k) => k.some(q => K[q].isDown), sp = 520 * dt; let dx = 0, dy = 0; if (!APP.ui.modal) { if (on('A', 'LEFT')) dx += sp; if (on('D', 'RIGHT')) dx -= sp; if (on('W', 'UP')) dy += sp; if (on('S', 'DOWN')) dy -= sp; } if (dx || dy) { AUTO.hold(4); this.pan(dx, dy); }
-    if (this.fly) { const [i, j] = toT(...this.fly), k = 1 - Math.exp(-dt * 5); this.ci += (i - this.ci) * k; this.cj += (j - this.cj) * k; this.keepIn(); if (Math.hypot(i - this.ci, j - this.cj) < .08) this.fly = null; }
-    { const T = sim.trip; if (T && T.phase === 'sail' && this.follow && !this.dragging) { const [i, j] = this.feed.raftAt(this.acc), k = 1 - Math.exp(-dt * 3); this.fly = null; this.ci += (i - this.ci) * k; this.cj += (j - this.cj) * k; } }
+    const K = this.keys, on = (...k) => k.some(q => K[q].isDown), sp = 520 * dt; let dx = 0, dy = 0; if (!APP.ui.modal && !this.inside) { if (on('A', 'LEFT')) dx += sp; if (on('D', 'RIGHT')) dx -= sp; if (on('W', 'UP')) dy += sp; if (on('S', 'DOWN')) dy -= sp; } if (dx || dy) { AUTO.hold(4); this.pan(dx, dy); }
+    if (this.fly && !this.inside) { const [i, j] = toT(...this.fly), k = 1 - Math.exp(-dt * 5); this.ci += (i - this.ci) * k; this.cj += (j - this.cj) * k; this.keepIn(); if (Math.hypot(i - this.ci, j - this.cj) < .08) this.fly = null; }
+    { const T = sim.trip; if (T && T.phase === 'sail' && this.follow && !this.dragging && !this.inside) { const [i, j] = this.feed.raftAt(this.acc), k = 1 - Math.exp(-dt * 3); this.fly = null; this.ci += (i - this.ci) * k; this.cj += (j - this.cj) * k; } }
     this.sky3(); for (const s of this.ppl.values()) [s.x, s.y] = toW(s.p.i, s.p.j);
-    AUTO.frame(dt); this.overlays(); APP.ui.frame(dt);
-    const L = this.lens(); this.feed.frame(F, { ci: this.ci, cj: this.cj, dist: L.dist, pitch: this.pitch(), fov: FOV, rate: live ? this.speed : 0, focus: APP.focus ? APP.focus.id : 0, width: innerWidth }, this.acc);
+    AUTO.frame(dt); if (this.inside) { this.over.clear(); this.feed.ghost(null); } else this.overlays(); APP.ui.frame(dt); ROOM.frame(dt); if (this.inside) this.aim();
+    const L = this.lens(); this.feed.frame(F, { room: this.inside && ROOM.open ? ROOM.S : null, ci: this.ci, cj: this.cj, dist: L.dist, pitch: this.pitch(), fov: FOV, rate: live ? this.speed : 0, focus: APP.focus ? APP.focus.id : 0, width: innerWidth }, this.acc);
   }
 }
+ROOM.paint = false; ROOM.see = (x, y, h) => APP.view.see(200 + x, 200 + y, h);          // 방은 유니티가 그려요
 window.VIEW3 = { Island3D };
 })();

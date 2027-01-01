@@ -43,7 +43,7 @@ function build(s, F, kind, count, why, at) {        // 놓고, 모자란 재료�
   const B = BUILD[kind], L = s.obj.filter(o => o.kind === kind), site = L.find(o => !o.done);
   if (kind === 'field' || kind === 'wheat') { const W = s.obj.filter(o => o.kind === 'field' && (o.crop || 'field') === kind), site = W.find(o => !o.done); if (W.length < count) { const T = plot(s, F, count - W.length); if (T) return { type: 'field', kind, tiles: T, what: `${B.name} ${T.length}칸을 일궈요`, why }; } return site ? wait('밭을 일구고 있어요', why, site) : null; }
   if (site && site.stuck && !site.paid) return { type: 'erase', list: [site], what: `${B.name} 터를 옮겨요`, why: '거기까지 가는 길이 막혔어요' };
-  if (!site) { if (L.length >= count) return null; const p = spot(s, F, kind, { fire: 1.5, lamp: 2.5, mill: 4, bridge: 1, raft: 1, snowman: 2.9, coop: 5, pen: 5 }[kind] || 3, kind === 'lamp' ? o => !L.some(q => Math.hypot(q.i - o.i, q.j - o.j) < 5) : null, at); return p ? { type: 'place', kind, i: p[0], j: p[1], what: `${eul(B.name)} 놓아요`, why } : null; }
+  if (!site) { if (L.length >= count) return null; const p = spot(s, F, kind, { fire: 1.5, lamp: 2.5, mill: 4, bridge: 1, raft: 1, snowman: 2.9, coop: 5, pen: 5, forge: 4 }[kind] || 3, kind === 'lamp' ? o => !L.some(q => Math.hypot(q.i - o.i, q.j - o.j) < 5) : null, at); return p ? { type: 'place', kind, i: p[0], j: p[1], what: `${eul(B.name)} 놓아요`, why } : null; }
   const lack = s.lacks(site); if (!lack) return wait(`${eul(B.name)} ${B.verb || '짓'}고 있어요`, site.paid ? '손이 빈 사람은 모두 와서 거들어요' : '곧 사람이 와요', site);
   for (const r in lack) { const g = gather(s, F, r, lack[r], `${B.name}에 ${RES[r]} ${lack[r]}개가 더 필요해요`); if (g) return g; }
   return Object.keys(lack).some(r => coming(s, r)) ? wait(`${B.name} 재료를 모으고 있어요`, Object.entries(lack).map(([r, n]) => `${RES[r]} ${n}개`).join(', ') + ' 남았어요') : wait(`${B.name} 재료가 모자라요`, '나무와 덤불은 며칠 뒤 다시 자라요');
@@ -56,6 +56,8 @@ function plan(s) {
   if (!G) return tend(s, F);
   if (G.find) { const o = s.obj.find(o => o.kind === G.find); return !o ? null : o.mark ? wait('사람을 데리러 가고 있어요', '가장 가까운 사람이 가요', o) : { type: 'find', o, what: '부르는 사람을 눌러요', why: '함께 살면 일이 빨라져요' }; }
   if (G.ch === 6 && !G.build) return winter(s, F, G);
+  if (G.bunk) return bunk(s, F, `할 일: ${G.title}`) || wait('2층 침대를 들이고 있어요', G.title);
+  if (G.gear) return gear(s, F, G.gear, `할 일: ${G.title}`) || wait('돌쇠가 쇠를 두드려요', G.title);
   if (G.build) return build(s, F, G.build, G.count ? G.count(s) : G.build === 'field' || G.build === 'wheat' ? 6 : 1, `할 일: ${G.title}`) || wait('빈자리를 찾고 있어요', G.title);
   if (G.role) { const o = s.mills()[0]; return o ? { type: 'role', o, role: G.role, what: '풍차에 방아를 달아요', why: `할 일: ${G.title}` } : build(s, F, 'mill', 1, '방아를 달 풍차가 필요해요'); }
   if (G.id === 'juice') { if (!s.mills('flour').length) return s.mills()[0] ? { type: 'role', o: s.mills()[0], role: 'flour', what: '풍차에 방아를 달아요', why: '방아로 주스를 짜요' } : build(s, F, 'mill', 1, '주스를 짤 풍차가 필요해요'); return (s.spare() < 40 && build(s, F, 'field', 14, '주스를 짤 당근을 더 길러요')) || chores(s, F) || wait('당근 주스를 짜고 있어요', '손이 비면 저절로 해요'); }
@@ -63,6 +65,9 @@ function plan(s) {
   const r = { chop: 'log', mine: 'stone', pick: 'food' }[G.tool], [have, need] = G.prog(s), each = G.tool === 'chop' ? 2 : 1;
   return gather(s, F, r, (need - have) * each, `할 일: ${G.title}`) || wait('맡긴 일을 하고 있어요', `${G.title} ${Math.min(have, need)}/${need}`);
 }
+// 오두막 한 채에 2층 침대를 채워요. 대장간에서는 돌쇠가 하나씩 만들어요
+function bunk(s, F, why) { const o = s.house(); if (!o) return build(s, F, 'hut', 1, why); if (s.snug()) return null; if (o.order) return (o.lug ? null : gather(s, F, 'log', 4 - s.res.log, '2층 침대에 통나무 4개가 들어요')) || wait('2층 침대를 들이고 있어요', '통나무를 안으로 날라 짜 맞춰요', o); return { type: 'bunk', o, what: '오두막에 2층 침대를 들여요', why }; }
+function gear(s, F, L, why) { const o = s.forge(), k = L.find(k => !s.got[k]); if (!o) return build(s, F, 'forge', 1, why); if (!k) return null; if (o.make) return (o.lug ? null : gather(s, F, 'stone', 6 - s.res.stone, '쇠를 뽑을 돌 6개가 필요해요')) || wait(`${eul(S.GEAR[o.make].name)} 만들고 있어요`, '돌에서 쇠를 뽑아 두드려요', o); return { type: 'gear', o, k, what: `대장간에서 ${eul(S.GEAR[k].name)} 만들어요`, why }; }
 // 겨울 채비: 장작을 쌓고, 먹을거리를 모으고, 계절을 기다리는 동안에는 섬을 가꿔요
 function winter(s, F, G) {
   let a; if (G.id === 'wood') { if (!s.hearth()) return build(s, F, 'fire', 1, '겨울밤을 날 모닥불이 필요해요'); const lack = s.woodNeed() - s.wood() - s.people.reduce((n, p) => n + (p.carry && p.carry.r === 'wood' ? p.carry.n : 0), 0) - s.res.log; return lack > 0 && gather(s, F, 'log', lack, `겨울 장작이 ${lack}개 더 필요해요`) || wait('장작을 불가로 나르고 있어요', `${s.wood()}/${s.woodNeed()}개 쌓았어요`, s.hearth()); }
@@ -96,12 +101,13 @@ function clearTo(s, p, o) {
 // 떠나 있는 동안 마을이 할 일: 다음에 쓸 재료를 모아 두기
 function chores(s, F) { let a; const eat = s.people.length * S.EAT + 2 - s.res.food; if (eat > 0 && (a = gather(s, F, 'food', eat, '저녁에 먹을거리가 필요해요'))) return a; for (const r of ['log', 'stone']) { const m = (r === 'log' ? 34 : 24) - s.res[r]; if (m > 0 && (a = gather(s, F, r, Math.min(m, 8), '남은 사람들이 재료를 모아 둬요'))) return a; } return null; }
 function tend(s, F) {                           // 풍차 뒤: 섬을 넉넉하게 가꿔요
-  const gone = k => (s.razed && s.razed[k]) || 0, nights = Math.ceil(s.people.length / 2) - gone('hut'); let a;        // 직접 헌 것은 다시 짓지 않아요
-  if ((a = build(s, F, 'hut', nights, '모두 오두막에서 푹 자면 일이 빨라요'))) return a;
+  const gone = k => (s.razed && s.razed[k]) || 0; let a;        // 직접 헌 것은 다시 짓지 않아요
+  if (!s.house() && !gone('hut') && (a = build(s, F, 'hut', 1, '오두막에서 푹 자면 일이 빨라요'))) return a; if (s.house() && !s.snug() && s.house().bunks !== S.BUNKS && (a = bunk(s, F, '모두 한집에서 푹 자면 일이 빨라요'))) return a;
   { const f = s.raft(); if (f && f.at === 'home' && !s.canUnload() && !s.canSail('market') && s.seaDay('market')) { const D = (id, n, what, why) => ({ type: 'deal', id, n: Math.min(n, s.dealMax(id)), o: f, what, why });       // 남는 것은 장터로
     if (!s.got.goat && s.res.food > 170 && s.dealMax('goat')) return D('goat', 1, '염소 두 마리를 데려와요', '남는 당근을 먹고 우유를 내줘요'); if (!s.got.deco && s.dealMax('deco') && s.res.food > 80) return D('deco', 1, '꽃밭과 울타리를 바꿔 와요', '마을을 꾸밀 수 있어요');
     const g = ['juice', 'milk', 'egg'].find(k => s.res[k] >= 30) || (s.res.food > 160 ? 'food' : ''), of = { juice: '당근 주스를', milk: '우유를', egg: '달걀을', food: '남는 먹을거리를' }[g]; if (g) for (const [r, t] of [['stone', '돌과'], ['log', '통나무와']]) if (s.res[r] < 80 && s.dealMax(g + '>' + r) > 1) return D(g + '>' + r, 10, `${of} 장터로 보내요`, `${t} 바꿔 와요`); } }
   if (s.got.hen && (a = build(s, F, 'coop', 1 - gone('coop'), '남는 당근으로 닭을 길러요'))) return a; if (s.got.goat && (a = build(s, F, 'pen', 1 - gone('pen'), '남는 당근으로 염소를 길러요'))) return a;
+  if (s.built('coop') && s.goal > GOALS.findIndex(g => g.id === 'forge') && ((a = build(s, F, 'forge', 1 - gone('forge'), '돌쇠가 연장을 만들 곳이에요')) || s.forge() && (a = gear(s, F, ['pan', 'hoe', 'homi'], '좋은 연장은 일을 덜어 줘요')))) return a;
   if (s.got.wheat && s.mills('flour').length && (a = build(s, F, 'wheat', 9, '빵을 넉넉히 만들어요'))) return a;
   if (s.got.deco && (a = build(s, F, 'bed', 6, '마을을 꾸며요'))) return a;
   // 두 번째 창고는 남은 나무 가까이에: 먼 길을 덜 다녀요
@@ -115,6 +121,7 @@ function apply(s, a) {                          // 정한 일을 규칙에 전�
   if (a.type === 'mark') return s.mark(a.list.filter(o => s.obj.includes(o) && s.canMark(o, S.toolOf(o)))) > 0;
   if (a.type === 'deal') return s.trade(a.id, a.n);
   if (a.type === 'role') return a.o.role === a.role || s.setRole(a.o, a.role);
+  if (a.type === 'bunk') return s.addBunk(a.o); if (a.type === 'gear') return s.makeGear(a.k);
   if (a.type === 'erase') return s.erase(a.list.filter(o => s.obj.includes(o))) > 0;
   if (a.type === 'sail') return s.sail(a.to);
   if (a.type === 'find') return s.obj.includes(a.o) && s.find(a.o);
@@ -149,7 +156,7 @@ root.AUTO = {
   draw(v, g) {                                  // 손이 끄는 네모, 놓일 자리. 돌려주는 값은 손의 자리
     const a = this.act; if (!a || a.done || this.t < .55) return null; const k = Math.min(1, (this.t - .55) / 1), e = Phaser.Math.Easing.Sine.InOut(k), P = this.spots(a), tall = a.tool === 'chop' ? 30 : 10;
     if (a.type === 'place') { v.ghost(g, a.kind, a.i, a.j); return [P[0][0] + (1 - e) * 46, P[0][1] + (1 - e) * 34]; }
-    if (a.type === 'find' || a.type === 'sail' || a.type === 'deal' || a.type === 'role') return [P[0][0] + (1 - e) * 46, P[0][1] - 10 + (1 - e) * 34];
+    if (a.type === 'find' || a.type === 'sail' || a.type === 'deal' || a.type === 'role' || a.type === 'bunk' || a.type === 'gear') return [P[0][0] + (1 - e) * 46, P[0][1] - 10 + (1 - e) * 34];
     const X = P.map(p => p[0]), Y = P.map(p => p[1]), x0 = Math.min(...X) - 15, y0 = Math.min(...Y) - (a.type === 'field' ? 8 : tall), x1 = Math.max(...X) + 15, y1 = Math.max(...Y) + 8, x = x0 + (x1 - x0) * e, y = y0 + (y1 - y0) * e;
     if (a.type === 'field') { const n = Math.ceil(a.tiles.length * e); a.tiles.slice(0, n).forEach(([i, j]) => v.dia(g, i, j, 1, 0x9fe07a, .45, .8)); const p = P[Math.max(0, n - 1)]; return p; }
     const col = VIEW.COL[a.type === 'erase' ? 'erase' : a.tool]; g.fillStyle(col, .16); g.fillRect(x0, y0, x - x0, y - y0); g.lineStyle(1, col, 1); g.strokeRect(x0, y0, x - x0, y - y0);

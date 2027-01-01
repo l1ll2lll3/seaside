@@ -12,6 +12,8 @@ const S = {
   knock: (v, r) => { tone(330 * r, .06, .3 * v, 'triangle', 210); thud(1300 * r, .05, .4 * v); }, dig: (v, r) => thud(420 * r, .12, .7 * v, .8), pick: (v, r) => thud(3200 * r, .07, .25 * v, .8),
   get: (v, r) => { tone(620 * r, .09, .16 * v); tone(930 * r, .12, .14 * v, 'triangle', 930 * r, .06); }, mark: () => { tone(520, .06, .14); tone(700, .09, .14, 'triangle', 700, .05); }, put: () => { thud(500, .12, .6); tone(240, .1, .2, 'triangle', 170); }, no: () => tone(220, .13, .13, 'triangle', 160), tap: () => tone(760, .04, .08),
   done: () => [523, 659, 784].forEach((f, k) => tone(f, .28, .17, 'triangle', f, k * .08)), join: () => [440, 554, 659, 880].forEach((f, k) => tone(f, .3, .16, 'triangle', f, k * .1)), goal: () => [659, 784, 1047].forEach((f, k) => tone(f, .34, .13, 'sine', f, .12 + k * .1)),
+  clang: (v, r) => { tone(1750 * r, .22, .11 * v, 'triangle', 1700 * r); tone(2630 * r, .16, .06 * v, 'sine'); thud(3000, .03, .25 * v, 2); }, clink: (v, r) => { tone(2350 * r, .2, .05 * v, 'sine'); tone(3120 * r, .16, .035 * v, 'sine', 3120 * r, .03); },
+  sizzle: (v, r) => thud(5200 * r, .3, .09 * v, .6), crack: (v, r) => { thud(2400 * r, .04, .3 * v, 1.5); thud(1500 * r, .05, .2 * v, 1); },
   sail: () => [392, 523, 587, 784].forEach((f, k) => tone(f, .55, .11, 'triangle', f, k * .2)),
   end: () => [392, 523, 659, 784, 1047].forEach((f, k) => tone(f, .7, .16, 'triangle', f, k * .16)), night: () => [440, 349, 294].forEach((f, k) => tone(f, .7, .09, 'sine', f, k * .24)), dawn: () => [392, 494, 587].forEach((f, k) => tone(f, .5, .09, 'sine', f, k * .16)),
 };
