@@ -394,6 +394,33 @@ def brewery(stage):
     p.outline(); return p
 save('brewery', [brewery(k) for k in range(5)])
 
+# ---------- 물레방: 앞이 트인 나무집에 베틀과 물레, 초록 지붕. 0 터, 1 기둥, 2 다 지음, 3 일하는 중 ----------
+MOSS = ['#2f5238', '#467048', '#65905a', '#8cb56e', '#bcd992']
+def loom(stage):
+    p = House(82, 92, 41, 70); n = 26; hh = [6, 14, n, n][stage]
+    p.poly(p.pts([(-W, -W, 3), (W, -W, 3), (W, W, 3), (-W, W, 3)]), lambda x, y: pick(WOOD, .70 if (x + 2 * y) % 8 > 1 else .46)); p.face((-W, W, 0), (W, W, 0), (-W, W, 3), footing(28)); p.face((W, W, 0), (W, -W, 0), (W, W, 3), lambda a, b: pick(STONE, .34 if (a * 28) % 5 > 1 else .12))
+    p.face((-W, -W, 3), (W, -W, 3), (-W, -W, hh), logs(hh - 3, .04, 3)); p.face((-W, W, 3), (-W, -W, 3), (-W, W, hh), logs(hh - 3, .16, 4))
+    if stage >= 2:
+        x, y = map(round, p.at(-.36, .60, 3))                        # 베틀에 걸린 천
+        for a in range(-8, 9):
+            for b in range(-12, 2):
+                if abs(a) in (7, 8) or b in (-12, 0, 1): p.set(x + a, y + b + a // 3, WOOD[3 if abs(a) != 8 else 1])
+                elif b < -2: p.set(x + a, y + b + a // 3, ['#e2573f', '#fff3dc', '#f2b632', '#fff3dc'][(a // 2 + b // 2) % 4] if b > -9 or stage == 3 else '#e9dcc0')
+        x, y = map(round, p.at(.62, -.12, 3))                         # 물레
+        for g in range(40): t = g * math.pi / 20; p.set(round(x + math.cos(t) * 5.5), round(y - 8 + math.sin(t) * 6), INK); p.set(round(x + math.cos(t) * 4.5), round(y - 8 + math.sin(t) * 5), WOOD[4])
+        for g in range(3): t = g * math.pi / 3 + (.5 if stage == 3 else 0); p.line(x - math.cos(t) * 5, y - 8 - math.sin(t) * 5, x + math.cos(t) * 5, y - 8 + math.sin(t) * 5, WOOD[0])
+        p.line(x - 5, y + 2, x, y - 7, WOOD[0]); p.line(x + 5, y + 2, x, y - 7, WOOD[1])
+        for u, v, c in ((.74, .46, '#4f8fd0'), (.52, .74, '#f2b632'), (.74, .74, '#ffffff')): a, b = map(round, p.at(u, v, 3)); p.put(['.cC.', 'cCcc', 'dccd', '.dd.'], a - 2, b - 4, {'c': c, 'C': '#ffffff', 'd': '#7b6353'})
+    for u, v in [(-W, W), (W, -W), (W, W)]: p.post(u, v, 0, n if stage else 9, 3, 3)
+    if stage >= 2:
+        E, R, U = 1.04, 43, 1.06
+        p.poly(p.pts([(U, 0, R), (U, -E, 22), (U, -E, 19), (U, 0, R - 4)]), MOSS[0]); p.face((-U, E, 22), (U, E, 22), (-U, 0, R), shingle(48, 6, .04, MOSS)); p.poly(p.pts([(U, E, 22), (U, 0, R), (U, 0, R - 3), (U, E, 19)]), MOSS[1]); A, B = p.at(-U, E, 22), p.at(U, E, 22)
+        for x in range(round(A[0]), round(B[0]) + 1): y = round(A[1] + (x - A[0]) / 2); p.set(x, y, MOSS[1]); p.set(x, y + 1, MOSS[0])
+        A, B = p.at(-U, 0, R), p.at(U, 0, R)
+        for x in range(round(A[0]), round(B[0]) + 1): y = round(A[1] + (x - A[0]) / 2); p.set(x, y - 1, MOSS[4]); p.set(x, y, MOSS[3]); p.set(x, y + 1, MOSS[1])
+    p.outline(); return p
+save('loom', [loom(k) for k in range(4)])
+
 # ---------- 치즈방: 흰 회벽에 푸른 기와, 문 앞 탁자에 치즈. 0 터, 1 벽, 2 다 지음, 3 솥을 데우는 중, 4 시렁에 치즈가 있음 ----------
 LIME = ['#8d8a86', '#b3aea4', '#d6d0c2', '#ece6d8', '#fbf7ec']
 def dairy(stage):
@@ -512,7 +539,14 @@ save('bunk', [bunk(0), bunk(1), bunk(2)])
 def quilt(k):                                                  # 덮은 이불. 사람마다 옷 색이에요
     p = House(42, 34, 21, 16); C = [('#f47f2e', '#c95f1c', '#ffb36a'), ('#55a35a', '#3c7f44', '#8fce86'), ('#3f7fd6', '#2c5ca8', '#7fb0f0'), ('#a35ccf', '#7c3fa6', '#cf9aec'), ('#2fb39c', '#1f8474', '#74dccb')][k]; u, a, b = .42, -.35, .86
     p.face((-u, b, 0), (u, b, 0), (-u, b, 5), C[1]); p.face((u, b, 0), (u, a, 0), (u, b, 5), lambda x, y: C[1] if y < .5 else C[0]); p.poly(p.pts([(-u, a, 5), (u, a, 5), (u, b, 5), (-u, b, 5)]), lambda x, y: C[2] if (x + 2 * y) % 10 < 2 or (x - 2 * y) % 10 < 2 else C[0]); p.poly(p.pts([(-u, a, 6), (u, a, 6), (u, a + .2, 6), (-u, a + .2, 6)]), '#f6ecd2'); p.outline(); return p
-save('quilt', [quilt(k) for k in range(5)])
+def knitted(k):                                                # 양털로 뜬 이불: 두툼한 체크무늬
+    p = House(42, 36, 21, 18); C = [('#e2573f', '#fff3dc', '#a83a33'), ('#f2b632', '#fff8e0', '#b8822a'), ('#4f8fd0', '#eaf4fb', '#33659c'), ('#c96fa8', '#ffeaf4', '#8f4577'), ('#3fa88f', '#e6f7ee', '#287463')][k]; u, a, b = .46, -.38, .90
+    p.face((-u, b, 0), (u, b, 0), (-u, b, 7), C[2]); p.face((u, b, 0), (u, a, 0), (u, b, 7), lambda x, y: C[2] if y < .5 else C[0])
+    def f(x, y): q = ((x - 21) / 16 + (y - 11) / 8); r = ((y - 11) / 8 - (x - 21) / 16); m = (int(q * 3.1 + 40) + int(r * 3.1 + 40)) % 2; return C[1] if m else C[0] if (x + y) % 2 else C[2]
+    p.poly(p.pts([(-u, a, 7), (u, a, 7), (u, b, 7), (-u, b, 7)]), f); p.poly(p.pts([(-u, a, 8), (u, a, 8), (u, a + .2, 8), (-u, a + .2, 8)]), '#fffaf0')
+    for x, y in [p.at(-u + .12 * n, b, 0) for n in range(8)]: p.set(round(x), round(y) + 1, C[1])
+    p.outline(); return p
+save('quilt', [quilt(k) for k in range(5)]); save('knitted', [knitted(k) for k in range(5)])
 def table():
     p = House(92, 66, 42, 32); u, v, z = 1.65, .55, 12
     for a, b in [(-u + .15, -v + .12), (u - .15, -v + .12), (-u + .15, v - .1), (u - .15, v - .1)]: p.post(a, b, 0, z, 3, 2)
@@ -881,11 +915,11 @@ def rail(p, a, b, tone):                                       # 두 줄 가로�
     for z in (5, 10): A, B = p.at(*a, z), p.at(*b, z); p.line(A[0], A[1], B[0], B[1], WOOD[tone]); p.line(A[0], A[1] + 1, B[0], B[1] + 1, WOOD[tone - 2])
     for k in range(5): p.post(a[0] + (b[0] - a[0]) * k / 4, a[1] + (b[1] - a[1]) * k / 4, 0, 14, 3, tone)
 def yardpen(kind, part):
-    p = House(108, 84, 54, 56); S = 1.42; hen = kind == 'coop'
+    p = House(108, 84, 54, 56); S = 1.42; hen = kind == 'coop'; green = kind == 'ranch'
     if part < 2:
         def soil(x, y):
             n = noise(x / 7, y / 4, 3) * .7 + h2(x, y, 4) * .3
-            return ['#b08a52', '#c29c62', '#d2ae73', '#dfc088'][min(3, int(n * 4))] if hen else ['#6f9a45', '#83a94e', '#a8ab5e', '#bfae6b'][min(3, int(n * 4.2))]
+            return ['#b08a52', '#c29c62', '#d2ae73', '#dfc088'][min(3, int(n * 4))] if hen else ['#5f9440', '#72a748', '#88b957', '#a2c865'][min(3, int(n * 4.2))] if green else ['#6f9a45', '#83a94e', '#a8ab5e', '#bfae6b'][min(3, int(n * 4.2))]
         p.poly(p.pts([(-S, -S, 0), (S, -S, 0), (S, S, 0), (-S, S, 0)]), soil); rail(p, (-S, -S), (S, -S), 3); rail(p, (-S, S), (-S, -S), 3)
     if part == 1:
         u0, u1, v0, v1 = -1.22, .02 if hen else .30, -1.24, -.42; n = 13 if hen else 16; R = n + 13
@@ -893,13 +927,13 @@ def yardpen(kind, part):
         p.face((u0, v1, 0), (u1, v1, 0), (u0, v1, n), boards(.50 if hen else .40)); p.face((u1, v1, 0), (u1, v0, 0), (u1, v1, n), boards(.22)); vm = (v0 + v1) / 2
         p.poly(p.pts([(u1, v1, n), (u1, vm, R - 2), (u1, v0, n)]), lambda x, y: pick(WOOD, .30 if x % 4 else .12)); w = .36 if hen else .60; c = (u0 + u1) / 2
         p.face((c - w / 2, v1, 0), (c + w / 2, v1, 0), (c - w / 2, v1, 9 if hen else 12), lambda a, b: '#3a2626' if .1 < a < .9 and b < .92 else WOOD[4])
-        roof = ['#7d2f2c', '#a2413a', '#c25a48', '#dd7d5e', '#f0a582'] if hen else STRAW; e = v1 + .16
+        roof = ['#7d2f2c', '#a2413a', '#c25a48', '#dd7d5e', '#f0a582'] if hen else SLATE if green else STRAW; e = v1 + .16
         p.poly(p.pts([(u1 + .1, vm, R), (u1 + .1, v0 - .14, n - 2), (u1 + .1, v0 - .14, n - 4), (u1 + .1, vm, R - 3)]), roof[0])
-        p.face((u0 - .1, e, n - 2), (u1 + .1, e, n - 2), (u0 - .1, vm, R), shingle(26, 4, 0, roof) if hen else thatch(28, 8, 0, 4)); p.poly(p.pts([(u1 + .1, e, n - 2), (u1 + .1, vm, R), (u1 + .1, vm, R - 3), (u1 + .1, e, n - 5)]), roof[1])
+        p.face((u0 - .1, e, n - 2), (u1 + .1, e, n - 2), (u0 - .1, vm, R), shingle(26, 4, 0, roof) if hen or green else thatch(28, 8, 0, 4)); p.poly(p.pts([(u1 + .1, e, n - 2), (u1 + .1, vm, R), (u1 + .1, vm, R - 3), (u1 + .1, e, n - 5)]), roof[1])
         A, B = p.at(u0 - .1, vm, R), p.at(u1 + .1, vm, R); p.line(*A, *B, roof[4]); A, B = p.at(u0 - .1, e, n - 2), p.at(u1 + .1, e, n - 2); p.line(*A, *B, roof[0])
     if part != 1: rail(p, (-S, S), (S, S), 4); rail(p, (S, S), (S, -S), 3)
     p.outline(); return p
-for k in ('coop', 'pen'): save(k, [yardpen(k, 0), yardpen(k, 1), yardpen(k, 2)])
+for k in ('coop', 'pen', 'ranch'): save(k, [yardpen(k, 0), yardpen(k, 1), yardpen(k, 2)])
 def trough(n):                                                  # 여물통: 당근이 담긴 만큼 보여요
     p = House(26, 18, 13, 11); p.face((-.42, .16, 0), (.42, .16, 0), (-.42, .16, 5), lambda a, b: WOOD[3] if int(b * 5) % 3 else WOOD[2]); p.face((.42, .16, 0), (.42, -.16, 0), (.42, .16, 5), lambda a, b: WOOD[1]); p.poly(p.pts([(-.42, -.16, 5), (.42, -.16, 5), (.42, .16, 5), (-.42, .16, 5)]), '#4a2c20')
     for k in range([0, 3, 6, 0, 0][n]): x, y = p.at(-.32 + k * .13, .04 - (k % 2) * .10, 6); x, y = round(x), round(y); p.put(['g.', 'Oo', 'oo'], x - 1, y - 1, {'O': '#ffb060', 'o': '#f07f2a', 'g': '#5f963c'})
@@ -910,6 +944,17 @@ def hen(step, C):
     p = Pic(17, 14, 8, 12); H = [['........rr...', '.......wwww..', '.w.....wwkwyy', '.ww....wwwwy.', '.www..wwwwr..', '.wwwwwwwwww..', '..wwwwwwwww..', '..swwsswwws..', '...sssssss...'], ['.............', '.............', '.............', '.w...........', '.ww...ww.....', '.wwwwwwwwwrr.', '..wwwwwwwwww.', '..swwssswwkw.', '...sssss.wwyy']][step == 2]
     p.put(H, 2, 1, dict(C, k=INK, r='#e5404b', y='#f0a030')); p.put([['....y..y.', '....yy.yy'], ['...y....y', '...yy...y'], ['....y..y.', '....yy.yy']][step], 3, 10, {'y': '#d98c1f'}); p.outline(); return p
 save('hen', [hen(s, c) for c in ({'w': '#fdf8ea', 's': '#cdbfae'}, {'w': '#c47a3c', 's': '#8a4d28'}) for s in range(3)])
+def sheep(step, shorn):                                         # 0과 1 걷기, 2 풀 뜯기. 깎으면 홀쭉해져요
+    p = Pic(26, 21, 13, 18); C = {'w': '#fbf7ee', 'W': '#ffffff', 's': '#d8cfc0', 'S': '#b9ad9c', 'f': '#54454a', 'F': '#75626a', 'e': '#ffffff', 'k': INK, 'g': '#4a3b40', 'p': '#f2ddd0', 'q': '#d9bcae'}
+    if shorn: p.put(['...pppppppppp...', '..pppppppppppp..', '.pppppppppppppp.', '.pppppppppppppq.', '..qpppppppppqq..'], 2, 8, C)
+    else: p.put(['....wWw.wWWw....', '..wWWWwwWWWWww..', '.wWWWWWWWWWWWWw.', 'wWWWWwWWWWwWWWWw', 'wWWWWWWWwWWWWWws', 'swWWwWWWWWWWwWws', '.sswwwWWwwwwsss.', '..SssSssssSssS..'], 2, 5, C)
+    for a, x in enumerate((5, 8, 13, 16)): d = [0, 1, 0][step] * (1 if a % 2 else -1); [p.set(x + d + b, y, C['g'] if y > 15 else C['F']) for y in range(13, 18) for b in (0, 1)]
+    hx, hy = (17, 5) if step < 2 else (18, 11); p.put(['.wWWw..', 'fwWWwf.', '.FFFFF.', '.FekFFF', '.FFFFFF', '..fffF.'] if not shorn else ['.......', 'f.FF.f.', '.FFFFF.', '.FekFFF', '.FFFFFF', '..fffF.'], hx, hy, C); p.outline(); return p
+save('sheep', [sheep(0, 0), sheep(1, 0), sheep(2, 0), sheep(0, 1), sheep(1, 1), sheep(2, 1)])
+def scarf(k):                                                   # 사람마다 다른 색 목도리
+    p = Pic(11, 8, 5, 2); a, b = [('#d8473f', '#f3a08f'), ('#f0c24a', '#fff0b8'), ('#e9eef2', '#9fb8c8'), ('#7fc46a', '#d6f0b8'), ('#f08aa8', '#ffd8e2')][k]
+    p.put(['.ababab.', 'bababab.', '.bbbbbb.', '....ab..', '....ba..', '....ab..'], 1, 0, {'a': a, 'b': b}); p.outline(); return p
+save('scarf', [scarf(k) for k in range(5)])
 def goat(step):
     p = Pic(27, 21, 13, 18); C = {'w': '#f3ecdf', 's': '#c3b5a6', 'h': '#6b5640', 'e': '#d8a890', 'k': INK, 'p': '#e8a0a0', 'b': '#e0d4c2', 'g': '#5a463c', 't': '#f3ecdf'}
     p.put(['.t...............', '.tt.wwwwwwwwwwww.', '..wwwwwwwwwwwwwww', '.wwwwwwwwwwwwwwww', '.wwwwwwwwwwwwwwww', '.wwwwwwwwwwwwwwws', '.swwwwwwwwwwwwss.', '..sswwsssswwsss..'], 1, 6, C)
@@ -947,8 +992,10 @@ def icons():
     nail = Pic(16, 16, 8, 8)
     for x, y in ((3, 3), (9, 2), (6, 7)): nail.put(['kkkkk', 'kwsSk', '.ksk.', '.ksk.', '.ksk.', '.kSk.', '..k..'], x, y, P)
     flour = Pic(16, 16, 8, 8); flour.put(['................', '.....kkkk.......', '....kwWWwk......', '.....krrk.......', '....kwwwwk......', '...kwWWwwsk.....', '..kwWwwwwwsk....', '..kwWwyywwsk....', '..kwwyYyywsk....', '..kwwwyywwsk....', '..kwwwwwwssk....', '...kwwwwssk.....', '....kkkkkk......', '................', '................', '................'], 1, 1, {'k': '#5a4030', 'w': '#f3e6c8', 'W': '#fffaf0', 's': '#cdb68c', 'r': '#b4553c', 'y': '#d9a441', 'Y': '#f0cf6a'})
+    wool = Pic(16, 16, 8, 8); wool.put(['................', '................', '.....kkkk.......', '...kkWWWWkkk....', '..kWWWwWWWWWk...', '.kWWwsWWWwWWWk..', '.kWWWWWWWswWWk..', '.kwWWsWWWWWWwsk.', '.kwWWWwWWsWWWsk.', '.kswWWWWWWwWwsk.', '..kswwWswWWwsk..', '...kksswwsskk...', '.....kkkkkk.....', '................', '................', '................'], 0, 0, {'k': '#6b5a50', 'W': '#ffffff', 'w': '#f1e9da', 's': '#cfc2ae'})
+    rug = Pic(16, 16, 8, 8); rug.put(['................', '..kkkkkkkkkkk...', '.kawwaawwaawwk..', '.kwaawwaawwaak..', '.kwaawwaawwaak..', '.kawwaawwaawwk..', '.kkkkkkkkkkkkkk.', '.kabbaabbaabbok.', '.kbaabbaabbaaok.', '.kbaabbaabbaaok.', '.kabbaabbaabbok.', '.kkkkkkkkkkkkk..', '................', '................', '................', '................'], 0, 1, {'k': INK, 'a': '#e2573f', 'w': '#fff3dc', 'b': '#f2b632', 'o': '#a83a33'})
     cheese = Pic(16, 16, 8, 8); cheese.put(['................', '................', '.......kkkk.....', '.....kkYYYYkk...', '...kkYYYhYYyyk..', '..kYYYYYYYyyook.', '.kyyyyyyyyyoook.', '.kyyyyyyyyoooOk.', '.kyyhhyyyyoohOk.', '.kyyhhyyyyoooOk.', '.kyyyyyyhyoooOk.', '.koooooooooOOk..', '..kkkkkkkkkkk...', '................', '................', '................'], 0, 0, {'k': '#7a5520', 'Y': '#fff0ae', 'y': '#f7d566', 'o': '#e0aa3c', 'O': '#b98428', 'h': '#c99a2e'})
     meat = Pic(16, 16, 8, 8); meat.put(['................', '..........kk....', '.........kwwk...', '.........kwwwk..', '........kswkk...', '....kkkksskk....', '...kmMMmmsk.....', '..kmMmmmmmk.....', '.kmMmmfmmmk.....', '.kmmmffmmmk.....', '.kmmfmmmmdk.....', '.kdmmmmmdk......', '..kddmddk.......', '...kkkkk........', '................', '................'], 0, 0, {'k': INK, 'w': '#fff6e6', 's': '#e2cdb0', 'm': '#c4573f', 'M': '#e48a68', 'd': '#8f3730', 'f': '#f2c0a0'})
-    return [axe, pk, cu, w, egg, milk, ju, pan, hoe, homi, beer, gr, gj, nail, flour, cheese, meat]
+    return [axe, pk, cu, w, egg, milk, ju, pan, hoe, homi, beer, gr, gj, nail, flour, cheese, meat, wool, rug]
 save('tools', icons())
 json.dump(META, open(os.path.join(OUT, 'meta.json'), 'w'), indent=1); print({k: (v['w'], v['h'], v['n']) for k, v in META.items()})
