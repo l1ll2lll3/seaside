@@ -3,8 +3,8 @@
 'use strict';
 const { BUILD, GATHER, FOLK, WATER } = SEA, { toW, toT } = VIEW, SQ = Math.SQRT2, FOV = 26, rad = Math.PI / 180;
 // 물건의 키와 반지름(칸). 누를 때와 이름표 자리에 써요. 유니티의 모형과 맞춰 두었어요
-const TALL = { tree: 2.5, pine: 2.5, bigpine: 4.2, rock: .8, copper: .85, pebble: .35, rubble: .6, bush: .8, reed: 1.5, hut: 2.9, forge: 2.9, store: 2.7, mill: 5.6, fire: .9, lamp: 1.6, dock: .25, net: .8, yard: .7, cave: 2.4, stall: 2.5, wreck: 1.3, lost1: 1.3, lost2: 1.3, lost3: 1.3, snowman: 1.5, coop: 2, pen: 2, bridge: .2, raft: 2.6, boat: .8, yacht: 3.4, fence: .7 };
-const WIDE = { tree: .85, pine: .7, bigpine: .95, rock: .55, copper: .55, pebble: .35, rubble: .5, bush: .55, reed: .45, hut: 1.2, forge: 1.2, store: 1.2, mill: 1.05, fire: .5, lamp: .25, cave: 1.4, stall: 1.2, wreck: 1, lost1: .4, lost2: .4, lost3: .4, snowman: .45, coop: 1.7, pen: 1.7, raft: .8, boat: 1, yacht: 1.3, net: .6, dock: .55, bridge: .55, fence: .5, yard: .6 };
+const TALL = { tree: 2.5, pine: 2.5, bigpine: 4.2, rock: .8, copper: .85, pebble: .35, rubble: .6, bush: .8, reed: 1.5, hut: 2.9, forge: 2.9, oven: 2.2, brewery: 2.9, store: 2.7, mill: 5.6, fire: .9, lamp: 1.6, dock: .25, net: .8, yard: .7, cave: 2.4, stall: 2.5, wreck: 1.3, lost1: 1.3, lost2: 1.3, lost3: 1.3, snowman: 1.5, coop: 2, pen: 2, bridge: .2, raft: 2.6, boat: .8, yacht: 3.4, fence: .7 };
+const WIDE = { tree: .85, pine: .7, bigpine: .95, rock: .55, copper: .55, pebble: .35, rubble: .5, bush: .55, reed: .45, hut: 1.2, forge: 1.2, oven: 1.15, brewery: 1.2, store: 1.2, mill: 1.05, fire: .5, lamp: .25, cave: 1.4, stall: 1.2, wreck: 1, lost1: .4, lost2: .4, lost3: .4, snowman: .45, coop: 1.7, pen: 1.7, raft: .8, boat: 1, yacht: 1.3, net: .6, dock: .55, bridge: .55, fence: .5, yard: .6 };
 const FLAT = new Set(['field', 'stump', 'bed', 'bridge', 'dock', 'yard']);
 
 class Pen {                                      // view.js가 덧그리던 네모와 마름모: 유니티 화면 위의 얇은 종이에 그려요

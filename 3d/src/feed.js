@@ -5,8 +5,8 @@
 const SEA = root.SEA || require('../../new/src/sim.js'), { BUILD, GATHER, FOLK, HERD, GROW, SLEN, N } = SEA;
 const LEN = 512, HEAD = 40, STRIDE = 20, MAXP = 20, STEP = .05, SEASON = ['autumn', 'winter', 'spring', 'summer'];
 const MARK = { chop: 1, mine: 2, pick: 3 };
-const WHAT = { chop: 2, mine: 3, pick: 4, reap: 4, collect: 4, fish: 5, build: 6, bunk: 6, forge: 6, angle: 19, pull: 4, catch: 4, cook: 9, find: 13 };        // 나머지(나르고 싣는 일)는 8
-const CARRY = { log: 1, stone: 2, fish: 3, carrot: 4, berry: 5, copper: 6, wheat: 7, grill: 8, bread: 9, egg: 10, milk: 11, juice: 12, beer: 13, grape: 14, gjuice: 15, wine: 16, chicken: 17, food: 4 };
+const WHAT = { chop: 2, mine: 3, pick: 4, reap: 4, collect: 4, fish: 5, build: 6, bunk: 6, forge: 6, angle: 19, pull: 4, catch: 4, cook: 9, take: 8, tap: 8, find: 13 };        // 나머지(나르고 싣는 일)는 8
+const CARRY = { log: 1, stone: 2, fish: 3, carrot: 4, berry: 5, copper: 6, wheat: 7, grill: 8, bread: 9, egg: 10, milk: 11, juice: 12, beer: 13, grape: 14, gjuice: 15, wine: 16, chicken: 17, flour: 18, food: 4 };
 const SIT = { stand: 0, walk: 1, cook: 9, lie: 11, sit: 14, toast: 15, talk: 16, eat: 17, work: 18, hold: 0 }, ROOM_AT = 200, FOOD = { grill: 0, bread: 1, egg: 2, carrot: 3, berry: 4, fish: 5, chicken: 6 }, DRINKS = ['water', 'milk', 'juice', 'beer', 'wine', 'gjuice'];      // 오두막 안의 자세. 방은 섬에서 먼 (200, 200)에 있어요
 const SHIPS = 440, PHASE = { board: 4, load: 0, sail: 1, deal: 0, angle: 2, feast: 3 };        // 배 세 척까지: 440번부터 열두 칸씩
 const r2 = v => Math.round(v * 100) / 100;
@@ -20,9 +20,10 @@ class Feed {
     const s = this.sim, B = BUILD[o.kind], G = GATHER[o.kind], hp = B && !o.done ? Math.round(o.hp / B.beats * 100) : 0; let a = 0, b = 0, c = 0;
     if (o.kind === 'field') { a = { wheat: 1, grape: 2 }[o.crop] || 0; b = o.ripe ? 100 : Math.min(95, Math.floor((o.grow || 0) / SEA.growOf(o) * 20) * 5); }
     else if (o.kind === 'bush') a = o.ripe ? 1 : 0; else if (o.kind === 'fire') { a = o.wood || 0; b = s.woodNight() * SLEN; }
-    else if (o.kind === 'mill') a = { flour: 1, light: 2 }[o.role] || 0; else if (HERD[o.kind]) { a = o.feed || 0; b = o.out || 0; c = (o.extra || 0) + (o.young ? 20 : 0); }
+    else if (o.kind === 'mill') a = { flour: 1, light: 2 }[o.role] || 0; else if (HERD[o.kind]) { a = o.feed || 0; b = (o.out || 0) + (o.meal === 'wheat' ? 100 : 0); c = (o.extra || 0) + (o.young ? 20 : 0); }
     else if (o.kind === 'net') a = o.haul ? 3 : o.set ? 2 : 1;
     else if (o.kind === 'yard') { a = Math.min(40, s.res.log); b = Math.min(40, s.res.stone); c = Math.min(40, s.res.food); }
+    else if (SEA.STEPS[o.kind]) { const q = s.craft(o); if (q) { a = q.k; b = Math.round(q.u * 20) * 5; const L = o.casks || [], r = L.filter(c => s.day > c.day).length; c = o.kind === 'brewery' ? L.length * 10 + r : 0; } }
     else if (o.kind === 'forge') { a = o.make ? 1 : 0; b = o.beat || 0; }
     else if (o.kind === 'store') { let n = 0; for (const k in s.res) n += s.res[k]; a = Math.min(8, Math.ceil(n / 60)); }
     else if (o.kind === 'bridge') { a = o.way === 'j' ? 1 : 0; b = o.cells ? o.cells.length : 1; }
