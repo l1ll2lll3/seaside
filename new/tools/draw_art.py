@@ -591,6 +591,101 @@ def raft(stage):                                               # 뗏목: 통나�
     return p
 save('raft', [raft(0), raft(1), raft(2)])
 
+# ---------- 나룻배와 요트: 배 길이는 u쪽. 가까운 뱃전은 따로 그려서 사람 앞에 겹쳐요 ----------
+def hullshape(L, W, deep, sheer):                              # 길이 절반, 폭 절반, 옆면 높이, 앞뒤가 들린 정도
+    half = lambda t: W * (max(0, 1 - t ** 2.1) ** .92 if t > 0 else max(0, 1 - abs(t) ** 3.6) ** .62)
+    return half, lambda t: deep + sheer * (t * t if t > 0 else t * t * .55)
+def column(p, u, v, z0, z1, fn):                               # 세로로 한 줄: fn(0 아래 ~ 1 위)
+    x, y = p.at(u, v, 0); x = round(x); a, b = round(y - z0), round(y - z1)
+    for q in range(b, a + 1): p.set(x, q, fn((a - q) / max(1, a - b), x, q))
+def planks(dark, ramp=WOOD, row=3, band=None):
+    def f(k, x, y):
+        if band and k > .74: return band[0] if k > .88 else band[1]
+        m = int(k * row * 2.99) ; return pick(ramp, .74 - dark - (.24 if (k * row) % 1 < .22 else 0) + (noise(x / 5, m * 7, 6) - .5) * .22)
+    return f
+def side(p, L, half, rim, sg, z0, fn, cap=None, t0=-1, t1=1):   # 뱃전 한쪽
+    n = int(L * 64)
+    for k in range(n + 1):
+        t = t0 + (t1 - t0) * k / n; column(p, t * L, sg * half(t), z0 + (1 - half(t) / max(.01, half(0))) * 3, rim(t), fn)
+    if cap:
+        for k in range(n + 1):
+            t = t0 + (t1 - t0) * k / n; x, y = p.at(t * L, sg * half(t), rim(t)); p.set(round(x), round(y), cap[0]); p.set(round(x), round(y) + 1, cap[1])
+    if sg > 0 and t1 == 1: column(p, L, 0, z0 + 3, rim(1), lambda a, x, y: WOOD[2]); q = p.at(L, 0, 0); [p.set(round(q[0]) - 1, round(q[1] - z), WOOD[3]) for z in range(int(z0) + 3, int(rim(1)) + 1)]
+def boat(stage):                                               # 0 뼈대, 1 판자를 대는 중, 2 다 만든 배, 3 앞 뱃전, 4와 5 앞 뱃전과 노
+    L, W = 1.38, .50; half, rim = hullshape(L, W, 8, 7); p = House(78, 58, 39, 36); cap = (WOOD[4], WOOD[1])
+    def oar(d): A, B = p.at(.05, W, 11), p.at(.05 + d * .55, W + .95, 0); p.line(*A, *B, '#e3c088'); p.line(A[0], A[1] + 1, B[0], B[1] + 1, '#9a653c'); x, y = round(B[0]), round(B[1]); p.put(['ooo.', '.ooo', '..oo'], x - 2, y - 1, {'o': '#d5a468'})
+    if stage >= 3:
+        side(p, L, half, rim, 1, -3, planks(.10), cap)
+        if stage > 3: oar(1 if stage == 4 else -1)
+        p.outline(); return p
+    if stage == 0:                                             # 용골과 갈비뼈
+        A, B = p.at(-L, 0, 1), p.at(L, 0, 1)
+        for d in range(3): p.line(A[0], A[1] + d, B[0], B[1] + d, WOOD[3 - d])
+        for a, b in (((L, 0, 1), (L * 1.02, 0, 16)), ((-L, 0, 1), (-L, 0, 13))): P, Q = p.at(*a), p.at(*b); p.line(*P, *Q, WOOD[3]); p.line(P[0] + 1, P[1], Q[0] + 1, Q[1], WOOD[1])
+        for k in range(6):
+            t = -.75 + k * .3; w = half(t)
+            for sg in (-1, 1):
+                q = None
+                for e in range(7): g = e / 6; x, y = p.at(t * L, sg * w * math.sin(g * 1.57), 1 + (rim(t) - 1) * (1 - math.cos(g * 1.57))); q and (p.line(*q, x, y, WOOD[3] if sg > 0 else WOOD[2]), p.line(q[0] + 1, q[1], x + 1, y, WOOD[1])); q = (x, y)
+        p.outline(); return p
+    side(p, L, half, rim, -1, 2, planks(.44), cap)                # 먼 쪽 안벽
+    for k in range(int(L * 64) + 1):                            # 바닥
+        t = -1 + 2 * k / int(L * 64)
+        for e in range(40): v = -1 + 2 * e / 39; x, y = p.at(t * L, v * half(t) * .9, 3); p.set(round(x), round(y), pick(WOOD, .22 + (.12 if int((v + 1) * 4) % 2 else 0)))
+    if stage == 2:
+        for u in (-.62, .12, .78):                              # 앉는 널
+            w = half(u / L) * .95; p.face((u - .12, -w, 8), (u + .12, -w, 8), (u - .12, w, 8), lambda a, b: pick(WOOD, .92 - a * .25)); p.face((u - .12, w, 5), (u + .12, w, 5), (u - .12, w, 8), WOOD[1])
+    side(p, L, half, rim, 1, -3, planks(.10), cap, t1=1 if stage == 2 else .1)
+    if stage == 1:
+        for k in range(3): t = .25 + k * .25; column(p, t * L, half(t), 0, rim(t), lambda a, x, y: WOOD[3]); 
+    else:
+        x, y = p.at(L * .98, 0, rim(1)); p.put(['.oo', 'ooo', '.oo'], round(x) - 1, round(y) - 2, {'o': '#e9c86e'})
+    p.outline(); return p
+save('boat', [boat(k) for k in range(6)])
+SAILC = ['#b9a27a', '#dccaa2', '#f1e5c6', '#fcf6e4']
+def yacht(stage):                                              # 0 돛대를 세우는 중, 1 돛을 접고 대어 둠, 2 돛을 편 모습, 3 앞 난간
+    L, W = 1.95, .62; half, rim = hullshape(L, W, 9, 6); p = House(104, 124, 52, 98); cap = (WOOD[4], WOOD[2]); band = ('#f6ecd2', '#3f6f8f')
+    def rail(sg, t0=-.92, t1=.86):
+        q = None
+        for k in range(13):
+            t = t0 + (t1 - t0) * k / 12; x, y = p.at(t * L, sg * half(t), rim(t) + 7); q and p.line(*q, x, y, '#e9d2a0'); q = (x, y)
+            if k % 3 == 0: column(p, t * L, sg * half(t), rim(t), rim(t) + 7, lambda a, x, y: WOOD[3])
+    if stage == 3: side(p, L, half, rim, 1, -4, planks(.12, band=band), cap); rail(1); p.outline(); return p
+    side(p, L, half, rim, -1, 2, planks(.4), cap)
+    if stage: rail(-1)
+    n = int(L * 64)
+    for k in range(n + 1):                                      # 갑판
+        t = -1 + 2 * k / n
+        for e in range(52): v = -1 + 2 * e / 51; x, y = p.at(t * L, v * half(t) * .97, rim(t) - 2); p.set(round(x), round(y), pick(WOOD, .80 - (.22 if int((v + 1) * 5.5) % 2 and abs(((v + 1) * 5.5) % 1 - .5) > .32 else 0) + (noise(t * 5, int((v + 1) * 5.5), 3) - .5) * .16))
+    side(p, L, half, rim, 1, -4, planks(.12, band=band), cap)
+    if stage:                                                  # 앞쪽 작은 선실
+        a, b, w, z = .62, 1.22, .30, 9; h = 9
+        p.face((a, w, z), (b, w * .8, z), (a, w, z + h), lambda x, y: '#7fb4cc' if .3 < x < .7 and .35 < y < .75 else pick(WOOD, .55)); p.face((b, -w * .8, z), (b, w * .8, z), (b, -w * .8, z + h), lambda x, y: pick(WOOD, .36)); p.face((a - .04, -w - .04, z + h), (b + .04, -w, z + h), (a - .04, w + .04, z + h), lambda x, y: '#f6ecd2' if y < .9 else '#d9c69c')
+    mx, my = p.at(.28, 0, 8); mx, my = round(mx), round(my); H = 82
+    top = H if stage else 46
+    for d in range(top): p.set(mx, my - d, WOOD[4]); p.set(mx + 1, my - d, WOOD[2]); d < 40 and p.set(mx + 2, my - d, WOOD[1])
+    bx, by = p.at(-1.55, 0, 24)
+    if stage == 0:
+        for k in range(3): x, y = p.at(-.9 + k * .22, -.1, 9 + k); p.line(x - 9, y - 4, x + 9, y + 5, WOOD[3]); p.line(x - 9, y - 3, x + 9, y + 6, WOOD[1])
+        p.outline(); return p
+    p.line(mx, my - 18, bx, by, WOOD[3]); p.line(mx, my - 17, bx, by + 1, WOOD[1])
+    if stage == 1:
+        for k in range(40):
+            t = k / 39; x, y = mx + (bx - mx) * t, my - 18 + (by - my + 18) * t
+            for d in range(5): p.set(round(x), round(y) - d, '#c96a4f' if k % 9 == 4 else SAILC[min(3, d)])
+    else:
+        T = (mx - 1, my - H + 4)                                # 큰 돛: 돛대 꼭대기, 돛대 아래, 뒤쪽 끝. 바람에 배가 불러요
+        def sail(P, Q, R, bulge, stripe):
+            for a in range(150):
+                g = a / 149; A = (P[0] + (Q[0] - P[0]) * g, P[1] + (Q[1] - P[1]) * g); B = (P[0] + (R[0] - P[0]) * g, P[1] + (R[1] - P[1]) * g); m = max(1, int(abs(B[0] - A[0]) * 2))
+                for b in range(m + 1):
+                    h = b / m; x, y = A[0] + (B[0] - A[0]) * h, A[1] + (B[1] - A[1]) * h + math.sin(h * 3.14) * bulge * g; c = pick(SAILC, .92 - h * .42 + (noise(x / 5, y / 6, 4) - .5) * .16)
+                    p.set(round(x), round(y), '#d9573f' if stripe and stripe[0] < g < stripe[1] else c)
+        fx, fy = p.at(L * .97, 0, rim(1) + 2); sail((mx + 3, my - H + 10), (mx + 3, my - 20), (fx - 1, fy - 2), 4, None); sail(T, (mx - 1, my - 20), (bx, by - 2), 5, (.60, .70))
+        p.line(mx + 2, my - H + 6, fx, fy, '#8a7a5c')
+    p.put(['rrrrrr.', 'rRrrrrr', 'rrrrr..'], mx + 2 if stage == 1 else mx - 7, my - H - 2, {'r': '#d9573f', 'R': '#a83a33'}) ; p.outline(); return p
+save('yacht', [yacht(k) for k in range(4)])
+
 def reed(seed):                                                # 갈대: 키 큰 줄기와 부들
     p = Pic(30, 42, 15, 37); rnd = random.Random(seed)
     for k in range(15):
@@ -736,6 +831,8 @@ def icons():
     beer = Pic(16, 16, 8, 8); beer.put(['................', '...kkkkkkk......', '..kwwwwwwwk.....', '..kwWwwWwwkkk...', '..kYwYYwYYk..k..', '..kYyYYYyYk..k..', '..kYyYYYyOk..k..', '..kYyYYYyOk..k..', '..kYyYYYyOk..k..', '..kYyYYYyOkkk...', '..kYyYYYyOk.....', '..kOOOOOOOk.....', '...kkkkkkk......', '................', '................', '................'], 1, 1, {'k': INK, 'w': '#ffffff', 'W': '#e6e0d0', 'Y': '#ffc23a', 'y': '#ffe08a', 'O': '#d98a1c'})
     gr = Pic(16, 16, 8, 8); gr.put(['.......kk.......', '......kbk.gg....', '....kkkbkgGg....', '...kvvkvvkg.....', '..kvVvkvVvvk....', '..kvvvkvvvkvk...', '...kkvvvkkvVk...', '...kvVvkvvvk....', '...kvvkvVvk.....', '....kkkvvk......', '.....kvvk.......', '.....kVvk.......', '......kk........', '................', '................', '................'], 1, 1, {'k': '#3a1f55', 'v': '#8a4fb5', 'V': '#c08ae0', 'b': '#7a4c30', 'g': '#8ab845', 'G': '#5f963c'})
     gj = Pic(16, 16, 8, 8); gj.put(['................', '................', '...kkkkkkkkkk...', '...kwooooooWk...', '...kwOOOOOooWk..', '...kwOOOOOoak...', '...kwOOOOOoak...', '....kwOOOoak....', '....kwOOOoak....', '....kwOOOoak....', '....kwOOOoak....', '.....kooooak....', '.....kkkkkk.....', '................', '................', '................'], 0, 1, {'k': '#3a1f55', 'w': '#e6c8f6', 'W': '#d9b0f0', 'o': '#9a5cc8', 'O': '#8a4fb5', 'a': '#5f2f8a'})
-    return [axe, pk, cu, w, egg, milk, ju, pan, hoe, homi, beer, gr, gj]
+    nail = Pic(16, 16, 8, 8)
+    for x, y in ((3, 3), (9, 2), (6, 7)): nail.put(['kkkkk', 'kwsSk', '.ksk.', '.ksk.', '.ksk.', '.kSk.', '..k..'], x, y, P)
+    return [axe, pk, cu, w, egg, milk, ju, pan, hoe, homi, beer, gr, gj, nail]
 save('tools', icons())
 json.dump(META, open(os.path.join(OUT, 'meta.json'), 'w'), indent=1); print({k: (v['w'], v['h'], v['n']) for k, v in META.items()})

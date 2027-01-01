@@ -8,8 +8,8 @@ require('readline').createInterface({ input: process.stdin }).on('line', l => {
   const dt = Math.min(.25, (+l || 0) / 1000); acc += dt * speed; while (acc >= STEP) { feed.before(); sim.step(STEP); acc -= STEP; }
   if (auto && (rest -= dt * speed) < 0) { rest = 2; let a = AUTO.plan(sim); if (a && a.quiet) { AUTO.apply(sim, a); a = a.quiet; } if (a && a.type !== 'wait') AUTO.apply(sim, a); }
   for (const e of sim.events.splice(0)) feed.event(e);
-  const f = sim.raft(), sail = sim.trip && sim.trip.phase === 'sail', [ti, tj] = sail ? [f.i, f.j] : sim.home(), k = 1 - Math.exp(-dt * 2); ci += (ti - ci) * k; cj += (tj - cj) * k;
+  const T = sim.trips().find(T => ['sail', 'angle', 'feast'].includes(T.phase)), f = T && sim.shipOf(T), [ti, tj] = f ? [f.i, f.j] : sim.home(), k = 1 - Math.exp(-dt * 2); ci += (ti - ci) * k; cj += (tj - cj) * k;
   const room = sim.night && sim.indoors().length && process.env.ROOM !== '0' ? globalThis.EVENING.scene(sim) : null; sim.watch = true;        // 저녁이면 집 안을 보여 줘요
   feed.frame(F, { ci: room ? 203 : ci, cj: room ? 202.5 : cj, dist: 34, pitch: 38, fov: 26, rate: speed, focus: 0, width: 1200, room }, acc);
-  const t = feed.take(); if (t) console.log(t); console.log('F|' + Array.from(F.subarray(0, 40 + F[23] * 20), v => Math.round(v * 1000) / 1000).join(','));
+  const t = feed.take(); if (t) console.log(t); console.log('F|' + Array.from(F, v => Math.round(v * 1000) / 1000).join(','));
 });

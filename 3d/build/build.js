@@ -1,2 +1,2 @@
 // 유니티의 「바닷가 섬 → 2 웹 판 만들기」가 쓴 파일이에요
-window.UNITY = { loader: 'build/0043e4cc59.loader.js', dataUrl: 'build/04273ffe4a.data.unityweb', frameworkUrl: 'build/0d03eb4b93.framework.js.unityweb', codeUrl: 'build/b8f01ab55c.wasm.unityweb' };
+window.UNITY = { loader: 'build/5fbf11c015.loader.js', dataUrl: 'build/c7cd4f3620.data.unityweb', frameworkUrl: 'build/f6a1c5c122.framework.js.unityweb', codeUrl: 'build/3e40138942.wasm.unityweb' };

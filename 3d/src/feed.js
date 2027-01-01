@@ -8,12 +8,13 @@ const MARK = { chop: 1, mine: 2, pick: 3 };
 const WHAT = { chop: 2, mine: 3, pick: 4, reap: 4, collect: 4, fish: 5, build: 6, bunk: 6, forge: 6, angle: 19, pull: 4, catch: 4, cook: 9, find: 13 };        // 나머지(나르고 싣는 일)는 8
 const CARRY = { log: 1, stone: 2, fish: 3, carrot: 4, berry: 5, copper: 6, wheat: 7, grill: 8, bread: 9, egg: 10, milk: 11, juice: 12, beer: 13, grape: 14, gjuice: 15, wine: 16, chicken: 17, food: 4 };
 const SIT = { stand: 0, walk: 1, cook: 9, lie: 11, sit: 14, toast: 15, talk: 16, eat: 17, work: 18, hold: 0 }, ROOM_AT = 200, FOOD = { grill: 0, bread: 1, egg: 2, carrot: 3, berry: 4, fish: 5, chicken: 6 }, DRINKS = ['water', 'milk', 'juice', 'beer', 'wine', 'gjuice'];      // 오두막 안의 자세. 방은 섬에서 먼 (200, 200)에 있어요
+const SHIPS = 440, PHASE = { board: 4, load: 0, sail: 1, deal: 0, angle: 2, feast: 3 };        // 배 세 척까지: 440번부터 열두 칸씩
 const r2 = v => Math.round(v * 100) / 100;
 
 const EVE = () => root.EVENING || require('../../new/src/evening.js');
 class Feed {
   constructor() { this.out = []; this.reset(null); }
-  reset(sim) { this.sim = sim; this.seen = new Map(); this.turn = 0; this.was = new Map(); this.raftWas = null; this.out.length = 0; this.out.push('C'); if (sim) { this.land(); this.sync(true); } }
+  reset(sim) { this.sim = sim; this.seen = new Map(); this.turn = 0; this.was = new Map(); this.shipWas = new Map(); this.out.length = 0; this.out.push('C'); if (sim) { this.land(); this.sync(true); } }
   land() { const s = this.sim, L = [], Z = []; for (let i = 0; i < N; i++) { let a = '', b = ''; for (let j = 0; j < N; j++) { const g = s.map[i][j]; a += g === SEA.TILL || g === SEA.DIRT ? SEA.GRASS : g; b += { forest: 1, hill: 2, meadow: 3 }[s.zone(i, j)] || 0; } L.push(a); Z.push(b); } this.out.push(`M|${N}|${L.join('')}|${Z.join('')}`); }
   line(o) {
     const s = this.sim, B = BUILD[o.kind], G = GATHER[o.kind], hp = B && !o.done ? Math.round(o.hp / B.beats * 100) : 0; let a = 0, b = 0, c = 0;
@@ -25,9 +26,9 @@ class Feed {
     else if (o.kind === 'forge') { a = o.make ? 1 : 0; b = o.beat || 0; }
     else if (o.kind === 'store') { let n = 0; for (const k in s.res) n += s.res[k]; a = Math.min(8, Math.ceil(n / 60)); }
     else if (o.kind === 'bridge') { a = o.way === 'j' ? 1 : 0; b = o.cells ? o.cells.length : 1; }
-    else if (o.kind === 'raft') { let n = 0; for (const k in o.cargo || {}) n += o.cargo[k]; a = Math.min(8, Math.ceil(n / 50)); }
+    else if (SEA.isShip(o)) { let n = 0; for (const k in o.cargo || {}) n += o.cargo[k]; a = Math.min(8, Math.ceil(n / 50)); }
     else if (FOLK[o.kind]) a = FOLK[o.kind].look;
-    const mark = o.stuck && (o.mark || B && !o.done) ? 4 : o.mark ? FOLK[o.kind] ? 0 : MARK[SEA.toolOf(o)] || 0 : 0, raft = o.kind === 'raft';
+    const mark = o.stuck && (o.mark || B && !o.done) ? 4 : o.mark ? FOLK[o.kind] ? 0 : MARK[SEA.toolOf(o)] || 0 : 0, raft = SEA.isShip(o);
     return `O|${o.id}|${o.kind}|${raft ? r2(o.i) : o.i}|${raft ? r2(o.j) : o.j}|${o.w}|${(o.done ? 1 : 0) | (o.paid ? 2 : 0)}|${hp}|${mark}|${a}|${b}|${c}`;
   }
   put(o) { const t = this.line(o); if (this.seen.get(o.id) !== t) { this.seen.set(o.id, t); this.out.push(t); } }
@@ -38,15 +39,15 @@ class Feed {
   event(e) {
     const o = e.o, live = o && o.id !== undefined;
     if (e.type === 'gone') { if (this.seen.has(o.id)) { this.seen.delete(o.id); this.out.push(`X|${o.id}|${/tree|pine|reed/.test(o.kind) && o.mark === false ? 1 : 0}`); } return; }
-    if (live && this.sim.obj.includes(o)) this.put(o); const at = live ? o : e.p || {}, mid = live ? (o.w - 1) / 2 : 0;
-    this.out.push(`E|${e.type}|${e.what || e.k || e.s || e.to || e.r || ''}|${live ? o.id : e.p ? e.p.id : 0}|${r2((at.i || 0) + mid)}|${r2((at.j || 0) + mid)}|${e.n || 0}|${live ? o.kind : ''}`);
+    if (live && this.sim.obj.includes(o)) this.put(o); const at = live ? o : e.f || e.p || {}, mid = live ? (o.w - 1) / 2 : 0;
+    this.out.push(`E|${e.type}|${e.what || e.k || e.s || e.to || e.r || ''}|${live ? o.id : e.p ? e.p.id : e.f ? e.f.id : 0}|${r2((at.i || 0) + mid)}|${r2((at.j || 0) + mid)}|${e.n || 0}|${live ? o.kind : ''}`);
   }
   ghost(kind, i, j, ok, cells, way) { const t = kind ? `G|${kind}|${i}|${j}|${ok ? 1 : 0}|${cells ? cells.map(c => c.join(',')).join(';') : ''}|${way === 'j' ? 1 : 0}` : 'G|'; if (t !== this.wasGhost) { this.wasGhost = t; this.out.push(t); } }
   take() { if (!this.out.length) return ''; const s = this.out.join('\n'); this.out.length = 0; return s; }
 
   // 규칙은 1초에 20번 움직여요. 그 사이를 부드럽게 잇도록, 한 걸음 전 자리를 기억해요
-  before() { for (const p of this.sim.people) { const w = this.was.get(p.id) || {}; w.i = p.i; w.j = p.j; this.was.set(p.id, w); } const f = this.sim.raft(); this.raftWas = f ? { i: f.i, j: f.j } : null; }
-  raftAt(acc) { const f = this.sim.raft(), w = this.raftWas, k = SEA.clamp(acc / STEP, 0, 1); return w && Math.hypot(w.i - f.i, w.j - f.j) < 2 ? [w.i + (f.i - w.i) * k, w.j + (f.j - w.j) * k] : [f.i, f.j]; }
+  before() { for (const p of this.sim.people) { const w = this.was.get(p.id) || {}; w.i = p.i; w.j = p.j; this.was.set(p.id, w); } for (const f of this.sim.ships()) this.shipWas.set(f.id, { i: f.i, j: f.j }); }
+  shipAt(f, acc) { const w = this.shipWas.get(f.id), k = SEA.clamp(acc / STEP, 0, 1); const [i, j] = w && Math.hypot(w.i - f.i, w.j - f.j) < 2 ? [w.i + (f.i - w.i) * k, w.j + (f.j - w.j) * k] : [f.i, f.j], L = this.sim.lie(f) || [0, 0]; return [i + L[0], j + L[1]]; }
   // 오두막 안: evening.js가 정한 자리와 자세를 그대로 옮겨요
   indoors(F, S, v) {
     const s = this.sim, U = S.pan, h = S.hour, dark = h < 5 || h > 20.5 ? 1 : h < 7 ? (7 - h) / 2 : h > 17.5 ? (h - 17.5) / 3 : 0; F[28] = 1; F[29] = S.bunks; F[30] = S.work; F[31] = S.fire; F[32] = S.lamp; F[33] = dark; F[34] = U && S.t < S.T.a + .1 ? (U.i < U.n ? Math.min(.999, U.u) : 1) : S.bird && S.night === 'eat' && S.t > 1.5 && S.t < S.T.a ? -2 : -1; F[35] = U ? Math.min(U.i, U.done) : 0; F[36] = U ? U.n : 0; F[37] = U ? Math.max(.06, U.heat) : 0; F[38] = Math.max(0, DRINKS.indexOf(S.drink)); F[39] = S.day ? 1 : 0; F[23] = Math.min(MAXP, S.people.length); F[24] = 0;
@@ -58,15 +59,21 @@ class Feed {
     const h = s.hour, dark = h < 5 || h > 21 ? 1 : h < 7 ? 1 - (h - 5) / 2 : h > 18 ? (h - 18) / 3 : 0, now = s.season(), x = s.yday() % SLEN + ((h + 18) % 24) / 24;
     F[0] = 1; F[1] = v.ci; F[2] = v.cj; F[3] = v.dist; F[4] = v.pitch; F[5] = v.fov; F[6] = h; F[7] = dark; F[8] = s.snow(); F[9] = now === 'autumn' ? Math.min(1, x / 1.6) : 0; F[10] = SEASON.indexOf(now); F[11] = s.wind(); F[12] = s.t + acc; F[13] = v.rate; F[14] = s.mills('light').length && s.power().lit > 0 ? 1 : 0;
     F[15] = now === 'winter' ? Math.min(1, F[8] * 3) * (.55 + .45 * Math.sin(x * 5 + 1.2)) : 0;        // 내리는 눈의 세기
-    const f = s.obj.find(o => o.kind === 'raft'), T = s.trip, sail = !!(T && T.phase === 'sail'); if (f) { const [i, j] = mix(this.raftWas, f); F[16] = f.id; F[17] = i; F[18] = j; F[19] = sail ? T.dir[0] : 0; F[20] = sail ? T.dir[1] : 0; F[21] = sail ? 1 : 0; F[22] = sail && T.fast ? 1 : 0; } else F[16] = 0;
+    const fleet = s.obj.filter(o => SEA.isShip(o)).slice(0, 3), trips = s.trips(); F[16] = F[21] = F[22] = 0;
+    for (let n = 0; n < 3; n++) {               // 배: 자리, 가는 쪽, 무엇을 하는 중인지. 만드는 배는 바닷가에 걸쳐 놓아요
+      const q = SHIPS + n * 12, f = fleet[n]; if (!f) { F[q] = 0; continue; } const T = trips.find(T => s.shipOf(T) === f), sail = !!T && T.phase === 'sail', [i, j] = this.shipAt(f, acc), L = !f.done && f.kind === 'boat' ? s.sides(f).find(([a, b]) => Math.abs(a - f.i) + Math.abs(b - f.j) === 1 && s.ground(a, b) !== SEA.WATER) : null, e = L ? 1 - SEA.clamp((f.hp / BUILD.boat.beats - SEA.PUSH) / (1 - SEA.PUSH), 0, 1) : 0;
+      F[q] = f.id; F[q + 1] = i; F[q + 2] = j; F[q + 3] = sail ? T.dir[0] : 0; F[q + 4] = sail ? T.dir[1] : 0; F[q + 5] = sail ? 1 : 0; F[q + 6] = sail && T.fast ? 1 : 0; F[q + 7] = T ? PHASE[T.phase] || 0 : 0; F[q + 8] = L ? (L[0] - f.i) * e : 0; F[q + 9] = L ? (L[1] - f.j) * e : 0; F[q + 10] = T && T.phase === 'feast' ? T.t : 0; F[q + 11] = T && T.phase === 'feast' ? Math.max(0, DRINKS.indexOf(T.sip)) * 10 + (FOOD[T.dish] || 0) : 0;
+      if (!sail && f.done) { const L = s.lie(f); if (L) { F[q + 10] = L[2]; F[q + 11] = L[3]; } }        // 대어 둔 배는 물가와 나란히 서요
+      if (sail && !F[21]) { F[16] = f.id; F[17] = i; F[18] = j; F[19] = T.dir[0]; F[20] = T.dir[1]; F[21] = 1; F[22] = T.fast ? 1 : 0; }
+    }
     const P = s.people.slice(0, MAXP); F[23] = P.length; F[24] = v.focus || 0; F[25] = s.night ? 1 : 0; F[26] = v.width || 1; F[27] = now === 'spring' ? 1 - F[8] : 0;
     P.forEach((p, n) => {
-      const q = HEAD + n * STRIDE, [i, j] = p.st === 'aboard' && f ? [F[17], F[18]] : mix(this.was.get(p.id), p), J = p.st === 'work' && p.job, beat = p.beat || .6; let st = 0, ph = 0, ti = -1, tj = -1, c = p.carry;
+      const q = HEAD + n * STRIDE, T = p.st === 'aboard' ? s.tripOf(p) : null, f = T && s.shipOf(T), [i, j] = f ? this.shipAt(f, acc) : mix(this.was.get(p.id), p), J = p.st === 'work' && p.job, beat = p.beat || .6; let st = 0, ph = 0, ti = -1, tj = -1, c = p.carry;
       if (p.st === 'aboard') st = 12; else if (p.moving) st = 1; else if (J) { st = WHAT[J.what] || 8; if (st === 6 && J.o.kind === 'field') st = 7; ph = (p.t + acc - STEP) / beat; if (ph < 0) ph = Math.max(0, 1 + ph); ph = Math.min(ph, .999); ti = J.o.i + (J.o.w - 1) / 2; tj = J.o.j + (J.o.w - 1) / 2; }
       else if (p.st === 'eat') st = 10; else if (p.st === 'sleep') st = 11;
       const sx = p.dir, sy = p.front ? 1 : -1;
       F[q] = p.id; F[q + 1] = p.look; F[q + 2] = i; F[q + 3] = j; F[q + 4] = p.inside ? 0 : 1; F[q + 5] = st; F[q + 6] = ph; F[q + 7] = ti; F[q + 8] = tj; F[q + 9] = c ? CARRY[c.k === 'food' ? c.s || 'food' : c.k] || 1 : 0; F[q + 10] = c ? c.n : 0; F[q + 11] = p.hungry ? 1 : p.cold ? 2 : 0; F[q + 12] = J && J.what === 'angle' ? (p.beats % 5 === 4 ? 5 : 0) : p.beats || 0; F[q + 13] = s.speed(p);
-      F[q + 14] = p.st === 'aboard' ? P.filter(o => o.st === 'aboard').indexOf(p) : J && J.what === 'reap' && s.got.homi ? -2 : -1; F[q + 15] = (sx + sy) / 2; F[q + 16] = (sy - sx) / 2; F[q + 17] = p.st === 'aboard' ? (T && T.phase === 'angle' ? 1 : 0) : p.st === 'home' || p.st === 'eat' ? 1 : 0; if (p.st === 'aboard' && T && T.phase === 'angle') F[q + 6] = T.t % 4 / 4;
+      F[q + 14] = p.st === 'aboard' ? Math.max(0, T ? T.crew.indexOf(p.id) : 0) : J && J.what === 'reap' && s.got.homi ? -2 : -1; F[q + 15] = (sx + sy) / 2; F[q + 16] = (sy - sx) / 2; F[q + 17] = p.st === 'aboard' ? (T && T.phase === 'angle' ? 1 : 0) : p.st === 'home' || p.st === 'eat' ? 1 : 0; if (p.st === 'aboard') { F[q + 18] = f ? fleet.indexOf(f) : 0; F[q + 12] = T && T.phase === 'angle' ? Math.floor(T.t / 4) % T.crew.length : 0; if (T && T.phase === 'angle') F[q + 6] = T.t % 4 / 4; }
     });
     F[28] = 0; if (v.room) this.indoors(F, v.room, v); this.sync(false); return F;
   }
