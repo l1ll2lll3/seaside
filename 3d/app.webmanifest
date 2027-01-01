@@ -1,0 +1,40 @@
+{
+  "name": "바닷가 섬",
+  "short_name": "바닷가 섬",
+  "description": "유니티로 그린 3D 섬에서 사람들을 모아 마을을 일구는 게임",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1f7fa8",
+  "theme_color": "#1f7fa8",
+  "categories": [
+    "games"
+  ],
+  "icons": [
+    {
+      "src": "icon/192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon/512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon/192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "icon/512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

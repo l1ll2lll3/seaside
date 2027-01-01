@@ -8,6 +8,8 @@
 
 휴대폰과 컴퓨터 브라우저 모두에서 돌아가요. 설치는 필요 없어요.
 
+새 판과 3D 판은 휴대폰에 앱으로 설치할 수도 있어요. 크롬 메뉴에서 「홈 화면에 추가」를 누르고 「설치」를 골라요. 한 번 켠 뒤에는 인터넷이 없어도 열려요(`new/src/app.js`, `new/src/offline.js`).
+
 | | |
 | --- | --- |
 | ![항구와 배](screenshots/harbor.png) | ![밤의 풍차와 전등](screenshots/windmill-night.png) |
@@ -34,7 +36,7 @@
 | `play/CHANGES.md` | 풍차·항구·배, 섬 탐험, 등대 작업 메모 |
 | `new/` | [Phaser](https://phaser.io) 4로 새로 만드는 중인 판. `new/index.html`을 열면 돼요. `src/sim.js`가 규칙, `src/view.js`가 화면, `src/ground.js`가 땅과 바다, `src/season.js`가 단풍과 눈, `src/ui.js`가 버튼과 안내, `src/auto.js`가 자동, `src/sound.js`와 `src/music.js`가 소리와 음악이에요. [해 보기](https://l1ll2lll3.github.io/seaside/new/). 지금은 6장 「첫 겨울」까지예요(다리, 뗏목, 갈대섬·장터섬·바위섬, 풍차 방아와 전등, 닭과 염소, 당근 주스, 사흘씩 도는 네 계절). 자연물과 건물 그림은 `tools/draw_art.py`가 그려요. 규칙 시험은 `node new/tools/test_sim.js` |
 | `3d/` | 유니티로 그린 3D 판. [해 보기](https://l1ll2lll3.github.io/seaside/3d/). 이야기, 규칙, 단추는 `new/`의 파일을 그대로 읽어 쓰고 화면만 달라요. 그래서 `new/src/sim.js`나 `ui.js`를 고치면 3D 판에도 함께 들어가요. `src/feed.js`가 규칙의 모습을 유니티에 보내고, `src/view3d.js`가 카메라와 손이에요. 저장은 따로이고, 처음 열 때 새 판의 마을을 복사해 와요. `build/`와 `src/art.js`는 유니티가 만든 파일이에요 |
-| `unity/` | 3D 판을 만드는 유니티 6000.6.1 프로젝트. 모형은 모두 `Assets/Scripts/Models.cs`가 빚어요. 메뉴 「바닷가 섬」에서 장면 차리기, 웹 판 만들기(`3d/build/`로 들어가요), 단추 그림 굽기를 해요. 플레이를 누르면 node로 같은 규칙을 돌려서 마을이 저절로 살아요 |
+| `unity/` | 3D 판을 만드는 유니티 6000.6.1 프로젝트. 모형은 모두 `Assets/Scripts/Models.cs`가 빚어요. 메뉴 「바닷가 섬」에서 장면 차리기, 웹 판 만들기(`3d/build/`로 들어가요), 단추 그림 굽기, 앱 그림 굽기(`3d/icon/`)를 해요. 플레이를 누르면 node로 같은 규칙을 돌려서 마을이 저절로 살아요 |
 | `learn/` | 개선 전 원본 게임과, 이 게임으로 게임 만들기·테스트를 배우는 페이지 |
 | `docs/` | 게임 백과, 기획안, 베타 테스트 기록, 참고한 오픈 소스 |
 | `screenshots/` | 이 소개 글의 화면 |
