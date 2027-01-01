@@ -439,12 +439,19 @@ class Sim {
   stopLoad() { const T = this.trip, f = this.raft(); if (!T || T.phase !== 'load') return false; this.trip = null; for (const p of this.people) if (p.carry && p.carry.to === 'raft') { delete p.carry.to; this.free(p); } this.wake(); return !!f; }          // 그만두면 실은 짐은 다시 내려요
   board(p, f) { p.job = null; p.path = []; p.st = 'aboard'; p.t = 0; p.moving = false; p.i = f.i; p.j = f.j; }
   ashore(p, f) { const s = this.shore(f), free = this.sides({ i: Math.round(f.i), j: Math.round(f.j), w: 1 }).filter(([a, b]) => !this.blocked(a, b)), q = free[this.people.indexOf(p) % Math.max(1, free.length)] || s; if (q) { p.i = q[0]; p.j = q[1]; } p.st = 'idle'; p.job = null; p.path = []; p.t = 0; p.wait = .5; if (this.night) { p.st = this.night === 'sleep' ? 'sleep' : 'eat'; p.inHut = false; } }
-  route(a, b) {                                 // 땅에서 한 칸 떨어진 바닷길을 찾고, 곧은 줄로 펴요
-    const near = (i, j) => { for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) if (this.ground(i + x, j + y) !== WATER) return true; return false; }, D = new Float32Array(N * N).fill(1e9), P = new Int32Array(N * N).fill(-1), B = [[a[0] * N + a[1]]]; D[a[0] * N + a[1]] = 0;
-    for (let d = 0; d < B.length; d++) for (const c of B[d] || []) { if (D[c] < d) continue; const i = Math.floor(c / N), j = c % N; for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) { const u = i + x, v = j + y, k = u * N + v; if ((!x && !y) || u < 0 || v < 0 || u >= N || v >= N || this.ground(u, v) !== WATER || this.map[u][v] === BROOK) continue; const e = d + (x && y ? 14 : 10) + (near(u, v) ? 30 : 0); if (e < D[k]) { D[k] = e; P[k] = c; (B[e] = B[e] || []).push(k); } } }
+  route(a, b) {                                 // 땅과 낚시터에서 한 칸 떨어진 바닷길을 찾고, 곧은 줄로 편 다음, 굽이를 둥글려요
+    const solid = (i, j) => { const o = this.at(i, j); return this.ground(i, j) !== WATER || !!o && o.kind !== 'raft'; }, near = (i, j) => { for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) if (solid(i + x, j + y)) return true; return false; }, D = new Float32Array(N * N).fill(1e9), P = new Int32Array(N * N).fill(-1), B = [[a[0] * N + a[1]]]; D[a[0] * N + a[1]] = 0;
+    for (let d = 0; d < B.length; d++) for (const c of B[d] || []) { if (D[c] < d) continue; const i = Math.floor(c / N), j = c % N; for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) { const u = i + x, v = j + y, k = u * N + v; if ((!x && !y) || u < 0 || v < 0 || u >= N || v >= N || this.ground(u, v) !== WATER || this.map[u][v] === BROOK) continue; const e = d + (x && y ? 14 : 10) + (near(u, v) ? 30 : 0) + (solid(u, v) ? 900 : 0); if (e < D[k]) { D[k] = e; P[k] = c; (B[e] = B[e] || []).push(k); } } }
     let c = b[0] * N + b[1]; if (D[c] > 1e8) return null; const L = []; while (c >= 0) { L.push([Math.floor(c / N), c % N]); c = P[c]; } L.reverse();
-    const clear = (p, q) => { const n = Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) * 3); for (let k = 1; k < n; k++) if (near(Math.round(p[0] + (q[0] - p[0]) * k / n), Math.round(p[1] + (q[1] - p[1]) * k / n))) return false; return true; }, out = [L[0]];
-    for (let k = 0; k < L.length - 1;) { let m = k + 1; for (let q = L.length - 1; q > k + 1; q--) if (clear(L[k], L[q])) { m = q; break; } out.push(L[m]); k = m; } return out;
+    const free = (x, y) => { const i = Math.round(x), j = Math.round(y); return !near(i, j) || !solid(i, j) && Math.min(Math.hypot(x - a[0], y - a[1]), Math.hypot(x - b[0], y - b[1])) < 2.6; };        // 떠나고 닿을 때만 물가에 붙어요
+    const clear = (p, q) => { const n = Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) * 3); for (let k = 1; k < n; k++) if (!free(p[0] + (q[0] - p[0]) * k / n, p[1] + (q[1] - p[1]) * k / n)) return false; return true; }, out = [L[0]];
+    for (let k = 0; k < L.length - 1;) { let m = k + 1; for (let q = L.length - 1; q > k + 1; q--) if (clear(L[k], L[q])) { m = q; break; } out.push(L[m]); k = m; }
+    const R = [out[0]], on = (p, q, r) => { const d = Math.hypot(q[0] - p[0], q[1] - p[1]); return [p[0] + (q[0] - p[0]) * r / d, p[1] + (q[1] - p[1]) * r / d]; }, len = (p, q) => Math.hypot(q[0] - p[0], q[1] - p[1]);
+    for (let k = 1; k < out.length - 1; k++) {  // 모서리를 곡선으로. 안쪽이 땅에 닿으면 덜 둥글려요
+      const c = out[k]; let C = null; for (let r = Math.min(5, len(c, out[k - 1]) * .48, len(c, out[k + 1]) * .48); r > .2 && !C; r *= .7) { const p = on(c, out[k - 1], r), q = on(c, out[k + 1], r), T = []; for (let n = 0; n <= 10; n++) { const t = n / 10, u = 1 - t; T.push([u * u * p[0] + 2 * u * t * c[0] + t * t * q[0], u * u * p[1] + 2 * u * t * c[1] + t * t * q[1]]); } if (T.every(t => free(...t))) C = T; }
+      R.push(...(C || [c]));
+    }
+    R.push(out[out.length - 1]); return R;
   }
   moor(to) {                                    // 뗏목을 댈 물칸: 떠났던 자리, 아니면 저쪽 섬에서 가장 가까운 물가
     const f = this.raft(), ok = (i, j) => this.ground(i, j) === WATER && this.map[i][j] !== BROOK && !this.at(i, j) && this.shore({ i, j }) && this.sides({ i, j, w: 1 }).some(([a, b]) => !this.blocked(a, b)); if (to === 'home' && f.berth && ok(...f.berth)) return f.berth;
@@ -463,7 +470,7 @@ class Sim {
       if (crew.every(p => p.st === 'aboard')) this.launch(T, f, T.to, crew);
       return;
     }
-    const slow = Math.min(1, .25 + T.went * .3, .25 + (T.far - T.went) * .3); let left = SAIL * slow * dt * (T.fast ? 5 : 1);
+    const slow = Math.min(1, .25 + T.went * .3, .25 + (T.far - T.went) * .3); let left = SAIL * slow * dt * (T.fast ? 1 + 4 * clamp((T.far - T.went - 2) / 7, 0, 1) : 1);      // 빨리 가다가도 배를 댈 때는 천천히
     while (left > 0 && T.leg < T.path.length - 1) { const q = T.path[T.leg + 1], d = Math.hypot(q[0] - f.i, q[1] - f.j); if (d > .01) T.dir = [(q[0] - f.i) / d, (q[1] - f.j) / d]; if (d <= left) { f.i = q[0]; f.j = q[1]; left -= d; T.went += d; T.leg++; } else { f.i += T.dir[0] * left; f.j += T.dir[1] * left; T.went += left; left = 0; } }
     for (const p of crew) { p.i = f.i; p.j = f.j; }
     if (T.to === 'home' && !T.hail && T.far - T.went < 9) { T.hail = true; const s = this.shore({ i: T.path[T.path.length - 1][0], j: T.path[T.path.length - 1][1] }); if (s && !this.night) for (const p of this.people) if (!crew.includes(p) && !p.carry && (!p.job || p.name === '순이')) { this.free(p); const F = this.flood(Math.round(p.i), Math.round(p.j)); if (F.D[s[0] * N + s[1]] < 1e8) { p.path = this.pathTo(F, s[0], s[1]).slice(0, -1); p.wait = 6; } } }       // 마을 사람들이 마중 나와요

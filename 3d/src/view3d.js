@@ -97,7 +97,7 @@ class Island3D extends VIEW.Island {
     for (const e of sim.events.splice(0)) this.onEvent(e);
     const K = this.keys, on = (...k) => k.some(q => K[q].isDown), sp = 520 * dt; let dx = 0, dy = 0; if (!APP.ui.modal) { if (on('A', 'LEFT')) dx += sp; if (on('D', 'RIGHT')) dx -= sp; if (on('W', 'UP')) dy += sp; if (on('S', 'DOWN')) dy -= sp; } if (dx || dy) { AUTO.hold(4); this.pan(dx, dy); }
     if (this.fly) { const [i, j] = toT(...this.fly), k = 1 - Math.exp(-dt * 5); this.ci += (i - this.ci) * k; this.cj += (j - this.cj) * k; this.keepIn(); if (Math.hypot(i - this.ci, j - this.cj) < .08) this.fly = null; }
-    { const T = sim.trip; if (T && T.phase === 'sail' && this.follow && !this.dragging) { const f = sim.raft(), k = 1 - Math.exp(-dt * 3); this.fly = null; this.ci += (f.i - this.ci) * k; this.cj += (f.j - this.cj) * k; } }
+    { const T = sim.trip; if (T && T.phase === 'sail' && this.follow && !this.dragging) { const [i, j] = this.feed.raftAt(this.acc), k = 1 - Math.exp(-dt * 3); this.fly = null; this.ci += (i - this.ci) * k; this.cj += (j - this.cj) * k; } }
     this.sky3(); for (const s of this.ppl.values()) [s.x, s.y] = toW(s.p.i, s.p.j);
     AUTO.frame(dt); this.overlays(); APP.ui.frame(dt);
     const L = this.lens(); this.feed.frame(F, { ci: this.ci, cj: this.cj, dist: L.dist, pitch: this.pitch(), fov: FOV, rate: live ? this.speed : 0, focus: APP.focus ? APP.focus.id : 0, width: innerWidth }, this.acc);

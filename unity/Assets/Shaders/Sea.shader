@@ -17,7 +17,7 @@ Shader "Seaside/Sea"
             #include "Seaside.hlsl"
             TEXTURE2D(_Shore); SAMPLER(sampler_Shore);
             float4 _Raft;       // xz 자리, z 떠서 가는 중, w 빠르기
-            float4 _RaftDir;
+            float4 _Trail[14];  // 물살이 지나온 자리: xz, z 남은 세기, w 배에서 잰 거리
             struct V2F { float4 pos : SV_POSITION; float3 w : TEXCOORD0; float3 lamp : TEXCOORD1; };
             float wave(float2 p) { float t = _Now.x; return sin(p.x * .7 + t * 1.1) * .5 + sin(p.y * .9 - t * .8 + p.x * .3) * .35 + sin((p.x + p.y) * 1.9 + t * 1.9) * .15; }
             V2F vert(float3 v : POSITION) { V2F o; o.w = TransformObjectToWorld(v); o.w.y += wave(o.w.xz) * .045; o.pos = TransformWorldToHClip(o.w); o.lamp = lampLight(o.w, float3(0, 1, 0)); return o; }
@@ -43,7 +43,7 @@ Shader "Seaside/Sea"
                 foam *= 1 - brook; foam = max(foam, (1 - smoothstep(.0, lerp(.22, .06, brook), d + (n3 - .5) * lerp(.22, .10, brook))) * lerp(.85, .22, brook));
                 { float run = noiseAt(float2((p.x + p.y) * .035 - t * .03, (p.x - p.y) * .33)); foam = max(foam, brook * smoothstep(.66, .74, run) * .4); }
                 // 뗏목이 지나간 자리
-                float2 r = p - _Raft.xy; float along = -dot(r, _RaftDir.xy), side = abs(dot(r, float2(-_RaftDir.y, _RaftDir.x))); float v = smoothstep(.16, 0, abs(side - .45 - along * .26)) * smoothstep(5.5, .3, along) * step(-.8, along) + smoothstep(.55, 0, side) * smoothstep(4.5, 0, along) * step(0, along) * .5; foam = max(foam, saturate(v * smoothstep(.3, .62, n3) * 1.1) * _Raft.z); float ring = length(r); foam = max(foam, (1 - _Raft.z) * _Raft.w * smoothstep(.12, 0, abs(ring - .85 - sin(t * 1.3) * .05)) * .35);
+                float2 r = p - _Raft.xy; if (dot(r, r) < 130) { float near = 1e5, along = 0, live = 0; for (int w = 0; w < 13; w++) { float2 a = _Trail[w].xy, e = _Trail[w + 1].xy - a; float h = saturate(dot(p - a, e) / max(1e-5, dot(e, e))); float2 g = p - a - e * h; float q = dot(g, g); if (q < near) { near = q; along = lerp(_Trail[w].w, _Trail[w + 1].w, h); live = lerp(_Trail[w].z, _Trail[w + 1].z, h); } } float side = sqrt(near), v = smoothstep(.16, 0, abs(side - .45 - along * .2)) * smoothstep(5.5, .3, along) + smoothstep(.55, 0, side) * smoothstep(4.5, 0, along) * .5; foam = max(foam, saturate(v * smoothstep(.3, .62, n3) * 1.1) * saturate(live * 1.4)); } float ring = length(r); foam = max(foam, (1 - _Raft.z) * _Raft.w * smoothstep(.12, 0, abs(ring - .85 - sin(t * 1.3) * .05)) * .35);
                 o = lerp(o, (_AmbTop.rgb + _SunCol.rgb * .75 * shade + i.lamp * .7) * float3(.92, .98, 1), saturate(foam) * .9);
                 float alpha = saturate(max(smoothstep(-.05, lerp(1.7, .5, brook), d) * .72 + .26, foam));
                 return half4(o, alpha);

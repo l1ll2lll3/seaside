@@ -42,6 +42,7 @@ class Feed {
 
   // 규칙은 1초에 20번 움직여요. 그 사이를 부드럽게 잇도록, 한 걸음 전 자리를 기억해요
   before() { for (const p of this.sim.people) { const w = this.was.get(p.id) || {}; w.i = p.i; w.j = p.j; this.was.set(p.id, w); } const f = this.sim.raft(); this.raftWas = f ? { i: f.i, j: f.j } : null; }
+  raftAt(acc) { const f = this.sim.raft(), w = this.raftWas, k = SEA.clamp(acc / STEP, 0, 1); return w && Math.hypot(w.i - f.i, w.j - f.j) < 2 ? [w.i + (f.i - w.i) * k, w.j + (f.j - w.j) * k] : [f.i, f.j]; }
   frame(F, v, acc) {
     const s = this.sim, k = SEA.clamp(acc / STEP, 0, 1), mix = (w, o) => { if (!w || Math.hypot(w.i - o.i, w.j - o.j) > .9) return [o.i, o.j]; return [w.i + (o.i - w.i) * k, w.j + (o.j - w.j) * k]; };
     const h = s.hour, dark = h < 5 || h > 21 ? 1 : h < 7 ? 1 - (h - 5) / 2 : h > 18 ? (h - 18) / 3 : 0, now = s.season(), x = s.yday() % SLEN + ((h + 18) % 24) / 24;

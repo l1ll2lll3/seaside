@@ -143,7 +143,7 @@ root.AUTO = {
     if (!this.on || APP.ui.modal || APP.view.paused) return; const s = APP.sim, q = dt * (APP.view.speed > 1 ? 1.7 : 1); if (this.held > 0) { if (!APP.view.dragging && (this.held -= dt) <= 0) this.resume(); return; }
     if (this.act) { this.t += q; const a = this.act; if (!a.done && this.t >= 1.75) { a.done = true; if (apply(s, a)) APP.sound.play('mark'); } if (this.t >= 2.3) { this.act = null; this.rest = .5; APP.ui.sync(); if (s.trip && s.trip.phase === 'sail') APP.view.follow = true; } return; }
     if ((this.rest -= q) > 0) return; this.rest = .6; let a = plan(s); if (!a) return; if (a.quiet) { apply(s, a); a = a.quiet; }        // 떠나 있는 동안의 마을 일은 카메라를 옮기지 않고 맡겨요
-    if (a.type === 'wait') { this.tell(a); const p = a.at || (s.people.find(p => p.job) || {}); if (s.trip && s.trip.phase === 'sail') APP.view.follow = true; if (p.i !== undefined && !s.night && !(s.trip && s.trip.phase === 'sail')) this.look(...(p.w ? APP.view.center(p) : VIEW.toW(p.i, p.j))); else if (s.night) this.look(...VIEW.toW(...s.home())); return; }
+    if (a.type === 'wait') { this.tell(a); const p = a.at || (s.people.find(p => p.job) || {}); if (s.trip && s.trip.phase === 'sail') APP.view.follow = true; if (p.i !== undefined && !s.night && !(s.trip && s.trip.phase === 'sail')) this.look(...(p.w ? APP.view.center(p) : VIEW.toW(p.i, p.j))); else if (s.night && !(s.trip && s.trip.phase === 'sail')) this.look(...VIEW.toW(...s.home())); return; }
     this.act = a; this.t = 0; this.tell(a); APP.view.follow = false; APP.ui.sync(); const P = this.spots(a); APP.view.goSee(P.reduce((n, p) => n + p[0], 0) / P.length, P.reduce((n, p) => n + p[1], 0) / P.length);
   },
   draw(v, g) {                                  // 손이 끄는 네모, 놓일 자리. 돌려주는 값은 손의 자리
