@@ -57,6 +57,7 @@ const ROOM = {
     if (S.work >= 0 && S.bunks < 3) { const [x, y] = at(.7, EVENING.BUNK[S.bunks]); add(.5 + EVENING.BUNK[S.bunks], () => { for (let k = 0; k < (S.work ? 4 : 1); k++) spr('items', 0, x + (k % 2) * 9 - 4, y - (k >> 1) * 6 + (k % 2) * 4); }); }
     add(7.1, () => spr('bench', 0, ...at(4.5, 2.6))); add(8.2, () => this.table(S)); add(9.1, () => spr('bench', 0, ...at(4.5, 4.9))); add(5.9, () => spr('stool', 0, ...at(2.3, 3.7))); add(10.2, () => spr('stool', 0, ...at(6.7, 3.7)));
     for (const p of S.people) { const seat = p.h === .3 && p.pose !== 'walk'; if (p.pose === 'lie') { if (p.h < .2) add(p.x + p.y, () => this.sleeper(p, ...at(p.x, p.y))); continue; } add(seat && p.k < 3 ? 7.9 + p.k * .01 : seat && p.k === 5 ? 9.4 : p.x + p.y, () => this.person(p, seat, S)); }
+    if (S.cat) { const c = S.cat; add(c.x + c.y - .1, () => { const sx = c.dir[0] - c.dir[1], fr = c.st === 'walk' ? 1 + Math.floor(t * 7) % 2 : c.st === 'nap' ? 3 + Math.floor(t * 1.1) % 2 : c.st === 'groom' && Math.floor(t * 2.4) % 3 ? 5 : 0; spr('cat', fr, ...at(c.x, c.y), sx < 0); }); }
     Q.sort((a, b) => a[0] - b[0]); for (const q of Q) q[1]();
     { const [x, y] = at(4.45, 3.65, 2.45); rect('#3a2a26', x, y - 30, 1, 24); rect('#2a1f2d', x - 4, y - 7, 9, 2); rect('#2a1f2d', x - 4, y + 2, 9, 2); rect(S.lamp > .1 ? '#ffe9a0' : '#8d8a72', x - 3, y - 5, 7, 7); rect(S.lamp > .1 ? '#fff8d8' : '#a8a58c', x - 1, y - 4, 3, 5); rect('#2a1f2d', x - 4, y - 5, 1, 7); rect('#2a1f2d', x + 4, y - 5, 1, 7); }
   },

@@ -943,24 +943,36 @@ save('trough', [trough(k) for k in range(5)])
 def hen(step, C):
     p = Pic(17, 14, 8, 12); H = [['........rr...', '.......wwww..', '.w.....wwkwyy', '.ww....wwwwy.', '.www..wwwwr..', '.wwwwwwwwww..', '..wwwwwwwww..', '..swwsswwws..', '...sssssss...'], ['.............', '.............', '.............', '.w...........', '.ww...ww.....', '.wwwwwwwwwrr.', '..wwwwwwwwww.', '..swwssswwkw.', '...sssss.wwyy']][step == 2]
     p.put(H, 2, 1, dict(C, k=INK, r='#e5404b', y='#f0a030')); p.put([['....y..y.', '....yy.yy'], ['...y....y', '...yy...y'], ['....y..y.', '....yy.yy']][step], 3, 10, {'y': '#d98c1f'}); p.outline(); return p
-save('hen', [hen(s, c) for c in ({'w': '#fdf8ea', 's': '#cdbfae'}, {'w': '#c47a3c', 's': '#8a4d28'}) for s in range(3)])
-def sheep(step, shorn):                                         # 0과 1 걷기, 2 풀 뜯기. 깎으면 홀쭉해져요
+save('hen', [hen(s, c) for c in ({'w': '#fdf8ea', 's': '#cdbfae'}, {'w': '#c47a3c', 's': '#8a4d28'}, {'w': '#5b5363', 's': '#3b3443'}) for s in range(3)])
+def sheep(step, shorn, tone=0):                                         # 0과 1 걷기, 2 풀 뜯기. 깎으면 홀쭉해져요
     p = Pic(26, 21, 13, 18); C = {'w': '#fbf7ee', 'W': '#ffffff', 's': '#d8cfc0', 'S': '#b9ad9c', 'f': '#54454a', 'F': '#75626a', 'e': '#ffffff', 'k': INK, 'g': '#4a3b40', 'p': '#f2ddd0', 'q': '#d9bcae'}
+    C.update([{}, {'w': '#f0d9ae', 'W': '#f9e9c8', 's': '#cdb083', 'S': '#a98d63', 'p': '#efd2b4', 'q': '#d0ab8a'}, {'w': '#837a86', 'W': '#9b929d', 's': '#635b68', 'S': '#4b444f', 'p': '#b8a6a8', 'q': '#94838a'}][tone])
     if shorn: p.put(['...pppppppppp...', '..pppppppppppp..', '.pppppppppppppp.', '.pppppppppppppq.', '..qpppppppppqq..'], 2, 8, C)
     else: p.put(['....wWw.wWWw....', '..wWWWwwWWWWww..', '.wWWWWWWWWWWWWw.', 'wWWWWwWWWWwWWWWw', 'wWWWWWWWwWWWWWws', 'swWWwWWWWWWWwWws', '.sswwwWWwwwwsss.', '..SssSssssSssS..'], 2, 5, C)
     for a, x in enumerate((5, 8, 13, 16)): d = [0, 1, 0][step] * (1 if a % 2 else -1); [p.set(x + d + b, y, C['g'] if y > 15 else C['F']) for y in range(13, 18) for b in (0, 1)]
     hx, hy = (17, 5) if step < 2 else (18, 11); p.put(['.wWWw..', 'fwWWwf.', '.FFFFF.', '.FekFFF', '.FFFFFF', '..fffF.'] if not shorn else ['.......', 'f.FF.f.', '.FFFFF.', '.FekFFF', '.FFFFFF', '..fffF.'], hx, hy, C); p.outline(); return p
-save('sheep', [sheep(0, 0), sheep(1, 0), sheep(2, 0), sheep(0, 1), sheep(1, 1), sheep(2, 1)])
+save('sheep', [sheep(s, b, t) for t in range(3) for b in (0, 1) for s in range(3)])
 def scarf(k):                                                   # 사람마다 다른 색 목도리
     p = Pic(11, 8, 5, 2); a, b = [('#d8473f', '#f3a08f'), ('#f0c24a', '#fff0b8'), ('#e9eef2', '#9fb8c8'), ('#7fc46a', '#d6f0b8'), ('#f08aa8', '#ffd8e2')][k]
     p.put(['.ababab.', 'bababab.', '.bbbbbb.', '....ab..', '....ba..', '....ab..'], 1, 0, {'a': a, 'b': b}); p.outline(); return p
 save('scarf', [scarf(k) for k in range(5)])
-def goat(step):
-    p = Pic(27, 21, 13, 18); C = {'w': '#f3ecdf', 's': '#c3b5a6', 'h': '#6b5640', 'e': '#d8a890', 'k': INK, 'p': '#e8a0a0', 'b': '#e0d4c2', 'g': '#5a463c', 't': '#f3ecdf'}
+def goat(step, tone=0):
+    p = Pic(27, 21, 13, 18); C = {'w': '#f3ecdf', 's': '#c3b5a6', 'h': '#6b5640', 'e': '#d8a890', 'k': INK, 'p': '#e8a0a0', 'b': '#e0d4c2', 'g': '#5a463c', 't': '#f3ecdf'}; C.update([{}, {'w': '#cf9a62', 's': '#9a6a3e', 't': '#cf9a62', 'b': '#f0dcc0'}, {'w': '#6a6070', 's': '#463e4c', 't': '#6a6070', 'b': '#d8d0d8', 'h': '#c8b79c'}][tone])
     p.put(['.t...............', '.tt.wwwwwwwwwwww.', '..wwwwwwwwwwwwwww', '.wwwwwwwwwwwwwwww', '.wwwwwwwwwwwwwwww', '.wwwwwwwwwwwwwwws', '.swwwwwwwwwwwwss.', '..sswwsssswwsss..'], 1, 6, C)
     p.put([['..ww.ss...ww.ss', '..ww.ss...ww.ss', '..gg.gg...gg.gg'], ['.ww...ss.ww..ss', '.ww...ss.ww...s', '.gg...gg.gg...g'], ['..ww.ss...ww.ss', '..ww.ss...ww.ss', '..gg.gg...gg.gg']][step], 1, 14, C)
     p.put(['..h..h....', '..hh.hh...', '..ehhwww..', '.eewwwkww.', '..wwwwwwwp', '.wwwwwwww.', 'wwwwwbb...', 'wwww.b....'], 14 if step < 2 else 15, 1 if step < 2 else 7, C); p.outline(); return p
-save('goat', [goat(0), goat(1), goat(2)])
+save('goat', [goat(s, t) for t in range(3) for s in range(3)])
+def cat(f):                                                     # 0 앉기, 1과 2 걷기, 3과 4 말고 자기, 5 그루밍, 6 덮치기
+    p = Pic(21, 17, 10, 14); C = {'o': '#eda24a', 'O': '#f8c277', 'd': '#c4722c', 'w': '#fff6e6', 'e': '#3b2a2a', 'n': '#e07a7a', 'i': '#f2b0a0', 'k': INK}; head = ['.o...o.', '.oo.oo.', 'oiodoio', 'oeoooeo', 'owwnwwo', '.wwwww.']
+    if f in (0, 5): p.put(['......oo....', '....ooOOo...', '...oOOOoo...', '..oOdOdoo...', '..oOOOOow...', '..odOdoww...', '..oooooww...', '..oowwoww...'], 2, 7, C); p.put(['d..', 'od.', '.od', '.oo'], 1, 10, C); p.put(head, 8, 2 + (f == 5), C); (p.put(['ww', 'ow'], 14, 7, C) if f == 5 else None)
+    elif f in (1, 2): p.put(['.d............', '.o............', '.oo..........', '..oOOdOOdOOo.', '..ooOdOOdOoo.', '..owwwwwwwoo.'], 1, 4, C); [p.set(x + (1 if (k % 2) ^ (f == 2) else -1) * (y > 11), y, C['o' if y < 13 else 'w']) for k, x in enumerate((4, 6, 11, 13)) for y in range(10, 14)]; p.put(head, 12, 2, C)
+    elif f in (3, 4): p.put(['....oooOOo....', '..ooOOdOOdoo..', '.oOOdOOdOOOoo.', 'oOdOOOOOOdOOoo', 'oOOOOooooOOdoo', 'ooddoowwwoooo.', '.oooddddoowo..'], 3, 7 - (f == 4), C); p.put(['.o..o..', 'oooooo.', 'oeeoeeo', '.wwnww.'], 3, 8, C)
+    else: p.put(['d.............', 'od............', '.oooOO........', '..oOOdOOoo....', '...ooOdOOOoo..', '....oowwwwoo..', '...oo.....oo..'], 0, 5, C); p.put(['ow', '.w'], 17, 12, C); p.put(head, 12, 6, C)
+    p.outline(); return p
+save('cat', [cat(f) for f in range(7)])
+def rat(f):
+    p = Pic(13, 8, 6, 6); p.put(['.....g..gg.', '..ggggggiig', '.gGGGGGgggeg', 'tgGGGGggggn'], 1, 1, {'g': '#8b8088', 'G': '#a89ca4', 'i': '#e8b0a8', 'e': INK, 'n': '#e07a7a', 't': '#d79a94'}); [p.set(x, 5, '#d79a94') for x in ((3, 8) if f else (4, 9))]; p.set(0, 3 + f, '#d79a94'); p.outline(); return p
+save('rat', [rat(0), rat(1)])
 
 # ---------- 단추 그림: 도끼, 곡괭이 ----------
 def icons():
