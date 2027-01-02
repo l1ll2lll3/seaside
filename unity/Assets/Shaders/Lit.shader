@@ -63,7 +63,7 @@ Shader "Seaside/Lit"
             V2F vert(App v)
             {
                 V2F o; UNITY_SETUP_INSTANCE_ID(v); UNITY_TRANSFER_INSTANCE_ID(v, o); float code; o.w = place(v, code);
-                o.pos = TransformWorldToHClip(o.w); o.n = code == GRASS ? float3(0, 1, 0) : normalize(TransformObjectToWorldNormal(v.nrm)); o.col = v.col; o.k = float4(code, v.uv.y, v.pos.y, v.nrm.y);
+                o.pos = TransformWorldToHClip(o.w); o.n = code == GRASS ? float3(0, 1, 0) : dirOf(TransformObjectToWorldNormal(v.nrm, false)); o.col = v.col; o.k = float4(code, v.uv.y, v.pos.y, v.nrm.y);
                 o.lamp = lampLight(o.w, o.n); return o;
             }
 
@@ -71,7 +71,7 @@ Shader "Seaside/Lit"
             {
                 UNITY_SETUP_INSTANCE_ID(i); float4 P = UNITY_ACCESS_INSTANCED_PROP(Props, _P), T = UNITY_ACCESS_INSTANCED_PROP(Props, _Tint); int code = (int)floor(i.k.x + .5);
                 cutaway(i.k.z, i.pos, P);
-                float3 n = normalize(i.n) * (face || code == GRASS ? 1 : -1), c = i.col.rgb; float glow = 0, snowy = 1, rnd = P.x;
+                float3 n = dirOf(i.n) * (face || code == GRASS ? 1 : -1), c = i.col.rgb; float glow = 0, snowy = 1, rnd = P.x;
                 float lum = dot(c, float3(.35, .5, .15));
 
                 if (code == GROUND)
@@ -86,6 +86,7 @@ Shader "Seaside/Lit"
                     float turn = smoothstep(rnd * .7, rnd * .7 + .3, _Year.y); float3 dry = P.y < .5 ? float3(.80, .20, .05) : P.y < 1.5 ? float3(.88, .52, .06) : float3(.62, .26, .07); c = lerp(c, dry * (.45 + lum * 2.6), turn);
                     if (P.y > .5 && P.y < 1.5) c = lerp(c, float3(.93, .45, .56) * (.6 + lum * 1.7), smoothstep(rnd * .5, rnd * .5 + .4, _Year.z));
                 }
+                else if (code == NEEDLE && P.y > 8) { float dry = max(_Year.y, _Year.w) * saturate((c.g - c.r) * 14); c = lerp(c, float3(.66, .47, .20) * (.30 + lum * 2.3), dry); }      // 갈대는 가을부터 마른 금빛
                 else if (code == WINDOW) { glow = _Now.y; c = lerp(c, float3(1, .62, .22), _Now.y); snowy = 0; }
                 else if (code == LANTERN) { glow = _Now.y * 1.6; c = lerp(c, float3(1, .74, .36), _Now.y); snowy = 0; }
                 else if (code == BODY || code == CLOTH) snowy = code == CLOTH ? .3 : 0;
@@ -101,7 +102,7 @@ Shader "Seaside/Lit"
                 float3 eye = normalize(_WorldSpaceCameraPos - i.w); float rim = pow(1 - saturate(dot(n, eye)), 3) * .18 * (code == GROUND || code == GRASS ? 0 : 1);
                 c *= T.rgb; float3 o = c * (amb + _SunCol.rgb * lit * shade + i.lamp) + rim * (_AmbTop.rgb + _SunCol.rgb * shade * .4) * .6;
                 o += c * glow * 1.9 + T.a;
-                return half4(o, 1);
+                return half4(calm(o), 1);
             }
             ENDHLSL
         }

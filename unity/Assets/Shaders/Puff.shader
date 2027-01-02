@@ -20,7 +20,7 @@ Shader "Seaside/Puff"
             half4 frag(V i) : SV_Target
             {
                 float r = _Square > .5 ? max(abs(i.uv.x), abs(i.uv.y)) : length(i.uv); float a = i.col.a * (1 - smoothstep(1 - _Soft, 1, r)); clip(a - .004);
-                float3 lit = i.col.rgb * (_AmbTop.rgb + _SunCol.rgb * .6 + i.lamp); return half4(lerp(lit, i.col.rgb * (1 + _Glow), saturate(_Glow)), a);
+                float3 lit = i.col.rgb * (_AmbTop.rgb + _SunCol.rgb * .6 + i.lamp); return half4(calm(lerp(lit, i.col.rgb * (1 + _Glow), saturate(_Glow))), a);
             }
             ENDHLSL
         }

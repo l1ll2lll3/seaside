@@ -21,7 +21,7 @@ const ROOM = {
   // 저녁이 되면 저절로 안을 보여 줘요. 「밖 보기」를 누른 뒤로는 오두막을 눌러야 열려요
   auto() {
     const s = APP.sim, v = APP.view, night = s.night; if (this.sim !== s) { this.sim = s; this.seen = night === 'eat' ? null : night; if (this.open) this.hide(); }
-    if (!this.open && night === 'eat' && this.seen !== 'eat' && this.likes() && !APP.ui.modal && !v.dragging && !v.what && s.indoors().length && !(s.trip && s.trip.phase === 'sail' && v.follow)) this.show();
+    if (!this.open && night === 'eat' && this.seen !== 'eat' && this.likes() && !CALM.on && !APP.ui.modal && !v.dragging && !v.what && s.indoors().length && !(s.trip && s.trip.phase === 'sail' && v.follow)) this.show();
     if (this.open && !night && this.night) this.hide(); this.night = night; if (!APP.ui.modal) this.seen = night;
   },
   // 화면에서의 자리. 3D 판은 이 둘을 바꿔 써요

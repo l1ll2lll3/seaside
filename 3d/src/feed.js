@@ -5,8 +5,8 @@
 const SEA = root.SEA || require('../../new/src/sim.js'), { BUILD, GATHER, FOLK, HERD, GROW, SLEN, N } = SEA;
 const LEN = 512, HEAD = 40, STRIDE = 20, MAXP = 20, STEP = .05, SEASON = ['autumn', 'winter', 'spring', 'summer'];
 const MARK = { chop: 1, mine: 2, pick: 3 };
-const WHAT = { chop: 2, mine: 3, pick: 4, reap: 4, collect: 4, fish: 5, build: 6, bunk: 6, forge: 6, angle: 19, pull: 4, catch: 4, cook: 9, take: 8, tap: 8, milk: 4, brush: 4, cull: 4, shear: 4, lay: 8, find: 13 };        // 나머지(나르고 싣는 일)는 8
-const CARRY = { log: 1, stone: 2, fish: 3, carrot: 4, berry: 5, copper: 6, wheat: 7, grill: 8, bread: 9, egg: 10, milk: 11, juice: 12, beer: 13, grape: 14, gjuice: 15, wine: 16, chicken: 17, flour: 18, kid: 19, cheese: 20, gmeat: 21, wool: 22, quilt: 23, scarf: 24, food: 4 };
+const WHAT = { chop: 2, mine: 3, pick: 4, reap: 4, collect: 4, fish: 5, build: 6, bunk: 6, forge: 6, angle: 19, pull: 4, catch: 4, cook: 9, take: 8, tap: 8, milk: 4, brush: 4, cull: 4, shear: 4, seek: 4, basket: 4, lay: 8, find: 13 };        // 나머지(나르고 싣는 일)는 8
+const CARRY = { log: 1, stone: 2, fish: 3, carrot: 4, berry: 5, copper: 6, wheat: 7, grill: 8, bread: 9, egg: 10, milk: 11, juice: 12, beer: 13, grape: 14, gjuice: 15, wine: 16, chicken: 17, flour: 18, kid: 19, cheese: 20, gmeat: 21, wool: 22, quilt: 23, scarf: 24, straw: 25, live: 26, fowl: 26, wegg: 27, food: 4 };
 const SIT = { stand: 0, walk: 1, cook: 9, lie: 11, sit: 14, toast: 15, talk: 16, eat: 17, work: 18, hold: 0 }, ROOM_AT = 200, FOOD = { grill: 0, bread: 1, egg: 2, carrot: 3, berry: 4, fish: 5, chicken: 6, cheese: 7, gmeat: 8 }, DRINKS = ['water', 'milk', 'juice', 'beer', 'wine', 'gjuice'];      // 오두막 안의 자세. 방은 섬에서 먼 (200, 200)에 있어요
 const SHIPS = 440, PHASE = { board: 4, load: 0, sail: 1, deal: 0, angle: 2, feast: 3 };        // 배 세 척까지: 440번부터 열두 칸씩
 const r2 = v => Math.round(v * 100) / 100;
@@ -28,11 +28,13 @@ class Feed {
     else if (o.kind === 'forge') { a = o.make ? 1 : 0; b = o.beat || 0; }
     else if (o.kind === 'store') { let n = 0; for (const k in s.res) n += s.res[k]; a = Math.min(8, Math.ceil(n / 60)); }
     else if (o.kind === 'bridge') { a = o.way === 'j' ? 1 : 0; b = o.cells ? o.cells.length : 1; }
-    else if (SEA.isShip(o)) { let n = 0; for (const k in o.cargo || {}) if (k !== 'kid') n += o.cargo[k]; a = Math.min(8, Math.ceil(n / 50)); c = o.cargo && o.cargo.kid || 0; }
-    else if (o.kind === 'goat') { a = s.grown(o) ? 1 : 0; b = o.up ? 2 : o.eat > 0 ? 1 : 0; c = (o.name ? 1 : 0) + (o.c || 0) * 2; } else if (o.kind === 'reed') a = o.low > s.t ? 1 : 0;
+    else if (SEA.isShip(o)) { let n = 0; for (const k in o.cargo || {}) if (!['kid', 'fowl', 'live', 'straw'].includes(k)) n += o.cargo[k]; a = Math.min(8, Math.ceil(n / 50)); const g = o.cargo || {}; c = (g.kid || 0) + Math.min(3, (g.fowl || 0) + (g.live || 0)) * 10 + Math.min(3, Math.ceil(((g.straw || 0) + (o.feed && o.feed.straw || 0)) / 8)) * 100; }
+    else if (o.kind === 'goat') { const q = o.act; a = s.grown(o) ? 1 : 0; b = o.up ? 2 : (o.path || []).length ? 0 : { graze: 1, hay: 1, drink: 1, rest: 3, doze: 4, sleep: 4, hop: 5, nurse: 6, butt: 7 }[q] || 0; c = (o.name ? 1 : 0) + (o.c || 0) * 2; }
+    else if (o.kind === 'fowl') { const q = o.act; a = (s.grown(o) ? 1 : 0) + (o.cock ? 2 : 0); b = o.on ? 5 : (o.path || []).length ? 0 : { peck: 1, drink: 1, rest: 2, lay: 2, brood: 2, sleep: 2, dust: 3, crow: 4, roost: 6 }[q] || 0; c = (o.c || 0) + (o.perch && (q === 'roost' || q === 'crow') ? o.perch * 10 : 0); }        // 몸짓은 World.cs의 Goat와 Fowl이 그려요
+    else if (o.kind === 'reed') { a = o.low > s.t ? 1 + Math.floor((1 - s.reedUp(o)) * 7.99) : 0; b = o.wet || 0; } else if (o.kind === 'nest') a = o.n || 0; else if (o.kind === 'hay') a = Math.ceil((o.n || 0) / 4);
     else if (FOLK[o.kind]) a = FOLK[o.kind].look;
     const mark = o.stuck && (o.mark || B && !o.done) ? 4 : o.mark ? FOLK[o.kind] ? 0 : MARK[SEA.toolOf(o)] || 0 : 0, raft = SEA.isShip(o);
-    return `O|${o.id}|${o.kind}|${raft ? r2(o.i) : o.i}|${raft ? r2(o.j) : o.j}|${o.w}|${(o.done ? 1 : 0) | (o.paid ? 2 : 0)}|${hp}|${mark}|${a}|${b}|${c}|${(o.herd || []).map(q => q.c * 10 + SEA.HABITS.indexOf(q.h) + 1).join(',')}`;
+    return `O|${o.id}|${o.kind}|${raft ? r2(o.i) : o.i}|${raft ? r2(o.j) : o.j}|${o.w}|${(o.done ? 1 : 0) | (o.paid ? 2 : 0)}|${hp}|${mark}|${a}|${b}|${c}|${o.kind === 'goat' || o.kind === 'fowl' ? `${o.face ? Math.round(Math.atan2(o.face[0], -o.face[1]) * 180 / Math.PI) : 135},${o.on || 0}` : (o.herd || []).map(q => q.c * 10 + SEA.HABITS.indexOf(q.h) + 1).join(',')}`;
   }
   put(o) { const t = this.line(o); if (this.seen.get(o.id) !== t) { this.seen.set(o.id, t); this.out.push(t); } }
   sync(all) {                                    // 물건은 여러 장면에 나눠서 살펴봐요. 바뀐 것만 보내요

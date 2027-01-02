@@ -21,7 +21,7 @@ public class Kit
     Color Shade(Color q) { float k = 1 + Rnd(-vary, vary); return new Color(q.r * k, q.g * k, q.b * k, q.a).linear; }
     // 세모 하나. from(안쪽 점)에서 바깥을 보게 스스로 뒤집어요
     public void Tri(Vector3 a, Vector3 b, Vector3 d, Color q, Vector3? from = null) { a = at.MultiplyPoint3x4(a); b = at.MultiplyPoint3x4(b); d = at.MultiplyPoint3x4(d); Face(a, b, d, Shade(q), from); }
-    void Face(Vector3 a, Vector3 b, Vector3 d, Color q, Vector3? from) { var m = Vector3.Cross(b - a, d - a); if (m.sqrMagnitude < 1e-12f) return; m.Normalize(); if (from is Vector3 f && Vector3.Dot(m, (a + b + d) / 3 - at.MultiplyPoint3x4(f)) < 0) { (b, d) = (d, b); m = -m; } int k = Dot(a, m, q); Dot(b, m, q); Dot(d, m, q); t.Add(k); t.Add(k + 1); t.Add(k + 2); }
+    void Face(Vector3 a, Vector3 b, Vector3 d, Color q, Vector3? from) { var m = Vector3.Cross(b - a, d - a); float big = m.magnitude; if (!(big > 1e-9f)) return; m /= big;      /* Normalize()는 아주 작은 면의 방향을 0으로 만들어서 하얀 섬광이 생겼어요 */ if (from is Vector3 f && Vector3.Dot(m, (a + b + d) / 3 - at.MultiplyPoint3x4(f)) < 0) { (b, d) = (d, b); m = -m; } int k = Dot(a, m, q); Dot(b, m, q); Dot(d, m, q); t.Add(k); t.Add(k + 1); t.Add(k + 2); }
     public void Quad(Vector3 a, Vector3 b, Vector3 d, Vector3 e, Color q, Vector3? from = null) { a = at.MultiplyPoint3x4(a); b = at.MultiplyPoint3x4(b); d = at.MultiplyPoint3x4(d); e = at.MultiplyPoint3x4(e); var s = Shade(q); Face(a, b, d, s, from); Face(a, d, e, s, from); }
 
     public Kit Box(float x, float y, float z, float w, float h, float d, Color q, float top = 1, float topZ = -1) => Box(new Vector3(x, y, z), new Vector3(w, h, d), q, Quaternion.identity, top, topZ);

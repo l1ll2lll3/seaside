@@ -11,7 +11,7 @@ const map = (from, to) => from.map((c, k) => [id(hex(c)), hex(to[k])]);
 const rnd = (x, y, s) => { let n = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(s, 982451653); n = Math.imul(n ^ n >>> 13, 1274126177); return ((n ^ n >>> 16) >>> 0) / 4294967296; };
 const soft = (x, s) => { const i = Math.floor(x), a = x - i; return rnd(i, 1, s) * (1 - a) + rnd(i + 1, 1, s) * a; };
 // 겨울: [눈이 덮이는 두께, 색 바꾸기]
-const SNOWY = { tree: [1, map(LEAF, FROST).concat(map(LEAF2, FROST))], pine: [1, map(NEEDLE, PINE)], bigpine: [1, map(NEEDLE, PINE)], bush: [2, map(LEAF2, FROST)], hut: [3, map(STRAW, ROOF)], store: [3, map(SLATE, ROOF)], mill: [3, map(SLATE, ROOF).concat(map(STRAW, ROOF))], stall: [5, []], coop: [2, map(SOIL, DRIFT).concat(map(TILE, ROOF))], pen: [2, map(TURF, DRIFT).concat(map(STRAW, ROOF))], rock: [4, []], copper: [3, []], rubble: [3, []], pebble: [2, []], cave: [6, []], stump: [3, []], fence: [2, []], reed: [2, []], wreck: [2, []], lamp: [2, []], bed: [2, []], pier: [1, []] };
+const SNOWY = { tree: [1, map(LEAF, FROST).concat(map(LEAF2, FROST))], pine: [1, map(NEEDLE, PINE)], bigpine: [1, map(NEEDLE, PINE)], bush: [2, map(LEAF2, FROST)], hut: [3, map(STRAW, ROOF)], store: [3, map(SLATE, ROOF)], mill: [3, map(SLATE, ROOF).concat(map(STRAW, ROOF))], stall: [5, []], coop: [2, map(SOIL, DRIFT).concat(map(TILE, ROOF))], pen: [2, map(TURF, DRIFT).concat(map(STRAW, ROOF))], rock: [4, []], copper: [3, []], rubble: [3, []], pebble: [2, []], cave: [6, []], stump: [3, []], fence: [2, []], reed: [2, map(['#4c6b32', '#6f8f3f', '#9cb552', '#8aa348', '#c3cf6d', '#26402c'], ['#8a7048', '#ab8f5c', '#cdb47e', '#bea36a', '#e2cf9c', '#5a4a38'])], well: [3, []], hay: [3, []], fold: [3, []], wreck: [2, []], lamp: [2, []], bed: [2, []], pier: [1, []] };
 function paint(S, n, fn) {                       // 칸마다 점을 바꿔 새 그림판을 만들어요
   const c = document.createElement('canvas'); c.width = S.w * S.n; c.height = S.h; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(S.img, 0, 0);
   for (let f = 0; f < S.n; f++) { const im = g.getImageData(f * S.w, 0, S.w, S.h); fn(im.data, S.w, S.h, f); g.putImageData(im, f * S.w, 0); } return c;
@@ -28,8 +28,9 @@ function dress(T, art) {                         // 모든 옷을 한 번에 지
   for (const [k, [deep, M]] of Object.entries(SNOWY)) { const m = new Map(M); add([k, '_w'], paint(art[k], 0, (D, w, h, f) => { swap(D, m); cap(D, w, h, deep, f * 7 + k.length); })); }
   const leaf = to => new Map(map(LEAF, to).concat(map(LEAF2, to))), fall = [leaf(RED), leaf(GOLD), leaf(RUST)], bloom = leaf(PINK);
   add(['tree', '_a'], paint(art.tree, 0, (D, w, h, f) => swap(D, fall[f % 3]))); add(['bush', '_a'], paint(art.bush, 0, (D, w, h, f) => swap(D, fall[f < 2 ? 2 : 1]))); add(['tree', '_p'], paint(art.tree, 0, (D, w, h, f) => { if (f === 1) swap(D, bloom); }));
+  add(['reed', '_a'], paint(art.reed, 0, D => swap(D, new Map(map(['#4c6b32', '#6f8f3f', '#9cb552', '#8aa348', '#c3cf6d', '#26402c'], ['#8c6a34', '#b48a42', '#dcb965', '#cfa654', '#f0dc98', '#5a4026'])))));      // 가을 갈대는 금빛이에요
 }
 // 내리는 눈: 이어 붙는 무늬 한 장을 흘려보내요
 function flakes(c, w, h, n, big, seed) { for (let k = 0; k < n; k++) { const x = Math.floor(rnd(k, 1, seed) * (w - 2)), y = Math.floor(rnd(k, 2, seed) * (h - 2)); c.fillStyle = `rgba(255,255,255,${.6 + rnd(k, 3, seed) * .4})`; c.fillRect(x, y, 1, 1); if (rnd(k, 4, seed) < big) { c.fillRect(x + 1, y, 1, 1); c.fillRect(x, y + 1, 2, 1); } } }
-window.DRESS = { dress, flakes, has: { _w: new Set(Object.keys(SNOWY)), _a: new Set(['tree', 'bush']), _p: new Set(['tree']) } };
+window.DRESS = { dress, flakes, has: { _w: new Set(Object.keys(SNOWY)), _a: new Set(['tree', 'bush', 'reed']), _p: new Set(['tree']) } };
 })();

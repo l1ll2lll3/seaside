@@ -13,6 +13,9 @@ float4 _Feet[8];    // 사람 발밑: xz, 세기
 TEXTURE2D(_Noise); SAMPLER(sampler_Noise);
 TEXTURE2D(_Worn); SAMPLER(sampler_Worn);     // r 물건이 차지한 칸, g 사람이 다녀서 닳은 길
 
+// 계산이 깨진 점(NaN)이나 지나치게 밝은 점은 번짐 효과가 하얀 섬광으로 키워요. 그 전에 걸러요
+float3 calm(float3 o) { return o.r + o.g + o.b > -1000. ? clamp(o, 0, 5) : float3(.16, .18, .12); }
+float3 dirOf(float3 n) { float q = dot(n, n); return q > 1e-12 ? n * rsqrt(q) : float3(0, 1, 0); }
 float noiseAt(float2 p) { return SAMPLE_TEXTURE2D(_Noise, sampler_Noise, p).r; }
 float4 wornAt(float2 xz) { return SAMPLE_TEXTURE2D_LOD(_Worn, sampler_Worn, float2(xz.x + .5, -xz.y + .5) / 100., 0); }
 float cloudShade(float2 xz)
