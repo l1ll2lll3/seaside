@@ -628,7 +628,7 @@ def dishes():                                                  # 상에 오르�
         (['.....w..w..', '..tt..t....', '.mMmtmMmw..', '.MmMmMmMk..', 'kpgMmMmgMpk', 'kppppppppPk', '.kPPPPPPPk.', '..kkkkkkk..', '...........'], {'m': '#b5623a', 'M': '#7c3a24', 't': '#e0a070', 'g': '#8ab845', 'w': '#fff6e6'}),
         (['...........', '..w....w...', '.cCc.cCcw..', '.CcCcCcCk..', 'kpcCcCcCcpk', 'kppppppppPk', '.kPPPPPPPk.', '..kkkkkkk..', '...........'], {'c': '#e39a44', 'C': '#b0662a', 'w': '#fff6e6'})]; out = []
     R.append(R.pop(9)); R.append(R.pop(9))        # 9 치킨, 10 치즈, 11 염소구이: 옛 번호는 그대로
-    R.append((['....w...w..', '..w..r.r...', '.kkrRrRrkk.', 'kboyRrRyobk', 'kbogyoyogbk', 'kbBbBbBbBbk', '.kBbBbBbBk.', '..kkkkkkk..', '...........'], {'r': '#e2603a', 'R': '#ff9a68', 'o': '#e8964a', 'y': '#ffc878', 'g': '#5f963c', 'w': '#fff6e6'}))        # 12 게국
+    R.append((['....w...w..', '..w..r.r.p.', '.kkrRrRrpk.', 'kLcyRrRpPpk', 'kcLgyoygpbk', 'kbBbBbBbBbk', '.kBbBbBbBk.', '..kkkkkkk..', '...........'], {'r': '#e2603a', 'R': '#ff9a68', 'o': '#e8964a', 'y': '#ffc878', 'g': '#5f963c', 'w': '#fff6e6', 'L': '#fff0d8', 'c': '#a87c62', 'p': '#c06a7c', 'P': '#f4b4bc'}))        # 12 해물탕
     for rows, q in R: p = Pic(11, 9, 5, 6); p.put(rows, 0, 0, {**K, **q}); out.append(p)
     return out
 save('dish', dishes())
@@ -1338,7 +1338,11 @@ def icons():
     st = Pic(16, 16, 8, 8); st.put(['................', '..y..Y..y..Y....', '.yYy.yY.Yy.yY...', '..yYy.yYy.Yy....', '...yYyYyYyY.....', '...kyYyYyYk.....', '....krrrrk......', '....krRRrk......', '...kyYyYyYk.....', '..kyYyYyYyYk....', '..kYyYyYyYyk....', '.kyYoYyYoYyYk...', '.kkykkykykkyk...', '................', '................', '................'], 1, 1, {'k': '#6a4a1e', 'y': '#e9c86e', 'Y': '#f7e4a0', 'o': '#b4843a', 'r': '#b4553c', 'R': '#d97a5c'})
     cb = Pic(16, 16, 8, 8); cb.put(['................', '.rr..........rr.', 'rRRr........rRRr', 'rRr...w..w...rRr', 'rrr...b..b...rrr', '.rrr.rrrrrr.rrr.', '..rrrRRRrrrrrr..', '...rRRrrrrrrd...', '...rRrrrrrrrd...', '..drrrrrrrrdd...', '.d.ddrrrrddd.d..', '.d.d.dddd.d..d..', 'd..d......d...d.', '................', '................', '................'], 0, 0, {'r': '#e2603a', 'R': '#ffa070', 'd': '#b8432a', 'w': '#fff6e6', 'b': '#241420'}); cb.outline('#6a2418')
     mk = Pic(16, 16, 8, 8); mk.put(['................', '....oooooo......', '...o......o.....', '...o......o.....', '....yyyyyy..oo..', '...yYYYyyyyoYo..', '..yYYYyyyyyyo...', '..yYYyyyyyyy....', '..yYyyyyyyyo....', '..yyyyyyyyoo.ww.', '...oyyyyyoowwwww', '....oooooo.bwwwb', '...........bbbbb', '............bbb.', '................', '................'], 0, 0, {'o': '#8a5f1c', 'y': '#e0ad3c', 'Y': '#ffe48a', 'w': '#fffdf2', 'b': '#9a653c'}); mk.outline('#4a3024')
-    return [axe, pk, cu, w, egg, milk, ju, pan, hoe, homi, beer, gr, gj, nail, flour, cheese, meat, wool, rug, we, lv, st, cb, mk]
+    cl = Pic(16, 16, 8, 8)
+    for x, y in ((1, 2), (7, 4), (3, 8)): cl.put(['..cccc..', '.cLCLCc.', 'cCLCLCLc', 'cLCLCLCc', '.cCLCLc.', '..cccc..'], x, y, {'c': '#a87c62', 'C': '#dcc0a0', 'L': '#fff0d8'})
+    cl.outline('#5f4030')
+    oc = Pic(16, 16, 8, 8); oc.put(['.....pppp.......', '....pPPppp......', '...pPPppppq.....', '...pPpppppq.....', '...pppppppq.....', '...pebppebq.....', '...pebppebq.....', '....ppppqq......', '.p.ppppppqq..p..', 'p..pppppppq...p.', 'pp.pp.pp.ppq.pp.', '.pppp.pp..pppp..', '....pp..pp......', '...pp....pp.....'], 0, 1, {'p': '#d4788a', 'P': '#f4b4bc', 'q': '#a04e64', 'b': '#241420', 'e': '#fff6e6'}); oc.outline('#5a2436')
+    return [axe, pk, cu, w, egg, milk, ju, pan, hoe, homi, beer, gr, gj, nail, flour, cheese, meat, wool, rug, we, lv, st, cb, mk, cl, oc]
 save('tools', icons())
 # ---------- 뱃놀이: 돗자리와 도시락, 갈매기, 돌고래 ----------
 def picnic(f):                                                  # f: 먹은 정도 0~3
@@ -1462,6 +1466,18 @@ def crab(f):
            ['................', '.rr..........rr.', 'rRr...w..w...rRr', 'rr....b..b....rr', '.rr..rrrrrr..rr.', '..rrrRRrrrrrrr..', '....rRrrrrrd....', '...drrrrrrdd....', '...dd.dddd.dd...', '..d..d....d..d..'],
            ['rr............rr', 'rRr...w..w...rRr', '.rr...b..b...rr.', '..r..........r..', '..rr.rrrrrr.rr..', '...rrRRrrrrrr...', '....rRrrrrrd....', '...drrrrrrdd....', '..d.d.dddd.d.d..', '.d..d......d..d.']][f], 0, 1, C); p.outline('#6a2418'); return p
 save('crab', [crab(k) for k in range(3)])
+MUD = {'s': '#b9935e', 'd': '#8a6a42', 'D': '#5f4630', 'w': '#eafaff', 'W': '#a8dcec', 'c': '#a87c62', 'C': '#dcc0a0', 'L': '#fff0d8', 'p': '#c06a7c', 'P': '#e79aa6', 'q': '#94485c', 'b': '#241420', 'e': '#fff6e6'}
+def mud(R): p = Pic(16, 16, 8, 13); p.put(R, 0, 16 - len(R), MUD); return p
+save('clam', [mud(R) for R in (
+    ['......cccc......', '.....cCLCLc.....', '....cLCLCLCc....', '...sdcCLCLcds...', '..s.sddDDdds.s..', '....s.ssss.s....'],
+    ['......w..w......', '.......ww.......', '.......Ww.......', '.......wW.......', '.......ww.......', '......cccc......', '.....cCLCLc.....', '...sdccCLccds...', '..s.sddDDdds.s..', '....s.ssss.s....'],
+    ['.....w....w.....', '...w........w...', '................', '....W..ww..W....', '......cccc......', '.....cCLCLc.....', '...sdccCLccds...', '..s.sddDDdds.s..', '....s.ssss.s....'],
+    ['......cccc......', '.....cCLCLc.....', '....cCLCLCLc....', '....cLCLCLCc....', '.....cCLCLc.....', '......cccc......', '................', '..s.sddDDdds.s..', '.s..s.dddd.s..s.'])])
+save('octo', [mud(R) for R in (
+    ['......pPpp......', '.....pPPppp.....', '.....pebpebq....', '...sdpppppqds...', '..s.sddDDdds.s..', '....s.ssss.s....'],
+    ['......pPPp......', '.....pPPppp.....', '.....pPppppq....', '.p...ebpebpq....', '..p..pppppqq..p.', '..pp.pppppq..pp.', '...pppqppqpppp..', '..s.sddDDddsqs..', '....s.ssss.s....'],
+    ['......pPPp......', '.....pPPppp.....', '.....pPppppq..p.', '.....ebpebpq.pp.', '.p...pppppqq.p..', '.pp..pppppq.pp..', '..ppppqppqppp...', '..sqsddDDdds.s..', '....s.ssss.s....'],
+    ['......pPPp......', '.....pPPppp.....', '.....pPppppq....', '.....ebpebpq....', '.p...pppppqq..p.', '.pp.pppppppq.pp.', '..pppqppqpppp...', '...p.p..p..p....', '..p..pp.pp..p...', '..s.sddDDdds.s..', '....s.ssss.s....'])])
 def hobby():                                                    # 조개, 나무 새 조각, 피리, 연잎 우산, 음표 둘
     out = []
     for rows in (['....pp......', '...pPPp.....', '..pPwPPp.pp.', '..PwPwPppYYp', '..pPwPPpYwYp', '...pppp.pYp.'], ['.......bb...', '......bllo..', 'bb...blll...', 'bllbbllll...', '.bllllLlb...', '..bbllbb....', '....o.o.....'], ['..........ll', '........llb.', '......llb...', '....lkb.....', '..llb.......', 'llb.........']):

@@ -41,7 +41,7 @@ public class World
     public Ship ShipAt(int n) { int id = (int)Link.F[440 + Mathf.Clamp(n, 0, 2) * 12]; return ships.TryGetValue(id, out var s) ? s : null; }
     void Cells(Thing t, bool on)
     {
-        if (Sails(t) || t.kind is "goat" or "fowl" or "nest" or "lily" or "crab") return; int n = t.kind == "bridge" ? t.b : t.w; for (int a = 0; a < n; a++) for (int b = 0; b < (t.kind == "bridge" ? 1 : t.w); b++) { int i = t.i + (t.kind == "bridge" ? t.a == 0 ? a : 0 : a), j = t.j + (t.kind == "bridge" ? t.a == 1 ? a : 0 : b); if (on) cell[i * 100 + j] = t; else if (At(i, j) == t) cell.Remove(i * 100 + j); }
+        if (Sails(t) || t.kind is "goat" or "fowl" or "nest" or "lily" or "crab" or "clam" or "octo") return; int n = t.kind == "bridge" ? t.b : t.w; for (int a = 0; a < n; a++) for (int b = 0; b < (t.kind == "bridge" ? 1 : t.w); b++) { int i = t.i + (t.kind == "bridge" ? t.a == 0 ? a : 0 : a), j = t.j + (t.kind == "bridge" ? t.a == 1 ? a : 0 : b); if (on) cell[i * 100 + j] = t; else if (At(i, j) == t) cell.Remove(i * 100 + j); }
         if (t.kind is "tree" or "pine" or "bigpine" or "bush" or "reed" or "lamp" or "fence" or "pebble" or "lost1" or "lost2" or "lost3" or "stump") return; if (t.kind is "rock" or "copper" or "rubble") { land.Take(t.i, t.j, 1, on, true); return; } if (t.kind is not ("bridge" or "dock" or "net")) land.Take(t.i, t.j, t.w, on);
     }
     void Drop(int id, bool fall)
@@ -134,6 +134,12 @@ public class World
             case "coop": case "pen": Herd(t, at, P, dt * live, now, dark); break;
             case "arbor": Arbor(t, at, m, P, dt, now, dark, site); break;
             case "crab": { float c = Mathf.Repeat(now + t.id * 1.7f, 7), x = c < 1.4f ? c / 1.4f : c < 3.5f ? 1 : c < 4.9f ? 1 - (c - 3.5f) / 1.4f : 0; bool run = c < 1.4f || c > 3.5f && c < 4.9f, held = t.a == 1; if (held) { x = .5f; at.x += Mathf.Sin(now * 40) * .02f; } at += new Vector3(.707f, 0, .707f) * (x - .5f) * .7f; at.y = Mathf.Max(land.H(at.x, -at.z), Land.SEA) + (run && !held ? Mathf.Abs(Mathf.Sin(now * 24)) * .02f : 0); Models.Get("crab").Draw(M(at, R(held ? -24 : 0, 135, run ? Mathf.Sin(now * 24) * 5 : 0), s * 1.35f)); break; }
+            case "clam": {        // 모래 구멍에서 물을 찍 뿜어요
+                float c = Mathf.Repeat(now + t.id * 1.3f, 5); bool held = t.a == 1; at.y = Mathf.Max(land.H(at.x, -at.z), Land.SEA); Models.Get("mudhole").Draw(M(at, R(0, t.rnd * 360), s)); Models.Get("clam").Draw(M(at + new Vector3(held ? Mathf.Sin(now * 36) * .015f : 0, held ? .09f : c < .5f ? .0f : .02f, 0), R(-28, 135, 0), s * 1.25f));
+                if (!held && c < .7f) for (int k = 0; k < 7; k++) { float u = c * 1.5f - k * .05f; if (u > 0 && u < .9f) Models.Get("speck").Draw(M(at + new Vector3(Mathf.Sin(k * 2.4f) * .10f * u, .1f + u * 1.5f - u * u * 1.75f, Mathf.Cos(k * 2.4f) * .10f * u), R(0, 0), 1.1f), Model.Whole, new Vector4(.84f, .96f, 1, .1f)); } break; }
+            case "octo": {        // 구멍에서 머리를 내밀고 다리를 흔들어요. 사람이 잡으면 쑥 올라와요
+                float c = Mathf.Repeat(now + t.id * 1.3f, 8), up = t.a == 1 ? 1.25f : Mathf.SmoothStep(.25f, 1, c < 6 ? c / 1.2f : (8 - c) / 1.2f); at.y = Mathf.Max(land.H(at.x, -at.z), Land.SEA); Models.Get("mudhole").Draw(M(at, R(0, t.rnd * 360), s * 1.25f)); float breath = 1 + Mathf.Sin(now * 2.2f + t.id) * .05f; if (t.a == 1) at.x += Mathf.Sin(now * 36) * .015f;
+                Models.Get("octohead").Draw(Matrix4x4.TRS(at + Vector3.up * (up * .13f - .07f), R(0, 135 + Mathf.Sin(now * .7f) * 20), new Vector3(breath, 2 - breath, breath) * s * 1.2f)); for (int k = 0; k < 6; k++) Models.Get("octoleg").Draw(Matrix4x4.TRS(at + Vector3.up * .02f, R(0, k * 60 + t.rnd * 90 + Mathf.Sin(now * 1.7f + k * 1.9f) * 16, Mathf.Sin(now * 2.3f + k * 2.1f) * 9 + up * 8), new Vector3(up, up, up) * s * 1.15f)); break; }
             case "picnic": Models.Get("picnic" + Mathf.Clamp(t.a, 0, 3)).Draw(m, P); break;
             default: Models.Get(t.kind).Draw(m, P); break;
         }

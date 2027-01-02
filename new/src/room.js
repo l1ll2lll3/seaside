@@ -12,7 +12,7 @@ const spr = (k, fr, x, y, flip, cut = 0) => { const S = APP.art[k], ax = flip ? 
 const rect = (c, x, y, w, h) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), w, h); };
 const DISH = { grill: 0, bread: 1, egg: 2, carrot: 3, berry: 4, fish: 5, chicken: 9, cheese: 10, gmeat: 11, soup: 12 }, MUG = { water: 0, milk: 1, juice: 2, beer: 3, wine: 4, gjuice: 5, mak: 6 };
 
-const LOADS = { crab: 22, mak: 23, wheat: 3, egg: 4, milk: 5, juice: 6, beer: 10, grape: 11, gjuice: 12, flour: 14, cheese: 15, gmeat: 16, wool: 17, quilt: 18, scarf: 18, sweater: 18, hat: 18, wine: 12 };
+const LOADS = { crab: 22, mak: 23, clam: 24, octo: 25, wheat: 3, egg: 4, milk: 5, juice: 6, beer: 10, grape: 11, gjuice: 12, flour: 14, cheese: 15, gmeat: 16, wool: 17, quilt: 18, scarf: 18, sweater: 18, hat: 18, wine: 12 };
 const ROOM = {
   open: false, cam: null, t: 0, was: null, paint: true, steam: [], lift: 0,
   likes() { try { return localStorage.getItem(KEEP) !== 'off'; } catch (e) { return true; } },
@@ -85,9 +85,15 @@ const ROOM = {
     Q.sort((a, b) => a[0] - b[0]); for (const q of Q) q[1]();
     this.lantern(S);
   },
-  pot(x, y, S) {                                // 게국: 가마솥에 물이 끓고, 게가 빨갛게 익고, 파를 송송 썰어 넣어요
+  pot(x, y, S) {                                // 해물탕: 가마솥에 물이 끓고, 게와 조개와 낙지가 익고, 파를 송송 썰어 넣어요
     const t = this.t, hot = S.t > 2, red = SEA.clamp((S.t - 2.5) / 4, 0, 1); rect('#1d1f28', x - 10, y - 5, 21, 8); rect('#2b2e38', x - 9, y - 4, 19, 8); rect('#3f4452', x - 9, y - 4, 3, 6); rect('#1d1f28', x - 7, y + 4, 15, 2); rect('#565d6e', x - 11, y - 6, 23, 2); rect('#1d1f28', x - 13, y - 4, 2, 3); rect('#1d1f28', x + 12, y - 4, 2, 3); rect(red > .5 ? '#f0a45c' : '#d8cfa4', x - 9, y - 8, 19, 3);
-    const c = `rgb(${Math.round(120 + 120 * red)},${Math.round(110 - 20 * red)},${Math.round(110 - 50 * red)})`; for (let k = 0; k < 3; k++) { const b = hot ? Math.sin(t * 5 + k * 2) * .8 : 0, a = x - 6 + k * 6; rect(c, a - 2, y - 9 + b, 5, 2); rect(c, a - 3, y - 11 + b, 2, 2); rect(c, a + 3, y - 11 + b, 2, 2); rect('#241420', a - 1, y - 10 + b, 1, 1); rect('#241420', a + 1, y - 10 + b, 1, 1); } if (S.t > 7) for (let k = 0; k < 7; k++) { const f = S.t < 8.6 ? Math.max(0, 1 - (S.t - 7 - k * .18) * 3) : 0; if (S.t > 7 + k * .18) rect(k % 2 ? '#7cc05c' : '#4f9a48', x - 8 + k * 2.6, y - 8 - f * 14, 2, 1); } if (hot) for (let k = 0; k < 5; k++) if ((t * 3 + k * .37) % 1 < .5) rect('#fff6e0', x - 8 + (k * 7 + Math.floor(t * 3)) % 17, y - 8, 2, 1);
+    const c = `rgb(${Math.round(120 + 120 * red)},${Math.round(110 - 20 * red)},${Math.round(110 - 50 * red)})`; const q = S.stew, L = [...Array(Math.min(2, q.crab)).fill('crab'), ...Array(Math.min(2, Math.ceil(q.clam / 2))).fill('clam'), ...(q.octo ? ['octo'] : [])], gape = S.t > 5;
+    L.forEach((kind, k) => {
+      if (S.t < .6 + k * .45) return; const b = hot ? Math.sin(t * 5 + k * 2) * .8 : 0, a = Math.round(x - 7 + (k + .5) * 15 / L.length); if (kind === 'crab') { rect(c, a - 2, y - 9 + b, 5, 2); rect(c, a - 3, y - 11 + b, 2, 2); rect(c, a + 3, y - 11 + b, 2, 2); rect('#241420', a - 1, y - 10 + b, 1, 1); rect('#241420', a + 1, y - 10 + b, 1, 1); }
+      else if (kind === 'clam') { rect('#7a5a4a', a - 2, y - 9 + b, 4, 2); rect('#e8cfae', a - 1, y - 9 + b, 2, 1); if (gape) { rect('#ffb27a', a - 1, y - 10 + b, 2, 1); rect('#c9a688', a - 2, y - 12 + b, 4, 2); } }
+      else { const o = red > .5 ? '#d9607a' : '#b99aa0'; rect(o, a - 1, y - 12 + b, 3, 3); rect(o, a - 3, y - 9 + b, 7, 1); rect(o, a - 3, y - 10 - b, 1, 1); rect(o, a + 3, y - 10 + b, 1, 1); rect('#241420', a - 1, y - 11 + b, 1, 1); rect('#241420', a + 1, y - 11 + b, 1, 1); }
+    });
+    if (S.t > 7) for (let k = 0; k < 7; k++) { const f = S.t < 8.6 ? Math.max(0, 1 - (S.t - 7 - k * .18) * 3) : 0; if (S.t > 7 + k * .18) rect(k % 2 ? '#7cc05c' : '#4f9a48', x - 8 + k * 2.6, y - 8 - f * 14, 2, 1); } if (hot) for (let k = 0; k < 5; k++) if ((t * 3 + k * .37) % 1 < .5) rect('#fff6e0', x - 8 + (k * 7 + Math.floor(t * 3)) % 17, y - 8, 2, 1);
   },
   lantern(S) {
     { const [x, y] = S.inside === 'store' ? at(7.1, 3.3, 2.3) : S.inside ? at(.35, 6.5, 2.35) : at(4.45, 3.65, 2.45); rect('#3a2a26', x, y - 30, 1, 24); rect('#2a1f2d', x - 4, y - 7, 9, 2); rect('#2a1f2d', x - 4, y + 2, 9, 2); rect(S.lamp > .1 ? '#ffe9a0' : '#8d8a72', x - 3, y - 5, 7, 7); rect(S.lamp > .1 ? '#fff8d8' : '#a8a58c', x - 1, y - 4, 3, 5); rect('#2a1f2d', x - 4, y - 5, 1, 7); rect('#2a1f2d', x + 4, y - 5, 1, 7); }

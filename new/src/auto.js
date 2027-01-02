@@ -109,7 +109,7 @@ function clearTo(s, p, o) {
   return list.length ? { type: 'mark', tool: S.toolOf(list[0]), list, what: list.every(q => q.kind === 'reed') ? `갈대 ${list.length}곳을 베어요` : `길을 막는 ${list.length}곳을 치워요`, why: list[0].kind === 'reed' ? '갈대가 길을 막고 있어요' : '돌이 길을 막고 있어요' } : null;
 }
 // 떠나 있는 동안 마을이 할 일: 다음에 쓸 재료를 모아 두기
-function tendSoon(s, F) { const T = s.trip; s.trip = null; const a = plan(s); s.trip = T; return a && !['wait', 'sail', 'deal'].includes(a.type) ? a : null; }        // 낚시하러 나간 동안에도 마을 일은 이어져요
+function tendSoon(s, F) { const T = s.trip; s.trip = null; const a = plan(s); s.trip = T; return a && !['wait', 'sail', 'deal', 'ferry', 'settle', 'party'].includes(a.type) ? a : null; }        // 낚시하러 나간 동안에도 마을 일은 이어져요
 function chores(s, F) { let a; const eat = s.people.length * S.EAT + 2 - s.res.food; if (eat > 0 && (a = gather(s, F, 'food', eat, '저녁에 먹을거리가 필요해요'))) return a; for (const r of ['log', 'stone']) { const m = (r === 'log' ? 34 : 24) - s.res[r]; if (m > 0 && (a = gather(s, F, r, Math.min(m, 8), '남은 사람들이 재료를 모아 둬요'))) return a; } return null; }
 function tend(s, F) {                           // 풍차 뒤: 섬을 넉넉하게 가꿔요
   const gone = k => (s.razed && s.razed[k]) || 0; let a;        // 직접 헌 것은 다시 짓지 않아요

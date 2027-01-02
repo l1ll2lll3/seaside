@@ -33,6 +33,6 @@ function dress(T, art) {                         // 모든 옷을 한 번에 지
 // 내리는 눈: 이어 붙는 무늬 한 장을 흘려보내요
 function flakes(c, w, h, n, big, seed) { for (let k = 0; k < n; k++) { const x = Math.floor(rnd(k, 1, seed) * (w - 2)), y = Math.floor(rnd(k, 2, seed) * (h - 2)); c.fillStyle = `rgba(255,255,255,${.6 + rnd(k, 3, seed) * .4})`; c.fillRect(x, y, 1, 1); if (rnd(k, 4, seed) < big) { c.fillRect(x + 1, y, 1, 1); c.fillRect(x, y + 1, 2, 1); } } }
 // 빗줄기: 비스듬한 짧은 금. 이것도 이어 붙는 무늬 한 장이에요
-function drops(c, w, h, n, len, seed) { for (let k = 0; k < n; k++) { const x = Math.floor(rnd(k, 1, seed) * w), y = Math.floor(rnd(k, 2, seed) * h), a = .35 + rnd(k, 3, seed) * .5; for (let q = 0; q < len; q++) { c.fillStyle = `rgba(226,240,250,${a * (q + 1) / len})`; c.fillRect((x - Math.floor(q / 4) + w) % w, (y + q) % h, 1, 1); } } }
+function drops(c, w, h, n, len, seed) { for (let k = 0; k < n; k++) { const x = Math.floor(rnd(k, 1, seed) * w), y = Math.floor(rnd(k, 2, seed) * h), a = .55 + rnd(k, 3, seed) * .45; for (let q = 0; q < len; q++) { c.fillStyle = `rgba(226,240,250,${a * (q + 1) / len})`; c.fillRect((x - Math.floor(q / 4) + w) % w, (y + q) % h, 1, 1); } } }
 window.DRESS = { drops, dress, flakes, has: { _w: new Set(Object.keys(SNOWY)), _a: new Set(['tree', 'bush', 'reed']), _p: new Set(['tree']) } };
 })();
