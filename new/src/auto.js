@@ -85,7 +85,7 @@ function winter(s, F, G) {
 // 바다 건너의 일: 떠나고, 갈대를 베어 길을 내고, 함께 돌아와요
 function trip(s, G, T, F0) {
   if (T && T.out && F0 && !(G && (G.sail || G.at || G.cut))) { const b = tendSoon(s, F0); if (b) return b; }
-  if (T) return wait(T.party && T.phase === 'load' ? '먹을 것과 마실 것을 싣고 있어요' : T.phase === 'feast' ? '갑판에서 나눠 먹어요' : T.phase === 'load' ? (s.seaDay('market') ? '배에 짐을 싣고 있어요' : '아침이 되면 장터로 떠나요') : T.phase === 'angle' ? '먼바다에서 낚시해요' : T.phase === 'deal' ? '장터에서 바꾸고 있어요' : T.phase === 'board' ? '배에 타고 있어요' : T.to === 'home' ? '집으로 가고 있어요' : `${S.toward(T.to)} 가고 있어요`, '마을 사람들은 하던 일을 계속해요', s.ship());
+  if (T) return wait(T.party && T.phase === 'load' ? '도시락을 싣고 있어요' : T.phase === 'picnic' ? '갈대섬에서 도시락을 먹어요' : T.party && T.phase === 'sail' && T.to === 'sea' ? '배로 섬을 한 바퀴 돌아요' : T.phase === 'feast' ? '갑판에서 나눠 먹어요' : T.phase === 'load' ? (s.seaDay('market') ? '배에 짐을 싣고 있어요' : '아침이 되면 장터로 떠나요') : T.phase === 'angle' ? '먼바다에서 낚시해요' : T.phase === 'deal' ? '장터에서 바꾸고 있어요' : T.phase === 'board' ? '배에 타고 있어요' : T.to === 'home' ? '집으로 가고 있어요' : `${S.toward(T.to)} 가고 있어요`, T.party ? '모두 함께 탔어요' : '마을 사람들은 하던 일을 계속해요', s.ship());
   if (s.wish && (G && G.sail === 'market')) return wait('뱃놀이를 기다려요', '한낮에 다 같이 떠나요');
   const go = (to, what) => { const why = s.canSail(to); return why ? wait('떠날 때를 기다려요', why) : { type: 'sail', to, o: s.ship(), what, why: `할 일: ${G.title}` }; };
   const f = s.ship(); if (!f) return null; if (f.at === 'home' && s.canUnload() && (G.sail || G.cut || G.at)) return wait('싣고 온 짐을 내리고 있어요', '다 내리면 떠나요', f);

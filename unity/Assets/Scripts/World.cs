@@ -63,6 +63,7 @@ public class World
             case "bunk": X.Stars(p + Vector3.up * 1.6f, 34); F.Cheer(p, 2); break; case "forged": X.Stars(p + Vector3.up * 1.2f, 34); F.Cheer(p, 2); break; case "bite": X.Splash(new Vector3(p.x + (id % 2 == 0 ? -1.1f : 1.1f), Land.SEA, p.z + (id % 2 == 0 ? 1.1f : -1.1f)), 12); break; case "netset": case "netup": X.Splash(new Vector3(p.x, Land.SEA, p.z), 18); if (type == "netup") F.Cheer(p, 1.6f); break; case "hatch": case "brood": case "milked": case "brushed": case "kid": case "shorn": X.Stars(p + Vector3.up * .7f, 14); break; case "lug": X.Chips(p + Vector3.up * .3f, 5, a[2] == "stone" ? 1 : 0); break; case "cooked": X.Steam(p + Vector3.up * .8f, 6); break; case "role": X.Stars(p + Vector3.up * 3.5f, 22); break; case "razed": X.Poof(p, 26, 1); X.Chips(p + Vector3.up * .6f, 18, 0); break;
             case "dealt": p.y = Land.SEA; X.Stars(p + Vector3.up, 26); F.Cheer(p); break; case "landed": p.y = Land.SEA; X.Stars(p + Vector3.up, what == "home" ? 40 : 18); F.Cheer(p, 2.2f); X.Splash(p, 14); break; case "feast": p.y = Land.SEA; X.Stars(p + Vector3.up * 1.6f, 34); break; case "refit": X.Poof(new Vector3(p.x, Land.SEA + .2f, p.z), 12, .9f); break;
             case "joined": X.Stars(p + Vector3.up * .9f, 34); F.Cheer(p, 2.6f); break; case "goal": F.Cheer(null, 1.3f); break; case "gain": if (t != null) t.up = .22f; break; case "stoke": X.Chips(p + Vector3.up * .3f, 5, 0); break; case "fed": X.Leaves(p, 4, .4f, false); break;
+            case "pass": F.Cheer(p, 4.5f); break; case "treat": X.Stars(land.Spot(Link.F[513], Link.F[514]) + Vector3.up * .6f, 14); F.Cheer(p, 1.2f); break;
             case "placed": X.Poof(p, 4, .4f); break; case "sip": { var w = t != null && t.kin.Length > 0 ? R(0, t.kin[0]) * Vector3.forward * .6f : Vector3.zero; X.Splash(p + w + Vector3.up * .05f, 4); break; } case "haylaid": X.Chips(p + Vector3.up * .5f, 8, 0); break; case "flockin": case "dogcome": X.Stars(p + Vector3.up * .8f, 30); F.Cheer(p, 2); break; case "clipped": X.Poof(p + Vector3.up * .3f, 8, .4f); break; case "chicks": case "fowlfree": X.Stars(p + Vector3.up * .8f, 30); break; case "foundegg": case "basket": X.Stars(p + Vector3.up * .7f, 14); break; case "melt": X.Splash(p + Vector3.up * .4f, 16); break; case "cast": X.Splash(new Vector3(p.x, Land.SEA, p.z), 12); break;
         }
     }
@@ -130,6 +131,7 @@ public class World
             case "wreck": Models.Get("wreck").Draw(M(at, R(0, -20)), P); F.Wave(t.a + 1, at + new Vector3(-.15f, .12f, -.05f), 135, false, t.id); break;
             case "lost1": case "lost2": case "lost3": F.Wave(t.a + 1, at, 135, false, t.id); break;
             case "coop": case "pen": Herd(t, at, P, dt * live, now, dark); break;
+            case "picnic": Models.Get("picnic" + Mathf.Clamp(t.a, 0, 3)).Draw(m, P); break;
             default: Models.Get(t.kind).Draw(m, P); break;
         }
     }

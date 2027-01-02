@@ -1337,4 +1337,34 @@ def icons():
     st = Pic(16, 16, 8, 8); st.put(['................', '..y..Y..y..Y....', '.yYy.yY.Yy.yY...', '..yYy.yYy.Yy....', '...yYyYyYyY.....', '...kyYyYyYk.....', '....krrrrk......', '....krRRrk......', '...kyYyYyYk.....', '..kyYyYyYyYk....', '..kYyYyYyYyk....', '.kyYoYyYoYyYk...', '.kkykkykykkyk...', '................', '................', '................'], 1, 1, {'k': '#6a4a1e', 'y': '#e9c86e', 'Y': '#f7e4a0', 'o': '#b4843a', 'r': '#b4553c', 'R': '#d97a5c'})
     return [axe, pk, cu, w, egg, milk, ju, pan, hoe, homi, beer, gr, gj, nail, flour, cheese, meat, wool, rug, we, lv, st]
 save('tools', icons())
+# ---------- 뱃놀이: 돗자리와 도시락, 갈매기, 돌고래 ----------
+def picnic(f):                                                  # f: 먹은 정도 0~3
+    p = Pic(58, 40, 29, 24)
+    for y in range(40):
+        for x in range(58):
+            a, b = (x + .5 - 29) / 27, (y + .5 - 24) / 13.5
+            if abs(a) + abs(b) > 1: continue
+            u, v = (a + b + 1) / 2, (b - a + 1) / 2; edge = min(u, v, 1 - u, 1 - v) < .07; k = (int(u * 7) + int(v * 7)) % 2
+            p.set(x, y, '#fffaf0' if edge else '#e2573f' if k else '#f7e3d0')
+    p.outline('#8c3a30')
+    bk = Pic(58, 40, 29, 24); bk.put(['....kkkkkk....', '...kd....dk...', '..kd......dk..', '.kkkkkkkkkkkk.', 'kLlLlLlLlLlLlk', 'kdLdLdLdLdLdLk', 'kLdLdLdLdLdLdk', 'kdLdLdLdLdLdLk', '.kddddddddddk.', '..kkkkkkkkkk..'], 21, 6, {'k': '#5a3a1e', 'L': '#d8a765', 'l': '#f0cf94', 'd': '#a8713f'}); p.merge(bk)
+    def plate(x, y): p.put(['..wwwwwww..', '.wwWWWWWww.', 'wwWWWWWWWww', '.wwwwwwwww.', '..sssssss..'], x, y, {'w': '#ffffff', 'W': '#eee6dc', 's': '#b7a79c'})
+    plate(9, 19); plate(38, 19); plate(24, 25)
+    br = ['.ooo.', 'oyYyo', 'oOOOo', '.ooo.']; C = {'o': '#9a5c2c', 'y': '#e9ad62', 'Y': '#f9dca0', 'O': '#d08f4c'}
+    for q, (x, y) in enumerate([(9, 17), (15, 18), (12, 15)]):
+        if q < 3 - f: p.put(br, x, y, C)
+    ch = ['..yy..', '.yYYyy', 'yyyyyo', 'oooooo']; D = {'y': '#f0c95a', 'Y': '#fdeaa2', 'o': '#c9973a'}
+    for q, (x, y) in enumerate([(39, 17), (44, 18), (42, 15)]):
+        if q < 3 - f: p.put(ch, x, y, D)
+    if f < 3: p.put(['..ooooo..o', '.oBBBBBooo', 'obBkBBBBoo', '.obbbbbo.o', '..ooooo...'] if f < 2 else ['.........o', '.ok.w.w.oo', 'okwwwwwwoo', '.ok.w.w..o', '..........'], 24, 23, {'o': '#8a5230', 'B': '#d89a5a', 'b': '#f0c890', 'k': '#3a2418', 'w': '#efe6d8'})
+    for x, y in ((22, 20), (35, 23), (31, 18)): p.put(['kkkk.', 'kyyko', 'kyykk', 'kkkk.'], x, y, {'k': '#8a5a34', 'y': '#ffb24a', 'o': '#8a5a34'})
+    return p
+save('picnic', [picnic(f) for f in range(4)])
+def gull(f):
+    p = Pic(17, 11, 8, 6); C = {'w': '#ffffff', 'g': '#aab6c4', 'k': '#3a4250', 'y': '#f0a63a'}
+    p.put([['k...............k', '.gw...........wg.', '..wgw.......wgw..', '...wwwwwwwwwww...', '......wwwww.y....', '.......www.......'], ['.................', '......wwwww.y....', '...wwwwwwwwwww...', '..wgw..www..wgw..', '.gw...........wg.', 'k...............k']][f], 0, 1 if f == 0 else 3, C); return p
+save('gull', [gull(0), gull(1)])
+def dolphin():
+    p = Pic(30, 18, 15, 9); p.put(['.............oo...............', '............oBo...............', '.........oooBBoooo............', '......oobBBBBBBBBBoo..........', '....oobBBBBBBBBBBBBBoo........', '..oobBBBBBBBBBBBBBkBBBoo......', '.obBBBBBwwwwwwwwwBBBBBBboooo..', 'oBBBBowwwwwwwwwwwwwwwwwwBBBbo.', 'oBBoo.oooowwwwwwwwwwwwwoooooo.', 'oBBBo.....ooBooooooooooo......', '.oBBo......oBBo...............', '..ooo.......ooo...............'], 0, 2, {'o': '#35556f', 'B': '#5c7f9f', 'b': '#8fb0c8', 'w': '#e6f0f6', 'k': '#1d2733'}); return p
+save('dolphin', [dolphin()])
 json.dump(META, open(os.path.join(OUT, 'meta.json'), 'w'), indent=1); print({k: (v['w'], v['h'], v['n']) for k, v in META.items()})

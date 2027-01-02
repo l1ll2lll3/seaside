@@ -15,7 +15,7 @@ const EVE = () => root.EVENING || require('../../new/src/evening.js');
 const INS = () => root.INSIDE || require('../../new/src/inside.js');
 class Feed {
   constructor() { this.out = []; this.reset(null); }
-  reset(sim) { this.sim = sim; this.seen = new Map(); this.turn = 0; this.was = new Map(); this.shipWas = new Map(); this.out.length = 0; this.out.push('C'); if (sim) { this.land(); this.sync(true); } }
+  reset(sim) { this.sim = sim; this.seen = new Map(); this.turn = 0; this.was = new Map(); this.shipWas = new Map(); this.wasMat = ''; this.out.length = 0; this.out.push('C'); if (sim) { this.land(); this.sync(true); } }
   land() { const s = this.sim, L = [], Z = []; for (let i = 0; i < N; i++) { let a = '', b = ''; for (let j = 0; j < N; j++) { const g = s.map[i][j]; a += g === SEA.TILL || g === SEA.DIRT ? SEA.GRASS : g; b += { forest: 1, hill: 2, meadow: 3 }[s.zone(i, j)] || 0; } L.push(a); Z.push(b); } this.out.push(`M|${N}|${L.join('')}|${Z.join('')}`); }
   line(o) {
     const s = this.sim, B = BUILD[o.kind], G = GATHER[o.kind], hp = B && !o.done ? Math.round(o.hp / B.beats * 100) : 0; let a = 0, b = 0, c = 0;
@@ -93,12 +93,13 @@ class Feed {
     P.forEach((p, n) => {
       const q = HEAD + n * STRIDE, T = p.st === 'aboard' ? s.tripOf(p) : null, f = T && s.shipOf(T), [i, j] = f ? this.shipAt(f, acc) : mix(this.was.get(p.id), p), J = p.st === 'work' && p.job, beat = p.beat || .6; let st = 0, ph = 0, ti = -1, tj = -1, c = p.carry;
       if (p.st === 'aboard') st = 12; else if (p.moving) st = 1; else if (J) { st = WHAT[J.what] || 8; if (st === 6 && J.o.kind === 'field') st = 7; ph = (p.t + acc - STEP) / beat; if (ph < 0) ph = Math.max(0, 1 + ph); ph = Math.min(ph, .999); ti = J.o.i + (J.o.w - 1) / 2; tj = J.o.j + (J.o.w - 1) / 2; }
-      else if (p.st === 'eat') st = 10; else if (p.st === 'sleep') st = 11;
+      else if (p.st === 'eat' || p.st === 'picnic') st = 10; else if (p.st === 'sleep') st = 11;
       const sx = p.dir, sy = p.front ? 1 : -1;
       F[q] = p.id; F[q + 1] = p.look; F[q + 2] = i; F[q + 3] = j; F[q + 4] = p.inside ? 0 : 1; F[q + 5] = st; F[q + 6] = ph; F[q + 7] = ti; F[q + 8] = tj; F[q + 9] = c ? CARRY[c.k === 'food' ? c.s || 'food' : c.k] || 1 : 0; F[q + 10] = c ? c.n : 0; F[q + 11] = p.hungry ? 1 : p.cold ? 2 : 0; F[q + 12] = J && J.what === 'angle' ? (p.beats % 5 === 4 ? 5 : 0) : p.beats || 0; F[q + 13] = s.speed(p);
-      F[q + 19] = now === 'winter' || now === 'autumn' ? (p.scarf ? 1 : 0) + (p.sweater ? 2 : 0) + (p.hat ? 4 : 0) : 0; F[q + 14] = p.st === 'aboard' ? Math.max(0, T ? T.crew.indexOf(p.id) : 0) : J && J.what === 'reap' && s.got.homi ? -2 : -1; F[q + 15] = (sx + sy) / 2; F[q + 16] = (sy - sx) / 2; F[q + 17] = p.st === 'aboard' ? (T && T.phase === 'angle' ? 1 : 0) : p.st === 'home' || p.st === 'eat' ? 1 : 0; if (p.st === 'aboard') { F[q + 18] = f ? fleet.indexOf(f) : 0; F[q + 12] = T && T.phase === 'angle' ? Math.floor(T.t / 4) % T.crew.length : 0; if (T && T.phase === 'angle') F[q + 6] = T.t % 4 / 4; }
+      F[q + 19] = now === 'winter' || now === 'autumn' ? (p.scarf ? 1 : 0) + (p.sweater ? 2 : 0) + (p.hat ? 4 : 0) : 0; F[q + 14] = p.st === 'aboard' ? Math.max(0, T ? T.crew.indexOf(p.id) : 0) : J && J.what === 'reap' && s.got.homi ? -2 : -1; F[q + 15] = (sx + sy) / 2; F[q + 16] = (sy - sx) / 2; F[q + 17] = p.st === 'aboard' ? (T && T.phase === 'angle' ? 1 : 0) : p.st === 'home' || p.st === 'eat' || p.st === 'picnic' ? 1 : 0; if (p.st === 'aboard') { F[q + 18] = f ? fleet.indexOf(f) : 0; F[q + 12] = T && T.phase === 'angle' ? Math.floor(T.t / 4) % T.crew.length : 0; if (T && T.phase === 'angle') F[q + 6] = T.t % 4 / 4; }
     });
     const c = s.cat; this.cat(F, c && !c.inn ? { x: c.i, y: c.j, dir: c.dir, st: c.path.length ? 'walk' : c.st, run: c.then === 'hunt' } : null); { const L = s.ratSpots(); for (let n = 0; n < 4; n++) { const q = 490 + n * 5, r = L[n]; F[q] = r ? 1 : 0; if (r) { F[q + 1] = r.i; F[q + 2] = r.j; F[q + 3] = Math.atan2(r.dir[0], -r.dir[1]) * 180 / Math.PI; F[q + 4] = r.go ? 1 : 0; } } }
+    { const T = s.trip, a = T && T.party && T.phase === 'picnic' && T.laid ? T.ate ? Math.min(3, Math.floor(T.t / 6.5)) : 0 : -1, t = a < 0 ? '' : `O|-9|picnic|${T.mat[0]}|${T.mat[1]}|1|3|0|0|${a}|0|0|`; if (t !== (this.wasMat || '')) { this.out.push(t || 'X|-9|0'); this.wasMat = t; } }
     this.lea(F); F[28] = 0; if (v.room && v.room.inside) this.inside(F, v.room); else if (v.room) this.indoors(F, v.room, v); if (!v.room || !v.room.inside) this.wasIn = ''; this.sync(false); return F;
   }
 }
