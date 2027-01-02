@@ -19,11 +19,18 @@ const S = {
   crow: (v, r) => [[520, 700, .16, 0], [700, 720, .13, .19], [760, 980, .2, .34], [980, 560, .62, .55]].forEach(([a, b, l, w]) => tone(a * r, l, .075 * v, 'sawtooth', b * r, w)), sip: (v, r) => [0, .16, .3].forEach(w => tone(900 * r, .05, .06 * v, 'sine', 1500 * r, w)),
   gull: (v, r) => [0, .24, .46].forEach(w => tone(1250 * r, .2, .05 * v, 'sawtooth', 760 * r, w)),
   woof: (v, r) => [0, .17].forEach(w => { tone(330 * r, .1, .12 * v, 'sawtooth', 190 * r, w); tone(520 * r, .07, .06 * v, 'triangle', 260 * r, w); }), meow: (v, r) => { tone(560 * r, .16, .09 * v, 'triangle', 900 * r); tone(900 * r, .3, .09 * v, 'triangle', 480 * r, .15); }, purr: () => { for (let k = 0; k < 14; k++) tone(92 + k % 2 * 14, .07, .12, 'triangle', 70, k * .075); },
+  skip: (v, r) => { thud(1900 * r, .05, .3 * v, 1.4); tone(880 * r, .07, .07 * v, 'sine', 1320 * r); }, flip: (v, r) => { thud(700 * r, .16, .35 * v, .7); thud(5200 * r, .34, .2 * v, .5); }, drip: (v, r) => tone(1100 * r, .07, .05 * v, 'sine', 1900 * r),
+  flute: (v, r) => { const L = [[587, 659, 784], [784, 659, 587], [659, 784, 880], [587, 494, 587]][Math.floor(Math.random() * 4)]; L.forEach((f, k) => { tone(f, .62, .05 * v, 'sine', f * 1.004, k * .42); tone(f * 2, .4, .009 * v, 'sine', f * 2, k * .42); }); },
   sail: () => [392, 523, 587, 784].forEach((f, k) => tone(f, .55, .11, 'triangle', f, k * .2)),
   end: () => [392, 523, 659, 784, 1047].forEach((f, k) => tone(f, .7, .16, 'triangle', f, k * .16)), night: () => [440, 349, 294].forEach((f, k) => tone(f, .7, .09, 'sine', f, k * .24)), dawn: () => [392, 494, 587].forEach((f, k) => tone(f, .5, .09, 'sine', f, k * .16)),
 };
+// 비: 지붕과 풀잎에 내리는 고른 소리. 세기에 따라 천천히 커지고 작아져요
+let wet = null, wetAt = -1; function rain(v) {
+  if (!AC || AC.state !== 'running' || !wet && v <= 0) return; if (!wet) { wet = AC.createGain(); wet.gain.value = 0; wet.connect(out); for (const [type, f, a] of [['highpass', 2600, .16], ['bandpass', 760, .30]]) { const s = AC.createBufferSource(), b = AC.createBiquadFilter(), g = AC.createGain(); s.buffer = buf(3.3); s.loop = true; b.type = type; b.frequency.value = f; b.Q.value = .5; g.gain.value = a; s.connect(b); b.connect(g); g.connect(wet); s.start(); } }
+  if (Math.abs(v - wetAt) > .02) { wetAt = v; wet.gain.setTargetAtTime(v * .5, AC.currentTime, .9); } if (v > .3 && Math.random() < .05) play('drip', .4 + Math.random() * .5);
+}
 function play(k, v = 1) { if (!AC || !on || AC.state !== 'running') return; const n = performance.now(); if (n - (last[k] || 0) < 55) return; last[k] = n; S[k](v, .93 + Math.random() * .14); }
 function near(k, x, y) { const V = APP.view; if (!V) return; const [px, py] = V.toScreen(x, y), d = Math.hypot(px - innerWidth / 2, py - innerHeight / 2) / Math.max(innerWidth, innerHeight); const v = SEA.clamp(1.15 - d * 1.5, 0, 1); if (v > .05) play(k, v * .7); }
 document.addEventListener('visibilitychange', () => { if (AC) document.hidden ? AC.suspend() : AC.resume(); });   // 다른 창을 보는 동안은 조용히
-window.SOUND = { wake, play, near, ctx: () => AC, out: () => out, isOn: () => on, toggle() { on = !on; localStorage.setItem('seaside-new-sound', on ? 'on' : 'off'); wake(); if (out) out.gain.value = on ? .5 : 0; return on; } };
+window.SOUND = { wake, play, near, rain, ctx: () => AC, out: () => out, isOn: () => on, toggle() { on = !on; localStorage.setItem('seaside-new-sound', on ? 'on' : 'off'); wake(); if (out) out.gain.value = on ? .5 : 0; return on; } };
 })();

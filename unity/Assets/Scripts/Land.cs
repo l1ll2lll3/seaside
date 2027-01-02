@@ -33,6 +33,7 @@ public class Land
     }
     public float H(float i, float j) { float x = Mathf.Clamp((i + .5f) * Q, 0, S - 1.01f), y = Mathf.Clamp((j + .5f) * Q, 0, S - 1.01f); int a = (int)x, b = (int)y; float u = x - a, v = y - b; return Mathf.Lerp(Mathf.Lerp(height[a * S + b], height[(a + 1) * S + b], u), Mathf.Lerp(height[a * S + b + 1], height[(a + 1) * S + b + 1], u), v); }
     public Vector3 Spot(float i, float j) => new(i, H(i, j), -j);
+    public bool Green(int i, int j) => At(i, j) is 1 or 2;
     public bool Dry(float i, float j) => !Wet(At(Mathf.RoundToInt(i), Mathf.RoundToInt(j)));
 
     static readonly Color SandHi = Kit.Hex("fae6b4"), SandLo = Kit.Hex("ecd193"), SandWet = Kit.Hex("c9a468"), Bed = Kit.Hex("b9b07a"), Bank = Kit.Hex("7d5a38"), G0 = Kit.Hex("86bb5e"), G1 = Kit.Hex("6ba552"), F0 = Kit.Hex("629a55"), F1 = Kit.Hex("4a8049"), H0 = Kit.Hex("a9ba70"), H1 = Kit.Hex("8ea661");

@@ -25,10 +25,10 @@ function wave(ctx, bus, t, song, n) {           // 한 물결. 다음 물결과 
   const [low, top] = song.chord[n % song.chord.length], L = song.wave; low.forEach((m, k) => swell(ctx, bus, t + k * .5, L * 1.28, m, k ? .055 : .085));
   let at = 2 + Math.random() * 3; for (let k = 0; k < song.notes; k++) { if (Math.random() < .2) { at += 3; continue; } const pool = top.filter(m => m !== was); was = pool[Math.floor(Math.random() * pool.length)]; key(ctx, bus, t + at, was, .07 + Math.random() * .025); at += L / (song.notes + .6) + Math.random() * 1.800; }
 }
-let level = localStorage.getItem(KEY); if (!(level in LEVEL)) level = 'low'; let on = level !== 'off', gain = null, bus = null, song = null, n = 0, next = 0;
-function begin(c) { if (gain) { const old = gain; old.gain.cancelScheduledValues(c.currentTime); old.gain.setTargetAtTime(0, c.currentTime, .3); setTimeout(() => old.disconnect(), 2500); } gain = c.createGain(); gain.gain.setValueAtTime(0, c.currentTime); gain.gain.linearRampToValueAtTime(LEVEL[level], c.currentTime + 4); gain.connect(SOUND.out()); bus = rig(c, gain); song = null; n = 0; next = c.currentTime + .3; }     // 켤 때는 앞의 소리와 겹치지 않게 새로, 천천히 커져요
+let level = localStorage.getItem(KEY); if (!(level in LEVEL)) level = 'low'; let on = level !== 'off', gain = null, bus = null, song = null, n = 0, next = 0, soft = false;       // soft: 비 오는 날에는 빗소리가 들리게 줄여요
+function begin(c) { soft = false; if (gain) { const old = gain; old.gain.cancelScheduledValues(c.currentTime); old.gain.setTargetAtTime(0, c.currentTime, .3); setTimeout(() => old.disconnect(), 2500); } gain = c.createGain(); gain.gain.setValueAtTime(0, c.currentTime); gain.gain.linearRampToValueAtTime(LEVEL[level], c.currentTime + 4); gain.connect(SOUND.out()); bus = rig(c, gain); song = null; n = 0; next = c.currentTime + .3; }     // 켤 때는 앞의 소리와 겹치지 않게 새로, 천천히 커져요
 function tick() {
-  const c = SOUND.ctx(); if (!c || c.state !== 'running' || !on) return; if (!gain) begin(c); if (next < c.currentTime) next = c.currentTime + .1;
+  const c = SOUND.ctx(); if (!c || c.state !== 'running' || !on) return; if (!gain) begin(c); const low = !!(APP.sim && APP.sim.rain() > .3); if (low !== soft) { soft = low; gain.gain.cancelScheduledValues(c.currentTime); gain.gain.setTargetAtTime(LEVEL[level] * (low ? .4 : 1), c.currentTime, 2); } if (next < c.currentTime) next = c.currentTime + .1;
   while (next < c.currentTime + 1) { const want = APP.view && APP.view.dark > .4 ? NIGHT : DAY; if (song !== want) { song = want; n = 0; } wave(c, bus, next, song, n++); next += song.wave; }
 }
 setInterval(tick, 250);
