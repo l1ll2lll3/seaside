@@ -629,6 +629,7 @@ def dishes():                                                  # 상에 오르�
         (['...........', '..w....w...', '.cCc.cCcw..', '.CcCcCcCk..', 'kpcCcCcCcpk', 'kppppppppPk', '.kPPPPPPPk.', '..kkkkkkk..', '...........'], {'c': '#e39a44', 'C': '#b0662a', 'w': '#fff6e6'})]; out = []
     R.append(R.pop(9)); R.append(R.pop(9))        # 9 치킨, 10 치즈, 11 염소구이: 옛 번호는 그대로
     R.append((['....w...w..', '..w..r.r.p.', '.kkrRrRrpk.', 'kLcyRrRpPpk', 'kcLgyoygpbk', 'kbBbBbBbBbk', '.kBbBbBbBk.', '..kkkkkkk..', '...........'], {'r': '#e2603a', 'R': '#ff9a68', 'o': '#e8964a', 'y': '#ffc878', 'g': '#5f963c', 'w': '#fff6e6', 'L': '#fff0d8', 'c': '#a87c62', 'p': '#c06a7c', 'P': '#f4b4bc'}))        # 12 해물탕
+    R.append((['...........', '...........', '..yyyyyyy..', '.yGYgYrYgy.', 'kyYgYGYgYyk', 'koyyGyyyrok', '.kooooooPk.', '..kkkkkkk..', '...........'], {'y': '#eebb58', 'Y': '#ffe09a', 'o': '#b97a2c', 'g': '#5fa84c', 'G': '#3f8a3a', 'r': '#ef7a4c'}))        # 13 파전
     for rows, q in R: p = Pic(11, 9, 5, 6); p.put(rows, 0, 0, {**K, **q}); out.append(p)
     return out
 save('dish', dishes())

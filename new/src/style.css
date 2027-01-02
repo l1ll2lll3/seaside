@@ -11,7 +11,7 @@ body[data-tool=hand] #game canvas { cursor: grab } body:not([data-tool=hand]) #g
 .art { display: inline-block; image-rendering: pixelated; background-repeat: no-repeat; flex: none; vertical-align: middle }
 .art.soft { image-rendering: auto }
 header { position: fixed; z-index: 3; top: max(10px, env(safe-area-inset-top)); left: 10px; right: 10px; display: flex; gap: 8px; align-items: stretch; pointer-events: none } header > * { pointer-events: auto; min-height: 40px }
-#clock { padding: 4px 10px 6px; min-width: 104px } #clock b { font: 400 18px/1.2 'Do Hyeon', sans-serif; margin-right: 6px } #clock span { font-size: 12px; color: var(--soft) } #clock div { height: 5px; background: var(--paper2); margin-top: 3px } #clock i { display: block; height: 100%; background: var(--sun) }
+#clock { padding: 4px 10px 6px; min-width: 104px } #clock b { font: 400 18px/1.2 'Do Hyeon', sans-serif; margin-right: 6px } #clock { flex: none; white-space: nowrap } #speed, #autoBtn, #menuBtn { flex: none } #res { min-width: 0; overflow: hidden } #clock span { font-size: 12px; color: var(--soft) } #clock div { height: 5px; background: var(--paper2); margin-top: 3px } #clock i { display: block; height: 100%; background: var(--sun) }
 #res { display: flex; align-items: center; gap: 12px; padding: 0 12px 0 8px } #res div { display: flex; align-items: center; gap: 4px } #res b { font: 400 20px/1 'Do Hyeon', sans-serif; min-width: 20px; font-variant-numeric: tabular-nums } #res .full b { color: var(--red) } #res .up b { animation: up .35s }
 @keyframes up { 40% { transform: scale(1.35) } }
 #speed { display: flex; margin-left: auto; overflow: hidden } #speed button { width: 38px; text-align: center; font-size: 11px; letter-spacing: -2px } #speed button.on { background: var(--sun) }
@@ -54,6 +54,7 @@ footer { position: fixed; z-index: 3; left: 10px; right: 10px; bottom: max(10px,
 @media (max-height: 460px) { #goal p { display: none } #tools button { height: 48px } #tools .art, #tools svg { zoom: .75 } }
 @media (prefers-reduced-motion: reduce) { .label.call, #tools button.want { animation: none } #tools button.want:not(.on) { background: #ffdf8f } }
 @media (min-width: 861px) { #tray { max-width: calc(100% - 330px) } }
+@media (max-width: 860px) { #res [data-k=egg], #res [data-k=milk], #res [data-k=juice], #res #power { display: none } }
 @media (max-width: 1100px) { #res [data-k=copper], #res [data-k=wheat], #res [data-k=grill], #res [data-k=bread] { display: none } }
 /* 오두막 안 */
 #room { position: fixed; inset: 0; z-index: 2 } #roomcv { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated } #roomfade { position: fixed; inset: 0; z-index: 6; background: #120d16; opacity: 0; pointer-events: none; transition: opacity .3s } #roomfade.on { opacity: 1 }

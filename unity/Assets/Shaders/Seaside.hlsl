@@ -14,6 +14,7 @@ TEXTURE2D(_Noise); SAMPLER(sampler_Noise);
 TEXTURE2D(_Worn); SAMPLER(sampler_Worn);     // r 물건이 차지한 칸, g 사람이 다녀서 닳은 길
 
 // 계산이 깨진 점(NaN)이나 지나치게 밝은 점은 번짐 효과가 하얀 섬광으로 키워요. 그 전에 걸러요
+float4 _Dry;        // 원두막 지붕: 화면의 자리 xy, 크기 z, 앉아 있나 w
 float4 _Wet;        // x 비의 세기: 빛깔이 가라앉고 푸르스름한 물안개가 껴요
 float3 calm(float3 o) { o = o.r + o.g + o.b > -1000. ? clamp(o, 0, 5) : float3(.16, .18, .12); float m = dot(o, float3(.3, .55, .15)); return lerp(o, lerp(o, m * float3(.86, 1, 1.14), .42) * .86 + float3(.018, .026, .034) * _Wet.y, _Wet.x); }
 float3 dirOf(float3 n) { float q = dot(n, n); return q > 1e-12 ? n * rsqrt(q) : float3(0, 1, 0); }

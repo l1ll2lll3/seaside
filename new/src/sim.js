@@ -720,6 +720,7 @@ class Sim {
   seaDay(to) { return !this.night && this.hour >= 6 && this.hour < (to === 'market' ? 15 : to === 'sea' ? 14.5 : 16.5); }          // 장터는 그날 돌아와야 해서 일찍 떠나요
   crewFor(to, k) { if (to === 'reed' && this.manyHands(k)) { const L = this.people.filter(p => this.isle(p) === 'home' && p.st !== 'aboard' && !(this.angling && this.angling.crew.includes(p.id))); return L.slice(0, clamp(L.length - 1, 2, 4)); } if (to === 'sea') { const busy = this.trip ? this.trip.crew : [], L = this.offDuty().filter(p => !busy.includes(p.id)); return L.length > 1 ? L : this.people.filter(p => this.isle(p) === 'home' && p.st !== 'aboard' && !busy.includes(p.id)).slice(0, 2); } const out = this.angling ? this.angling.crew : [], here = this.people.filter(p => this.isle(p) !== to && !out.includes(p.id)); if (to === 'home') return here; const two = here.filter(p => p.name === '나' || p.name === '바우'); return two.length > 1 ? two : here.slice(0, 2); }
   canSail(to) {
+    if (to !== 'home' && this.rainKind() === 'storm' && this.rain() > .05) return '태풍이 불어요. 바다가 잔잔해지면 떠나요';
     const sea = to === 'sea', f = sea ? this.fisher() : this.ship(), n = f && BUILD[f.kind].name; if (!f) return '뗏목이 있어야 해요'; if (to !== 'home' && this.season() === 'winter' && !(to === 'reed' && this.still())) return '겨울 바다는 거칠어서 못 떠나요. 봄에 떠나요'; const T = this.trips().find(T => this.shipOf(T) === f);
     if (T) return T.party ? '모두 뱃놀이를 나가요' : T.out ? `${n}${n === '나룻배' ? '가' : '이'} 낚시하러 나갔어요. 곧 돌아와요` : '벌써 떠나는 중이에요'; if (this.trip && this.trip.party) return '모두 뱃놀이를 나가요'; if (to === 'market' && f.at !== 'home') return '배가 우리 섬에 돌아와야 짐을 실어요'; if (sea && f.at !== 'home') return `${n}${n === '나룻배' ? '가' : '이'} 우리 섬에 있어야 해요`; if (f.at === to) return `${n}${n === '나룻배' ? '는' : '은'} 지금 ${ISLES[to]}에 있어요`;
     if (!this.seaDay(to) && !(to === 'market' && !this.night)) return '밤바다는 위험해요. 해가 있을 때 떠나요'; if (to !== 'home' && (this.people.length < 2 || this.crewFor(to).length < 2)) return this.people.length < 2 ? '혼자서는 노를 저을 수 없어요' : '배를 탈 사람이 둘은 있어야 해요'; return '';
@@ -1133,6 +1134,8 @@ for (const k in PASTURE) Object.defineProperty(Sim.prototype, k, { value: PASTUR
 const open = (s, k) => BUILD[k].hide ? false : BUILD[k].when ? s.season() === BUILD[k].when : BUILD[k].needs ? !!s.got[BUILD[k].needs] : GOALS.findIndex(g => g.id === BUILD[k].opens) <= s.goal;
 // ---------- 쉬는 날: 비 오는 날의 늦잠과 파전, 여름 낮잠, 그리고 저마다 좋아하는 일. 먹을 것과 잘 곳이 있으면 나머지는 하고 싶은 걸 해요 ----------
 const SHORE = { crab: { max: 3, every: 24, gap: 6, salt: 0 }, clam: { max: 3, every: 30, gap: 4, salt: 31 }, octo: { max: 1, every: 80, gap: 6, salt: 67 } };      // every: 다음 것이 나올 때까지(초)
+// 비의 종류: k 빗발, gale 바람, bolt 번개가 치는 사이(초). 장대비와 태풍에는 밖에 못 나가 집 안에서 쉬어요
+const RAINS = { mist: { name: '이슬비', say: '이슬비 내리는', k: .2, gale: 0 }, rain: { name: '비', say: '비 오는', k: .48, gale: .08 }, pour: { name: '장대비', say: '장대비 쏟아지는', k: .82, gale: .3, bolt: 17 }, storm: { name: '태풍', say: '태풍 부는', k: 1, gale: 1, bolt: 9 } };
 const HOBBY = { sky: { name: '누워서 하늘 보기', sec: 20 }, shell: { name: '조개껍데기 줍기', sec: 18 }, carve: { name: '나무 깎기', sec: 20 }, flute: { name: '풀피리 불기', sec: 20 }, skip: { name: '물수제비 뜨기', sec: 20 } }, LOVES = { '나': 'sky', '순이': 'shell', '바우': 'carve', '꽃님': 'flute', '돌쇠': 'skip' };
 const PAN = 9, JEON = { pans: 2, eat: 2 * PAN, end: 2 * PAN + 24 }, PUNCH = { eat: 2, end: 15 }, PLACES = [[1, 0], [0, 1], [0, 0], [2, 0], [0, 2], [2, 1]];        // PAN: 파전 한 장을 부치는 초, PLACES: 원두막에서 앉는 자리
 const REST = {
@@ -1141,7 +1144,13 @@ const REST = {
   // 비는 첫 겨울을 난 뒤부터, 겨울이 아닌 계절마다 하루. 뱃놀이 날과 양털 깎는 날은 비켜 가요
   wet(day = this.day) { if (!this.wintered() || !this.year0 || day < this.year0) return false; const y = (day - this.year0) % (SLEN * 4), q = Math.floor(y / SLEN), first = day - y % SLEN; if (q === 1) return false; const a = Math.floor(h3(this.seed % 97, first, 6) * SLEN); for (let n = 0; n < SLEN; n++) { const k = (a + n) % SLEN; if ((first + k) % 4 === 0 || k === 0) continue; return y % SLEN === k; } return false; },
   rain() { const h = this.hour; return h < 6 ? this.wet(this.day + 1) ? clamp((h - 4) / 2, 0, 1) : 0 : this.wet() ? clamp(1 - (h - 16.6), 0, 1) : 0; },        // 빗발의 세기 0~1. 새벽에 내리기 시작해 저녁 무렵 개요
-  cloud() { const h = this.hour, on = this.wet(this.day + 1); return Math.max(this.rain(), h < 6 ? on ? .6 : 0 : on && h > 15 ? Math.min(.6, (h - 15) / 4) : 0); },
+  // 그날의 비: 이슬비와 보통 비가 흔하고, 장대비는 가끔, 태풍은 여름과 가을에만 드물게 와요
+  rainKind(day = this.hour < 6 ? this.day + 1 : this.day) { if (!this.wet(day)) return ''; const q = Math.floor(((day - this.year0) % (SLEN * 4)) / SLEN), r = h3(this.seed % 89, day, 11); return q === 2 ? r < .5 ? 'mist' : r < .88 ? 'rain' : 'pour' : r < .18 ? 'storm' : r < .44 ? 'pour' : r < .74 ? 'rain' : 'mist'; },
+  pour() { const K = RAINS[this.rainKind()]; return K ? this.rain() * K.k * (K.gale > .2 ? .9 + .1 * Math.sin(this.t * .7) * Math.sin(this.t * .23) : 1) : 0; },        // 눈에 보이는 빗발 0~1
+  gale() { const K = RAINS[this.rainKind()]; return K ? this.rain() * K.gale * (.8 + .2 * Math.sin(this.t * .9) * Math.sin(this.t * .31)) : 0; },
+  rough() { return ['pour', 'storm'].includes(this.rainKind()); },
+  nook() { return this.resting() && this.rough() ? null : this.arbor(); },        // 쉬러 갈 원두막. 비가 세면 집으로 가요
+  cloud() { const h = this.hour, on = this.wet(this.day + 1), of = d => ({ mist: .5, rain: .7, pour: .95, storm: 1.15 })[this.rainKind(d)] || 0; return Math.max(this.rain() * of(), h < 6 ? on ? .6 * of(this.day + 1) : 0 : on && h > 15 ? Math.min(.7, (h - 15) / 4) * of(this.day + 1) : 0); },
   bow() { return this.wet() && this.hour > 16.9 && this.hour < 19 ? clamp(Math.min(this.hour - 16.9, 19 - this.hour) * 2, 0, 1) : 0; },        // 비 갠 저녁의 무지개
   resting() { return !this.night && this.hour < 17.4 && this.wet(); },
   siesta() { return !this.night && this.hour >= 13 && this.hour < 15.4 && this.wintered() && this.season() === 'summer' && !this.wet() && !this.trip && !this.wish && !!this.arbor() && this.easy(); },
@@ -1149,34 +1158,34 @@ const REST = {
   lull(p) { return this.isle(p) !== 'home' ? '' : this.resting() ? 'rain' : this.siesta() ? 'hot' : ''; },
   duty(p, [o, what]) { return o.id === p.want || o.rush === this.day && (!!o.mark || !!BUILD[o.kind] && !o.done) || ['find', 'grab-treat', 'pack', 'fetch'].includes(what) || this.hour < 10.4 && ['grab-feed', 'collect', 'take'].includes(what); },        // 쉬는 날에도 하는 일: 짐승 밥 주기와, 그날 콕 집어 맡긴 일
   lounge(p, why) {
-    const a = this.arbor(), F = this.flood(Math.round(p.i), Math.round(p.j)); p.door = 0; if (!a) { const h = this.house(); if (why !== 'rain' || !h || !this.goIn(p, h, F)) return false; p.st = 'lounge'; p.t = 0; p.mat = 0; return true; }
+    const a = this.nook(), F = this.flood(Math.round(p.i), Math.round(p.j)); p.door = 0; if (!a) { const h = this.house(); if (why !== 'rain' || !h || !this.goIn(p, h, F)) return false; p.st = 'lounge'; p.t = 0; p.mat = 0; return true; }
     const S = PLACES[this.people.indexOf(p) % PLACES.length], to = [a.i + S[0], a.j + S[1]]; if (Math.round(p.i) === to[0] && Math.round(p.j) === to[1]) p.path = [to]; else { let b = null, bd = 1e8; for (const [i, j] of this.sides(a)) { if (i < 0 || j < 0 || i >= N || j >= N || this.blocked(i, j)) continue; const d = F.D[i * N + j] + Math.hypot(i - to[0], j - to[1]) * 30; if (d < bd) { bd = d; b = [i, j]; } } if (!b) return false; p.path = [...this.pathTo(F, ...b), to]; p.squeeze = true; }
     p.st = 'lounge'; p.t = 0; p.mat = a.id; return true;
   },
   stepLounge(p, dt) {
-    const a = p.mat && this.arbor(); if (p.door && !p.inside) p.inside = true; if (a) { this.face(p, a.i + 1, a.j + 1); p.front = true; } p.wait -= dt; if (p.wait > 0) return; p.wait = .8 + this.R() * .4;
-    const up = () => { p.inside = false; p.door = 0; p.mat = 0; this.free(p); }; if (!this.lull(p) || p.mat && !a || !p.mat && this.arbor() || p.want || this.jobsFor(p).some(j => this.duty(p, j))) up();
+    const a = p.mat && this.nook(); if (p.door && !p.inside) p.inside = true; if (a) { this.face(p, a.i + 1, a.j + 1); p.front = true; } p.wait -= dt; if (p.wait > 0) return; p.wait = .8 + this.R() * .4;
+    const up = () => { p.inside = false; p.door = 0; p.mat = 0; this.free(p); }; if (!this.lull(p) || p.mat && !a || !p.mat && this.nook() || p.want || this.jobsFor(p).some(j => this.duty(p, j))) up();
   },
   // 앉아 있는 모습: cook 부치기, drink 마시기, toast 건배, eat 먹기, nap 낮잠, look 비 구경
   ease(p) {
     const q = this.treat, a = q && q.day === this.day && q.t >= 0, k = this.people.indexOf(p); if (a) { const L = q.kind === 'jeon' ? JEON : PUNCH; if (q.t < L.eat) return k === q.cook ? 'cook' : 'look'; if (q.t < L.eat + 2.6 && q.sip) return 'toast'; if (q.t < L.end) return (Math.floor(q.t / 2.3) + k) % 3 === 0 && q.sip ? 'drink' : 'eat'; }
     return this.siesta() ? 'nap' : this.hour > 15 && k % 2 ? 'nap' : 'look';
   },
-  lounging(p) { if (p.moving) return p.mat ? '원두막으로 가요' : '비 피해 들어가요'; if (!p.mat) return '집에서 비 구경'; const q = this.treat || {}; return { cook: q.kind === 'jeon' ? '파전 부치기' : '화채 담기', drink: q.sip ? `${DISH[q.sip]} 한 모금` : '', toast: '다 같이 건배', eat: q.kind === 'jeon' ? '파전 먹기' : q.kind === 'punch' ? '열매 화채 먹기' : '새참 먹기', nap: '원두막에서 낮잠', look: this.resting() ? '비 구경' : '그늘에서 쉬기' }[this.ease(p)]; },
+  lounging(p) { if (p.moving) return p.mat ? '원두막으로 가요' : '비 피해 들어가요'; const q = this.treat || {}; if (!p.mat && !(q.home && q.day === this.day && q.t >= 0)) return this.rough() ? '집에서 빗소리 듣기' : '집에서 비 구경'; return { cook: q.kind === 'jeon' ? '파전 부치기' : '화채 담기', drink: q.sip ? `${DISH[q.sip]} 한 모금` : '', toast: '다 같이 건배', eat: q.kind === 'jeon' ? '파전 먹기' : q.kind === 'punch' ? '열매 화채 먹기' : '새참 먹기', nap: '원두막에서 낮잠', look: this.resting() ? '비 구경' : '그늘에서 쉬기' }[this.ease(p)]; },
   // 상에 올릴 것을 정해요. 밀가루가 없으면 있는 것으로 먹어요
   plan3(kind) {
     const n = this.people.length, L = this.pantry(), need = [], add = (k, m, s) => need.push({ k, n: m, ...(s ? { s } : {}) }), sip = kind === 'punch' ? '' : ['mak', 'beer', 'gjuice', 'juice'].find(k => (this.res[k] || 0) >= n) || ''; let sea = '';
     if (kind === 'jeon' && this.res.flour < 4) kind = 'snack'; if (kind === 'jeon') { add('flour', 4); if (this.res.crab >= 5) { add('crab', 2); sea = 'crab'; } else if (this.res.clam >= 5) { add('clam', 2); sea = 'clam'; } else if (L.fish >= 4) { add('food', 2, 'fish'); sea = 'fish'; } if (this.res.egg >= 2) add('egg', 2); } else { const s = L.berry >= n ? 'berry' : L.carrot >= n ? 'carrot' : ''; if (!s || this.res.food < n * 4) return null; if (kind === 'punch' && s !== 'berry') kind = 'snack'; add('food', n, s); } if (sip) add(sip, n);
     return { day: this.day, kind, need, sip, sea, t: -1, wait: 0, cook: Math.max(0, this.people.findIndex(p => p.name === '순이')) };
   },
-  serveNext() { const q = this.treat; return q && q.day === this.day && q.t === -1 && this.arbor() && !this.night ? q.need.find(x => !x.by) || null : null; },
+  serveNext() { const q = this.treat; return q && q.day === this.day && q.t === -1 && !q.home && this.arbor() && !this.night ? q.need.find(x => !x.by) || null : null; },
   fetchTreat(p) { const x = this.serveNext(), ok = x && (x.s ? this.pantry()[x.s] : this.res[x.k] || 0) >= x.n; if (x) x.by = p.id; if (ok) { this.res[x.k] -= x.n; if (x.s) this.larder[x.s] -= x.n; p.carry = { k: x.k, n: x.n, r: 'treat', to: 'stove', ...(x.s ? { s: x.s } : {}) }; } else if (x) x.in = true; this.free(p); p.wait = .05; },
   serve(p, o) { const c = p.carry, x = c && this.treat && this.treat.need.find(x => x.k === c.k && !x.in); p.carry = null; if (x) { x.in = true; this.ev('serve', { p, o, k: c.k }); } this.free(p); p.wait = .05; },
   stepRest(dt) {
-    const a = this.arbor(), h = this.hour, rain = this.resting(), hot = this.siesta(); if (this.wasWet !== undefined && this.wasWet !== (this.rain() > .5)) this.ev(this.wasWet ? 'clear' : 'rain'); this.wasWet = this.rain() > .5;
+    const home = this.resting() && this.rough(), a = home ? this.house() : this.arbor(), h = this.hour, rain = this.resting(), hot = this.siesta(), K = RAINS[this.rainKind()]; if (K && K.bolt && this.rain() > .6 && (this.boltT = (this.boltT === undefined ? 4 : this.boltT) - dt) <= 0) { const r = h3(this.day, Math.floor(this.t), 5); this.boltT = K.bolt * (.6 + r * .9); this.ev('bolt', { k: h3(this.day, Math.floor(this.t), 9), far: h3(this.day, Math.floor(this.t), 13) }); } if (this.wasWet !== undefined && this.wasWet !== (this.rain() > .5)) this.ev(this.wasWet ? 'clear' : 'rain'); this.wasWet = this.rain() > .5;
     if (!this.night && h > 16 && h < 18.5 && this.gray !== this.day && this.wet(this.day + 1)) { this.gray = this.day; this.ev('gray'); }
-    if (!this.night && a && (rain && h > 10.2 && h < 14 || hot && h < 14.2) && (!this.treat || this.treat.day !== this.day) && this.people.filter(p => p.st === 'lounge' && !p.moving).length > 1) { this.treat = this.plan3(rain ? 'jeon' : 'punch') || { day: this.day, kind: 'none', need: [], t: -2 }; this.wake(); }
-    const q = this.treat; if (q && q.day === this.day && a) {
+    if (!this.night && a && (rain && h > 10.2 && h < 14 || hot && h < 14.2) && (!this.treat || this.treat.day !== this.day) && this.people.filter(p => p.st === 'lounge' && !p.moving).length > 1) { this.treat = this.plan3(rain ? 'jeon' : 'punch') || { day: this.day, kind: 'none', need: [], t: -2 }; if (home) { const q = this.treat; q.home = true; for (const x of q.need) { x.in = true; x.by = -1; this.res[x.k] -= x.n; if (x.s) this.larder[x.s] -= x.n; } } this.wake(); }        // 집 안에는 부엌이 있어서 바로 차려요
+    const q = this.treat; if (q && q.day === this.day && a && !!q.home === home) {
       if (q.t === -1) { q.wait += dt; const on = this.people.filter(p => p.st === 'lounge' && !p.moving).length; if (q.need.every(x => x.in) && (on === this.people.length || q.wait > 14) && on > 1 || q.wait > 40) { q.t = 0; this.ev('treat3', { o: a, kind: q.kind }); } }
       else if (q.t >= 0) { const L = q.kind === 'jeon' ? JEON : PUNCH, was = q.t; q.t += dt; const hit = (x, k) => { if (was < x && q.t >= x) this.ev('jeon', { o: a, k }); }; if (q.kind === 'jeon') for (let n = 0; n < JEON.pans; n++) { hit(n * PAN + .4, 'pour'); hit(n * PAN + 5, 'flip'); hit((n + 1) * PAN - .5, 'plate'); } hit(L.eat + .8, 'toast'); if (was < L.end && q.t >= L.end) { q.t = -2; for (const p of this.people) p.fed = true; if (q.kind === 'jeon') this.stat.jeon = (this.stat.jeon || 0) + 1; this.ev('treated', { o: a }); } if (this.night) q.t = -2; }
     }
@@ -1206,6 +1215,6 @@ const REST = {
   stepPlay(p) { if (p.hit3 === 0) { p.hit3 = 1; p.t = 0; } if (p.see) this.face(p, ...p.see); else p.front = true; if (p.t > HOBBY[p.hob].sec || this.hour > 18.6) return this.free(p); const n = Math.floor(p.t / 2.6) + 1; if (n > p.hit3) { p.hit3 = n; this.ev('hob', { p, k: p.hob, see: p.see }); } },
 };
 for (const k in REST) Object.defineProperty(Sim.prototype, k, { value: REST[k], writable: true, configurable: true });
-root.SEA = { Sim, SHORE, HOBBY, JEON, PUNCH, PAN, ISLE_AT: FAR, toolOf, givesOf, open, isleAt, ISLES, CHAPTERS, HOME, REED, BROOK, N, GATHER, BUILD, FOLK, GOALS, PREF, WATER, GRASS, FLOWER, SAND, DIRT, TILL, GROW, EAT, LUG, BUNKS, SHIP, isShip, PUSH, GEAR, SMITH, RECIPE, STEPS, BAKE, CASKS, NIGHTS, FLOCK, FOWL, EWES, LEA, FERRY, FLEECE, DISH, HERD, HABIT, HABITS, KIN, CROP, toward: to => to === 'sea' ? '먼바다로' : ISLES[to] + '으로', growOf, isPlot, TROUGH, SELL, BUY, ONCE, VALUE, LOAD, FAR, SEASON, SLEN, DAY_SEC, NIGHT_SEC, clamp };
+root.SEA = { Sim, SHORE, RAINS, HOBBY, JEON, PUNCH, PAN, ISLE_AT: FAR, toolOf, givesOf, open, isleAt, ISLES, CHAPTERS, HOME, REED, BROOK, N, GATHER, BUILD, FOLK, GOALS, PREF, WATER, GRASS, FLOWER, SAND, DIRT, TILL, GROW, EAT, LUG, BUNKS, SHIP, isShip, PUSH, GEAR, SMITH, RECIPE, STEPS, BAKE, CASKS, NIGHTS, FLOCK, FOWL, EWES, LEA, FERRY, FLEECE, DISH, HERD, HABIT, HABITS, KIN, CROP, toward: to => to === 'sea' ? '먼바다로' : ISLES[to] + '으로', growOf, isPlot, TROUGH, SELL, BUY, ONCE, VALUE, LOAD, FAR, SEASON, SLEN, DAY_SEC, NIGHT_SEC, clamp };
 if (typeof module !== 'undefined') module.exports = root.SEA;
 })(typeof window !== 'undefined' ? window : globalThis);

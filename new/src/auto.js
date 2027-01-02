@@ -51,7 +51,7 @@ function build(s, F, kind, count, why, at) {        // 놓고, 모자란 재료�
 function plan(s) {
   let a;
   if (s.night) return wait('밤이라 쉬고 있어요', '아침이 되면 이어서 해요');
-  if (s.resting() && !s.trip && s.people.every(p => s.isle(p) === 'home') && !(GOALS[s.goal] || {}).find) return wait('비 오는 날이라 쉬어요', s.arbor() ? '원두막에 둘러앉아 빗소리를 들어요' : '날이 개면 이어서 해요', s.arbor());
+  if (s.resting() && !s.trip && s.people.every(p => s.isle(p) === 'home') && !(GOALS[s.goal] || {}).find) return wait('비 오는 날이라 쉬어요', s.rough() ? '비가 세서 모두 집 안에 있어요' : s.arbor() ? '원두막에 둘러앉아 빗소리를 들어요' : '날이 개면 이어서 해요', s.nook() || s.house());
   const me = s.people.find(p => p.st !== 'aboard' && s.isle(p) === 'home'), G = GOALS[s.goal], T = s.trip, F = me ? reachMap(s, me) : null; if (T || G && (G.sail || G.cut || G.at)) { const a = trip(s, G, T, F); if (a && (a.type !== 'wait' || !me)) return a; const b = me && !(T && T.phase === 'board') ? chores(s, F) : null; if (b && a) b.quiet = a; return b || a || wait('마을을 돌보고 있어요', '다음 일을 기다려요'); }
   if (!me) return wait('바다를 건너고 있어요', '마을 사람들은 하던 일을 계속해요');
   const eat = s.people.length * S.EAT, short = eat + 2 - s.res.food; if (s.goal > 2 && short > 0) { const g = gather(s, F, 'food', short, `저녁에 먹을거리 ${eat}개가 필요해요`); if (g) return g; }

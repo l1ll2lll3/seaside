@@ -145,10 +145,13 @@ public class World
         }
     }
     // 원두막: 마루와 기둥, 그 위의 상, 지붕. 사람이 앉으면 지붕이 옅어져서 안이 보여요
+    static float Frac(float x) => x - Mathf.Floor(x);
     void Arbor(Thing t, Vector3 at, Matrix4x4 m, Vector4 P, float dt, float now, float dark, bool site)
     {
         Models.Get("arbor").Draw(m, P); if (site) { Models.Get("arbortop").Draw(m, P); return; } bool sit = false; foreach (var p in F.spots) if (Mathf.Abs(p.x - at.x) < 1.5f && Mathf.Abs(p.z - at.z) < 1.5f) sit = true; if (sit) { table = at; tableAt = now; }
         t.fade = Mathf.MoveTowards(t.fade, sit ? 0 : Hides(t, 2.7f) ? .45f : 1, dt * 1.6f); if (t.fade > .03f) Models.Get("arbortop").Draw(m, new Vector4(P.x, P.y, P.z, t.fade));
+        float wet = Link.F[Link.REST + 9]; if (sit && wet > .03f && t.fade < .97f)        // 비 올 때는 지붕의 뒤쪽 절반이 남아, 앞만 잘라 낸 것처럼 안이 보여요. 처마 끝에서는 낙숫물이 떨어져요
+        { Models.Get("arborback").Draw(m, new Vector4(P.x, P.y, P.z, 1 - t.fade)); for (int k = 0; k < 10 + wet * 16; k++) { float f = Frac(now * (1.3f + k % 3 * .12f) + k * .37f), e = -1.5f + 3f * Frac(k * .618f); var c = k % 2 == 0 ? new Vector3(e, 0, -1.62f) : new Vector3(1.62f, 0, e); Models.Get("speck").Draw(Matrix4x4.TRS(at + c + Vector3.up * (1.8f * (1 - f * f)), Quaternion.identity, new Vector3(.8f, 3.2f, .8f)), Model.Whole, new Vector4(.86f, .95f, 1, .1f)); } }
         var G = Link.F; int r = Link.REST, kind = (int)G[r]; if (kind == 0) return; float T = G[r + 1], pan = G[r + 3], eat = G[r + 5], gone = G[r + 6]; int pans = (int)G[r + 4], sip = (int)G[r + 2]; var o = at + Vector3.up * .31f; void D(string k, Vector3 p, Quaternion? q = null, Vector3? z = null, Vector4? c = null) => Models.Get(k).Draw(Matrix4x4.TRS(p, q ?? Quaternion.identity, z ?? Vector3.one), Model.Whole, c ?? Model.White);
         if (kind == 1)
         {
@@ -161,7 +164,7 @@ public class World
         else { D("tray", o); if (T >= 0 && gone < .92f) D("food4", o + Vector3.up * .035f, null, Vector3.one * (1.6f - gone * .6f)); }
         if (sip >= 0) { bool pour = T >= eat - 2.4f && T < eat; var k = o + new Vector3(-.22f, pour ? .26f : 0, -.66f); if (pour) { k.x += Mathf.Sin(now * 2.6f) * .18f; D("kettle", k, R(0, 20, -38)); var lip = k + new Vector3(.25f, -.04f, -.06f); for (int z = 0; z < 5; z++) D("flake", lip + Vector3.down * (Mathf.Repeat(now * 3 + z * .2f, 1) * .2f), null, new Vector3(1, 2.4f, 1), Room.Drink[Mathf.Clamp(sip, 0, 6)]); D("sabal", lip + Vector3.down * .24f); } else D("kettle", k, R(0, 20)); }
     }
-    Vector3 table; float tableAt = -9; bool Front(Thing t) { if (Time.time - tableAt > .3f || t.kind is not ("tree" or "pine" or "bigpine")) return false; float dx = table.x - t.at.x, dz = table.z - t.at.z, a = (dx + dz) * .707f, b = (-dx + dz) * .707f, len = (t.kind == "bigpine" ? 4 : 2.4f) / Mathf.Tan(Link.F[4] * Mathf.Deg2Rad); return Mathf.Abs(a) < 2.3f && b > .5f && b < len + 1.6f; }      // 둘러앉은 상을 가리는 나무는 잠깐 숨어요
+    public bool Sheltered => Time.time - tableAt < .3f; public Vector3 Nook => table; Vector3 table; float tableAt = -9; bool Front(Thing t) { if (Time.time - tableAt > .3f || t.kind is not ("tree" or "pine" or "bigpine")) return false; float dx = table.x - t.at.x, dz = table.z - t.at.z, a = (dx + dz) * .707f, b = (-dx + dz) * .707f, len = (t.kind == "bigpine" ? 4 : 2.4f) / Mathf.Tan(Link.F[4] * Mathf.Deg2Rad); return Mathf.Abs(a) < 2.3f && b > .5f && b < len + 1.6f; }      // 둘러앉은 상을 가리는 나무는 잠깐 숨어요
     // 뒤에 사람이 있으면 비쳐 보여요
     bool Hides(Thing t, float tall) { if (F.spots.Count == 0) return false; float h = t.kind switch { "cote" => 3.2f, "bigpine" => 4, "mill" => 5, _ => 2.4f }, wide = t.kind switch { "tree" => .75f, "pine" => .55f, "bigpine" => .8f, "mill" => .9f, "cote" => 3, "coop" or "pen" => .8f, _ => 1.15f }, len = h / Mathf.Tan(Link.F[4] * Mathf.Deg2Rad); foreach (var p in F.spots) { float dx = p.x - t.at.x, dz = p.z - t.at.z, a = (dx + dz) * .707f, b = (-dx + dz) * .707f; if (Mathf.Abs(a) < wide && b > t.w * .3f && b < len) return true; } return false; }
 
