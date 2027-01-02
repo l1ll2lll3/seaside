@@ -3,8 +3,8 @@
 'use strict';
 const { BUILD, GATHER, FOLK, WATER } = SEA, { toW, toT } = VIEW, SQ = Math.SQRT2, FOV = 26, rad = Math.PI / 180;
 // 물건의 키와 반지름(칸). 누를 때와 이름표 자리에 써요. 유니티의 모형과 맞춰 두었어요
-const TALL = { tree: 2.5, pine: 2.5, bigpine: 4.2, rock: .8, copper: .85, pebble: .35, rubble: .6, bush: .8, reed: 1.5, hut: 2.9, forge: 2.9, oven: 2.2, brewery: 2.9, dairy: 2.9, loom: 2.9, ranch: 1.9, fold: 1.7, goat: .8, fowl: .5, nest: .25, well: 1.9, hay: 1, lily: .1, store: 2.7, mill: 5.6, fire: .9, lamp: 1.6, dock: .25, net: .8, yard: .7, cave: 2.4, stall: 2.5, wreck: 1.3, lost1: 1.3, lost2: 1.3, lost3: 1.3, snowman: 1.5, coop: 2, pen: 2, bridge: .2, raft: 2.6, boat: .8, yacht: 3.4, fence: .7 };
-const WIDE = { tree: .85, pine: .7, bigpine: .95, rock: .55, copper: .55, pebble: .35, rubble: .5, bush: .55, reed: .45, hut: 1.2, forge: 1.2, oven: 1.15, brewery: 1.2, dairy: 1.2, loom: 1.2, ranch: 1.7, fold: 1.15, goat: .45, fowl: .3, nest: .3, well: .5, hay: .55, lily: .4, store: 1.2, mill: 1.05, fire: .5, lamp: .25, cave: 1.4, stall: 1.2, wreck: 1, lost1: .4, lost2: .4, lost3: .4, snowman: .45, coop: 1.7, pen: 1.7, raft: .8, boat: 1, yacht: 1.3, net: .6, dock: .55, bridge: .55, fence: .5, yard: .6 };
+const TALL = { tree: 2.5, pine: 2.5, bigpine: 4.2, rock: .8, copper: .85, pebble: .35, rubble: .6, bush: .8, reed: 1.5, hut: 2.9, forge: 2.9, oven: 2.2, brewery: 2.9, dairy: 2.9, loom: 2.9, ranch: 1.9, cote: 3.5, fold: 1.7, goat: .8, fowl: .5, nest: .25, well: 1.9, hay: 1, lily: .1, store: 2.7, mill: 5.6, fire: .9, lamp: 1.6, dock: .25, net: .8, yard: .7, cave: 2.4, stall: 2.5, wreck: 1.3, lost1: 1.3, lost2: 1.3, lost3: 1.3, snowman: 1.5, coop: 2, pen: 2, bridge: .2, raft: 2.6, boat: .8, yacht: 3.4, fence: .7 };
+const WIDE = { tree: .85, pine: .7, bigpine: .95, rock: .55, copper: .55, pebble: .35, rubble: .5, bush: .55, reed: .45, hut: 1.2, forge: 1.2, oven: 1.15, brewery: 1.2, dairy: 1.2, loom: 1.2, ranch: 1.7, cote: 3, fold: 1.15, goat: .45, fowl: .3, nest: .3, well: .5, hay: .55, lily: .4, store: 1.2, mill: 1.05, fire: .5, lamp: .25, cave: 1.4, stall: 1.2, wreck: 1, lost1: .4, lost2: .4, lost3: .4, snowman: .45, coop: 1.7, pen: 1.7, raft: .8, boat: 1, yacht: 1.3, net: .6, dock: .55, bridge: .55, fence: .5, yard: .6 };
 const FLAT = new Set(['field', 'stump', 'bed', 'bridge', 'dock', 'yard']);
 
 class Pen {                                      // view.js가 덧그리던 네모와 마름모: 유니티 화면 위의 얇은 종이에 그려요
@@ -65,6 +65,7 @@ class Island3D extends VIEW.Island {
     if (test === 'exact') return best; return best && test(best) ? best : near;
   }
   personAt(px, py) { let b = null, bd = 1e9; for (const s of this.ppl.values()) { const p = s.p; if (p.inside) continue; const [x, y, k, d] = this.see(p.i, p.j), y1 = this.see(p.i, p.j, 1.25)[1]; if (Math.abs(px - x) < Math.max(12, k * .36) && py < y + 6 && py > y1 - 4 && d < bd) { bd = d; b = p; } } return b; }
+  leaAt(px, py) { const s = this.sim, hit = e => { const [x, y, k] = this.see(e.x, e.y, .35); return Math.hypot(px - x, py - y) / Math.max(15, k * .45); }, d = s.dog; if (d && hit(d) < 1.15) return d; let b = null, bd = 1; for (const e of s.ewes || []) { if (e.m === 'in') continue; const l = hit(e); if (l < bd) { bd = l; b = e; } } return b; }
   targets(D) {
     const sim = this.sim, ok = this.tool === 'erase' ? o => sim.canErase(o) : o => sim.canMark(o, this.tool) && !o.mark;
     if (D.far < 8) { const hit = this.objAtScreen(D.x, D.y, 'exact'), o = hit && ok(hit) ? hit : this.objAtScreen(D.x, D.y, ok); return o ? [o] : []; }
@@ -92,6 +93,7 @@ class Island3D extends VIEW.Island {
     else if (e.type === 'cast') { const T = e.T; if (!T.out || T.hand || T.party) this.chase(T); S.play('sail'); }
     else if (e.type === 'landed') { const [x, y] = at(e.f), mine = this.follow === true || this.follow === e.T; if (!e.out || mine) this.lead(x, y); if (mine) this.follow = false; S.play('join'); }
     else if (e.type === 'joined') { this.addPerson(e.p); S.play('join'); } else if (e.type === 'goal') S.play('goal'); else if (e.type === 'marked') S.play('mark');
+    { const d = this.sim.dog; if (d && ['herding', 'woof', 'greet', 'stray', 'dogcome'].includes(e.type)) S.near('woof', ...toW(d.x, d.y)); else if (e.type === 'flockin' || e.type === 'lambs') S.play('join'); else if (e.type === 'letout') S.near('baa', ...toW(...this.sim.doorway())); else if (e.type === 'clipped') S.near('get', ...toW(e.p.i, e.p.j)); }
     APP.ui.onEvent(e);
   }
 

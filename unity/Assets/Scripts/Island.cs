@@ -4,7 +4,7 @@ using UnityEngine;
 public class Island : MonoBehaviour
 {
     public Camera cam; public Light sun; public Material lit, mark, sea; public Shader puff;      // 재질을 파일로 두어야 묶어 그리는 셰이더가 웹 판에 들어가요
-    Material litM, seaM; Land land; World world; Folk folk; Fx fx; Sky sky; Room room; readonly Pets pets = new(); string mapWas; Matrix4x4[] one = { Matrix4x4.identity }; MaterialPropertyBlock block;
+    Material litM, seaM; Land land; World world; Folk folk; Fx fx; Sky sky; Room room; readonly Pets pets = new(); readonly Lea lea = new(); string mapWas; Matrix4x4[] one = { Matrix4x4.identity }; MaterialPropertyBlock block;
 
     void Start()
     {
@@ -25,7 +25,7 @@ public class Island : MonoBehaviour
     {
         Read(Link.Tick(Time.unscaledDeltaTime * 1000)); if (world == null || Link.F[0] < .5f) return; float dt = Mathf.Min(.1f, Time.deltaTime);
         if (Room.On) { folk.Draw(dt, land); pets.Draw(dt, land); room.Draw(dt); sky.Draw(dt, world, room); Model.Flush(); return; }        // 오두막 안을 볼 때는 섬을 그리지 않아요
-        folk.Draw(dt, land); pets.Draw(dt, land); world.Draw(dt, sky.Eye, sky.Reach); fx.Life(dt, sky.Eye, sky.Reach, folk.spots, world); land.Tick(dt * Mathf.Max(0, Link.F[13])); sky.Draw(dt, world);
+        folk.Draw(dt, land); pets.Draw(dt, land); lea.Draw(dt, land, fx, sky.Eye, sky.Reach); world.Draw(dt, sky.Eye, sky.Reach); fx.Life(dt, sky.Eye, sky.Reach, folk.spots, world); land.Tick(dt * Mathf.Max(0, Link.F[13])); sky.Draw(dt, world);
         var rp = new RenderParams(litM) { matProps = block, receiveShadows = true, shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off }; foreach (var m in land.ground) { rp.worldBounds = m.bounds; Graphics.RenderMeshInstanced(rp, m, 0, one); } foreach (var m in land.grass) { rp.worldBounds = m.bounds; Graphics.RenderMeshInstanced(rp, m, 0, one); }
         Graphics.RenderMesh(new RenderParams(seaM) { worldBounds = land.sea.bounds, receiveShadows = true }, land.sea, 0, Matrix4x4.identity); Model.Flush();
     }

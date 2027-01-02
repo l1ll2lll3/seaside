@@ -8,7 +8,7 @@ using UnityEngine;
 // 편집기에서는 node로 같은 규칙을 돌려서 플레이 단추만 눌러도 마을이 저절로 살아 움직여요
 public static class Link
 {
-    public const int LEN = 512; public static readonly float[] F = new float[LEN];
+    public const int LEN = 1340; public static readonly float[] F = new float[LEN];
 #if UNITY_WEBGL && !UNITY_EDITOR
     [DllImport("__Internal")] static extern void SeasideTick(float[] f, int n, float ms);
     [DllImport("__Internal")] static extern string SeasideTake();
