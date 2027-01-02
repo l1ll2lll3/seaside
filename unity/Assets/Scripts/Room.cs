@@ -8,7 +8,7 @@ using static Kit;
 public class Room
 {
     public static bool On => Link.F[28] > .5f; static readonly Vector3 O = new(200, 0, -200); public readonly List<(Vector3 at, float r, Vector3 col)> lamps = new(); readonly Fx X; readonly List<(int k, Vector3 at, float left)> dish = new(); readonly List<(int k, Vector3 at, float egg)> plate = new(); public static readonly Vector4[] Drink = { new(.66f, .86f, .92f, 0), new(1, 1, 1, 0), new(1, .56f, .16f, 0), new(1, .74f, .2f, 0), new(.52f, .14f, .32f, 0), new(.56f, .32f, .78f, 0) };
-    public Room(Fx x) { X = x; }
+    public readonly Inside ins; public Room(Fx x) { X = x; ins = new Inside(this, x); }
     static Quaternion R(float x, float y = 0, float z = 0) => Quaternion.Euler(x, y, z); static Vector3 V(float x, float y, float z) => new(x, y, z);
     static Vector3 At(float x, float y, float h) => O + new Vector3(x, h, -y);
     static void D(string k, Vector3 p, Quaternion? r = null, Vector3? s = null, Vector4? tint = null) => Models.Get(k).Draw(Matrix4x4.TRS(p, r ?? Quaternion.identity, s ?? Vector3.one), Model.Whole, tint ?? Model.White);
@@ -19,9 +19,9 @@ public class Room
     }
     public void Draw(float dt)
     {
+        if (Link.F[28] > 1.5f) { ins.Draw(dt); return; }
         var F = Link.F; float now = Time.time, fire = F[31], lamp = F[32], dark = F[33]; int bunks = (int)F[29]; lamps.Clear(); D("room", O); D("roomlogs", O); D("hearth", O); D("cupboard", O); D("rug", At(4.5f, 4.05f, .012f)); D("table", At(4.5f, 3.7f, 0)); D("bench", At(4.5f, 2.62f, 0)); D("bench", At(4.5f, 4.85f, 0)); D("stool", At(2.3f, 3.7f, 0)); D("stool", At(6.7f, 3.7f, 0));
-        // 창밖
-        var sky = Vector4.Lerp(new Vector4(.55f, .95f, 1.25f, .10f), new Vector4(.06f, .12f, .34f, 0), dark); D("pane", At(5.45f, -.16f, 1.55f), null, V(1.5f, 1.1f, 1), sky); bool snow = F[10] == 1; for (int k = 0; k < 14; k++) { float u = Frac(k * .618f), v = Frac(k * .377f); if (snow) { float y = 1.05f + Frac(v - now * (.12f + u * .1f)) * 1.0f; D("flake", At(4.85f + u * 1.2f + Mathf.Sin(now + k) * .03f, -.13f, y), null, Vector3.one * 1.3f, new Vector4(1, 1, 1, .5f)); } else if (dark > .5f) D("flake", At(4.85f + u * 1.2f, -.13f, 1.1f + v * .9f), null, Vector3.one * (.5f + .3f * Mathf.Sin(now * 1.5f + k * 2)), new Vector4(1, 1, 1, .8f)); }
+        View(now, dark);
         float[] by = { 1.25f, 3.4f, 5.55f }; for (int k = 0; k < bunks && k < 3; k++) D("bunk", At(.55f, by[k], 0)); if (F[30] >= 0 && bunks < 3) for (int k = 0; k < (F[30] > .5f ? 4 : 1); k++) D("log", At(.6f + k % 2 * .2f, by[bunks] + (k >> 1) * .08f, .09f + (k >> 1) * .15f), R(0, 90));
         // 화덕의 불: 잦아들면 불씨만 남아요
         var f = At(3.35f, .42f, .24f); D("firewood", f); if (fire > .45f) for (int k = 0; k < 3; k++) { float w = 1 + Mathf.Sin(now * (9 + k * 3) + k) * .12f, s = .62f * fire; D("flame" + k, f + Vector3.up * .03f, R(Mathf.Sin(now * 5 + k) * 5, now * (40 + k * 30), 0), V((1.35f - k * .33f) * s, (1.0f - k * .24f) * w * s, (1.35f - k * .33f) * s)); } else for (int k = 0; k < 6; k++) D("ember", f + V(Mathf.Cos(k * 2.4f) * .14f, .05f + k % 2 * .04f, Mathf.Sin(k * 2.4f) * .1f), null, Vector3.one * (.8f + .3f * Mathf.Sin(now * 2 + k * 1.7f)));
@@ -30,6 +30,11 @@ public class Room
         Pan(now, dt); int drink = Mathf.Clamp((int)F[38], 0, 5);
         foreach (var q in dish) { bool any = q.left > .12f; D(any ? q.k == 1 || q.k == 2 ? "breadbin" : "plate" : "plate", q.at); if (!any) continue; float s = .62f + .38f * q.left; D("food" + q.k, q.at + Vector3.up * .035f, R(0, q.k * 50), V(s, s, s)); if (q.left > .5f && Random.value < dt * 1.3f) X.Wisp(q.at + Vector3.up * .12f); }
         foreach (var q in plate) { D("plate", q.at, null, Vector3.one * .92f); if (q.egg > .03f) { float s = Mathf.Lerp(.55f, 1, q.egg); D("crisp", q.at + Vector3.up * .034f, R(0, q.k * 70), V(s, 1, s) * .62f); D("white", q.at + Vector3.up * .038f, R(0, q.k * 70), V(s, 1, s) * .62f); if (q.egg > .3f) D("yolk", q.at + V(.01f, .05f, 0), null, Vector3.one * .62f); } bool has = false; for (int k = 0; k < (int)F[23]; k++) if ((int)F[40 + k * 20 + 17] == -1 - q.k) has = true; if (!has) { var m = q.at + V(.2f, 0, .04f); D("mug", m); D("drink", m + Vector3.up * .135f, null, null, Drink[drink]); if (drink == 3) D("foam", m + Vector3.up * .14f); } }
+    }
+    // 창밖: 하늘과 별, 눈
+    public static void View(float now, float dark)
+    {
+        var F = Link.F; var sky = Vector4.Lerp(new Vector4(.55f, .95f, 1.25f, .10f), new Vector4(.06f, .12f, .34f, 0), dark); D("pane", At(5.45f, -.16f, 1.55f), null, V(1.5f, 1.1f, 1), sky); bool snow = F[10] == 1; for (int k = 0; k < 14; k++) { float u = Frac(k * .618f), v = Frac(k * .377f); if (snow) { float y = 1.05f + Frac(v - now * (.12f + u * .1f)) * 1.0f; D("flake", At(4.85f + u * 1.2f + Mathf.Sin(now + k) * .03f, -.13f, y), null, Vector3.one * 1.3f, new Vector4(1, 1, 1, .5f)); } else if (dark > .5f) D("flake", At(4.85f + u * 1.2f, -.13f, 1.1f + v * .9f), null, Vector3.one * (.5f + .3f * Mathf.Sin(now * 1.5f + k * 2)), new Vector4(1, 1, 1, .8f)); }
     }
     static float Frac(float x) => x - Mathf.Floor(x);
     // 후라이팬: 달걀 하나가 톡 깨져, 흰자가 번지고, 가장자리가 바삭해지고, 접시로 옮겨 가요

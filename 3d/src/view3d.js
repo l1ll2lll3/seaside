@@ -50,7 +50,7 @@ class Island3D extends VIEW.Island {
 
   // ---------- 오두막 안: 카메라를 방으로 옮겨요. 나가면 보던 곳으로 돌아와요 ----------
   indoors(on) { if (on === !!this.inside) return; if (on) { this.inside = { ci: this.ci, cj: this.cj, zoom: this.zoom }; this.fly = null; this.follow = false; } else { const q = this.inside; this.inside = null; this.ci = q.ci; this.cj = q.cj; this.zoom = q.zoom; } }
-  aim() { const c = ROOM.cam, S = ROOM.S; if (!c || !S) return; const wide = innerWidth / 246, tall = (innerHeight - 130) / 178, z = S.cam.z > 1.6 ? 1.28 : 1; this.near = this.near || 1; this.near += (z - this.near) * .05; this.zoom = Math.min(wide, tall) * c.z * this.near; const k = c.h / Math.tan(this.pitch() * rad) / SQ; this.ci = 200 + c.x - k; this.cj = 200 + c.y - k; }       // 바라보는 점이 h만큼 떠 있는 셈
+  aim() { const c = ROOM.cam, S = ROOM.S; if (!c || !S) return; const wide = innerWidth / (ROOM.spot ? 262 : 246), tall = (innerHeight - (ROOM.spot ? 190 : 130) - ROOM.lift * 1.5) / 178, z = S.cam.z > 1.6 ? 1.28 : 1; this.near = this.near || 1; this.near += (z - this.near) * .05; this.zoom = Math.min(wide, tall) * c.z * this.near; const k = c.h / Math.tan(this.pitch() * rad) / SQ; const e = ROOM.lift / (16 * SQ * this.zoom * Math.sin(this.pitch() * rad)) / SQ; this.ci = 200 + c.x - k + e; this.cj = 200 + c.y - k + e; }       // 바라보는 점이 h만큼 떠 있는 셈
 
   // ---------- 무엇을 눌렀나 ----------
   objAtScreen(px, py, test) {

@@ -18,7 +18,7 @@ public class Island : MonoBehaviour
         {
             int b = all.IndexOf('\n', a); if (b < 0) b = all.Length; var s = all.Substring(a, b - a); a = b + 1; if (s.Length == 0) continue;
             if (s[0] == 'M') { var q = s.Split('|'); if (land == null || q[2] != mapWas) { land?.Drop(); fx?.Drop(); land = new Land(q[2], q[3]); fx = new Fx(transform, land, puff); mapWas = q[2]; } world = new World { land = land, X = fx }; world.F = folk = new Folk(world, fx); room = new Room(fx); }
-            else if (s[0] == 'C') { if (world != null) foreach (var t in world.all.Values) land.Take(t.i, t.j, t.w, false); } else if (s[0] == 'H') room?.Read(s); else world?.Read(s);
+            else if (s[0] == 'C') { if (world != null) foreach (var t in world.all.Values) land.Take(t.i, t.j, t.w, false); } else if (s[0] == 'H') room?.Read(s); else if (s[0] == 'I') room?.ins.Read(s); else world?.Read(s);
         }
     }
     void Update()

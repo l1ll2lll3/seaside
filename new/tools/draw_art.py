@@ -1125,6 +1125,171 @@ def rat(f):
     p = Pic(13, 8, 6, 6); p.put(['.....g..gg.', '..ggggggiig', '.gGGGGGgggeg', 'tgGGGGggggn'], 1, 1, {'g': '#8b8088', 'G': '#a89ca4', 'i': '#e8b0a8', 'e': INK, 'n': '#e07a7a', 't': '#d79a94'}); [p.set(x, 5, '#d79a94') for x in ((3, 8) if f else (4, 9))]; p.set(0, 3 + f, '#d79a94'); p.outline(); return p
 save('rat', [rat(0), rat(1)])
 
+# ---------- 건물 안: 벽과 마루, 벽에 붙은 살림까지 한 장. 움직이는 것은 src/indraw.js가 덧그려요. 자리는 src/inside.js의 SPOT과 같아요 ----------
+LIME2 = ['#a79f92', '#c6bda9', '#ddd5c0', '#ece6d4', '#f7f3e6']
+CU = ['#7c3a24', '#a4522f', '#cf7a45', '#e8a26a', '#ffd9ae']
+IRON = ['#2f343e', '#4a505d', '#6d7480', '#8b95a5', '#c3cbd6']
+def shell(wall, floor, door=True, glass=True):
+    p = House(8 * 32 - 8, 8 * 16 + RH + 8, RD * 16 + 4, RH + 4); p.poly(p.pts([(0, 0, 0), (RW, 0, 0), (RW, RD, 0), (0, RD, 0)]), '#000000')
+    for (x, y) in list(p.d): X, Y = x + .5 - p.ax, y + .5 - p.ay; p.d[x, y] = rgb(floor((X / 16 + Y / 8) / 2, (Y / 8 - X / 16) / 2))
+    p.face((0, 0, 0), (RW, 0, 0), (0, 0, RH), wall(RW, 0)); p.face((0, RD, 0), (0, 0, 0), (0, RD, RH), wall(RD, .15))
+    for a in range(RH): x, y = p.at(0, 0, a); p.set(round(x), round(y) - 1, WOOD[0]); p.set(round(x) - 1, round(y) - 1, WOOD[1])
+    A, B, C = p.at(0, RD, RH), p.at(0, 0, RH), p.at(RW, 0, RH)
+    for a, b in [(A, B), (B, C)]:
+        for d, c in [(0, WOOD[4]), (-1, WOOD[3]), (-2, WOOD[1])]: p.line(a[0], a[1] + d, b[0], b[1] + d, c)
+    if glass:
+        for y in range(p.h):
+            for x in range(p.w):
+                u = (x + .5 - p.ax) / 16; z = p.ay + u * 8 - y - .5
+                if 4.75 <= u < 6.15 and 20 <= z < 39:
+                    a, b = (u - 4.75) / 1.4, (z - 20) / 19
+                    if a < .08 or a > .92 or b < .10 or b > .90: p.set(x, y, WOOD[4] if b > .9 or a < .08 else WOOD[2])
+                    elif abs(a - .5) < .05 or abs(b - .5) < .045: p.set(x, y, WOOD[3])
+                    else: p.d.pop((x, y), None)
+        for a in range(24): x, y = p.at(4.7, 0, 19); p.set(round(x) + a, round(y + a / 2), WOOD[4]); p.set(round(x) + a, round(y + a / 2) + 1, WOOD[1])
+    if door: p.face((6.75, 0, 0), (7.65, 0, 0), (6.75, 0, 34), lambda a, b: WOOD[0] if a < .10 or a > .90 or b > .94 else '#f2cf6a' if .72 < a < .82 and .44 < b < .52 else pick(WOOD, .42 if int(a * 12) % 3 else .16))
+    return p
+def boards2(seed=8, tone=0):
+    return lambda u, v: pick(WOOD, tone + .60 + (h2(int(v * 2), int(u / 2.7 + h2(int(v * 2), 3, seed)), 2) - .5) * .22 + (noise(u * 2.2, v * 9, 5) - .5) * .20 - (.30 if (v * 2) % 1 < .10 else 0) - (.26 if (u / 2.7 + h2(int(v * 2), 3, seed)) % 1 < .025 else 0))
+def flags(tone=0, r=STONE):
+    return lambda u, v: pick(r, tone + .56 + (h2(int(u * 1.4 + int(v * 1.6) % 2 * .5), int(v * 1.6), 6) - .5) * .26 + (noise(u * 4, v * 4, 2) - .5) * .18 - (.28 if (v * 1.6) % 1 < .08 or (u * 1.4 + int(v * 1.6) % 2 * .5) % 1 < .07 else 0))
+def wlogs(L, d): f = logs(RH, .06 + d, 11, 6); return lambda a, b: f(a * L / 2, b)
+def wlime(L, d):
+    return lambda a, b: WOOD[1 if d else 2] if (a * L) % 2 < .12 or abs(b - .52) < .03 else pick(STONE, .5 - d + (h2(int(a * L * 3), int(b * 24), 3) - .5) * .3) if b < .13 else pick(LIME2, .84 - d * 1.5 + (noise(a * L * 2, b * 9, 4) - .5) * .26)
+def wstone(L, d):
+    def f(a, b): k = int(b * 9); q = a * L * 1.5 + k % 2 * .5; return pick(STONE, .56 - d + (h2(int(q + 9), k, 16) - .5) * .34 - (.28 if (b * 9) % 1 < .16 or q % 1 < .10 else 0))
+    return f
+def wbrick(L, d):
+    R = ['#5e2f2a', '#7b3f34', '#945142', '#ab6650', '#c98466']
+    def f(a, b): k = int(b * 12); q = a * L * 2 + k % 2 * .5; return pick(R, .58 - d + (h2(int(q + 9), k, 12) - .5) * .34 - (.3 if (b * 12) % 1 < .2 or q % 1 < .10 else 0))
+    return f
+def wboard(L, d): return lambda a, b: pick(WOOD, .46 - d + (h2(int(a * L * 3), 1, 4) - .5) * .2 + (noise(a * L * 9, b * 3, 5) - .5) * .18 - (.28 if (a * L * 3) % 1 < .12 else 0) + (.2 if abs(b - .5) < .03 else 0))
+def straw(u, v): n = noise(u * 5, v * 5, 3); return pick(STRAW, .50 + (n - .5) * .5 + (h2(int(u * 15), int(v * 11), 4) - .5) * .45)
+def ibox(p, u0, v0, u1, v1, z0, z1, top, left, right): p.face((u0, v1, z0), (u1, v1, z0), (u0, v1, z1), left); p.face((u1, v1, z0), (u1, v0, z0), (u1, v1, z1), right); p.poly(p.pts([(u0, v0, z1), (u1, v0, z1), (u1, v1, z1), (u0, v1, z1)]), top)
+def wbox(p, u0, v0, u1, v1, z0, z1, t=3): ibox(p, u0, v0, u1, v1, z0, z1, lambda x, y: WOOD[min(4, t + 1)] if (x + 2 * y) % 8 else WOOD[t], lambda a, b: WOOD[t - 1] if b > .15 else WOOD[t - 2], lambda a, b: WOOD[max(0, t - 2)])
+def cyl(p, u, v, r, z0, z1, ramp, top, hoops=(), stave=0, grow=0):
+    cx, cy = p.at(u, v, 0); cx = round(cx)
+    for z in range(z0, z1):
+        R = r * (1 + grow * math.sin((z - z0) / max(1, z1 - z0) * math.pi)); rx, ry = R * 22.6, R * 11.3
+        for x in range(-int(rx), int(rx) + 1): t = (x / rx + 1) / 2; c = pick(ramp, .86 - t * .78 + (.14 if .1 < t < .3 else 0) - (.16 if stave and (math.asin(max(-1, min(1, x / rx))) * r * 9) % 1 < .16 else 0)); p.set(cx + x, round(cy + ry * math.sqrt(max(0, 1 - (x / rx) ** 2)) - z) - 1, pick(IRON, .85 - t * .7) if any(h <= z < h + 2 for h in hoops) else c)
+    oval(p, cx, cy - z1, r * 22.6, r * 11.3, top)
+def oval(p, cx, cy, rx, ry, fn):
+    for y in range(-int(ry) - 1, int(ry) + 2):
+        for x in range(-int(rx) - 1, int(rx) + 2):
+            if (x / rx) ** 2 + (y / ry) ** 2 <= 1: p.set(round(cx) + x, round(cy) + y, fn(x / rx, y / ry) if callable(fn) else fn)
+def rim(ramp, ink, w=.82): return lambda a, b: ink if a * a + b * b < w * w else ramp[3 if b < 0 else 4]
+BAG = ['...kkkk....', '....rr.....', '...lkkm....', '..llmmmm...', '.lllmmmmd..', '.llmmmmmd..', 'lllmmmmmdd.', 'llmmmmmmdd.', 'llmmmmmmdd.', 'lmmmmmmmdd.', '.mmmmmmddd.', '..mmmddd...']
+def bag(p, x, y, white=False): p.put([w.replace('.', '_') for w in BAG], round(x) - 5, round(y) - 11, {'l': '#ffffff', 'm': '#ece6da', 'd': '#bdb2a2', 'k': '#d8cfc0', 'r': '#5f9fc0'} if white else {'l': '#f0dcae', 'm': '#d8b981', 'd': '#a88556', 'k': '#e2cc99', 'r': '#8d5a35'})
+def heap(p, L):
+    for u, v in sorted(L, key=sum): bag(p, *p.at(u, v, 0), v > 4 and u > 3)
+def hearthwall(p):
+    def brick(H, L, dark): return lambda a, b: pick(STONE, .66 - dark + (h2(int(a * L + int(b * H // 5) % 2 * .5 + 9), int(b * H // 5), 16) - .5) * .30 - (.28 if b * H % 5 < 1 or (a * L + int(b * H // 5) % 2 * .5) % 1 < .12 else 0))
+    p.face((2.35, 0, 0), (4.25, 0, 0), (2.35, 0, RH), brick(RH, 5, .02)); ibox(p, 2.2, 0, 4.4, .95, 0, 4, lambda x, y: pick(STONE, .72 - (.3 if (x + 2 * y) % 9 < 1 or (x - 2 * y) % 11 < 1 else 0)), brick(5, 5, 0), brick(5, 3, .26)); p.face((2.75, 0, 4), (3.85, 0, 4), (2.75, 0, 21), lambda a, b: '#1d161f' if abs(a - .5) < .5 - max(0, b - .7) else STONE[1]); p.face((2.2, .22, 24), (4.4, .22, 24), (2.2, .22, 27), lambda a, b: WOOD[4] if b > .6 else WOOD[2]); p.poly(p.pts([(2.2, 0, 27), (4.4, 0, 27), (4.4, .22, 27), (2.2, .22, 27)]), WOOD[3])
+def shelf(p, v0, v1, zs, d=.5):                                  # x=0 벽에 붙은 시렁
+    for v in (v0, v1): p.post(0.06, v, 0, max(zs) + 8, 2, 1)
+    for z in zs: ibox(p, 0, v0, d, v1, z - 2, z, lambda x, y: WOOD[4] if (x - 2 * y) % 9 else WOOD[3], WOOD[1], lambda a, b: WOOD[2])
+    for v in (v0, v1): p.post(d, v, 0, max(zs) + 8, 2, 2)
+def in_mill():
+    p = shell(wlime, boards2()); cyl(p, 2, 1.5, .98, 0, 7, WOOD, rim(WOOD, '#e9dcc0', .8), (2,), 1); cyl(p, 2, 1.5, .74, 7, 13, STONE, rim(STONE, STONE[2], .9)); p.post(3.6, 1.5, 0, RH - 2, 5, 3)
+    for z in (12, 30): x, y = p.at(3.6, 1.5, z); [p.set(round(x) - 3 + k, round(y) + d, IRON[3 if d == 0 else 1]) for k in range(6) for d in (0, 1)]
+    wbox(p, 4.7, 1.0, 5.8, 2.0, 0, 4, 2); cyl(p, 5.25, 1.5, .5, 4, 17, CU, rim(CU, IRON[1], .7), (4, 15), 1)
+    for a, c in [(0, '#2a1f2d'), (1, '#4a505d')]: A, B, C = p.at(5.75, 1.3, 8), p.at(6.45, .1, 6), p.at(6.45, 0, 41); p.line(A[0], A[1] + a, B[0], B[1] + a, c); p.line(B[0] + a, B[1], C[0] + a, C[1], c)
+    p.face((6.28, 0, 24), (6.68, 0, 24), (6.28, 0, 33), lambda a, b: INK if a < .14 or a > .86 or b < .14 or b > .86 else '#f6ecd2')
+    wbox(p, .2, 4.3, 1.9, 5.5, 0, 3, 2); cyl(p, 1.1, 4.9, .44, 3, 15, WOOD, rim(WOOD, '#4a2f20', .78), (5, 12), 1); [p.post(u, 4.9, 3, 34, 3, 3) for u in (.36, 1.84)]; A, B = p.at(.3, 4.9, 33), p.at(1.9, 4.9, 33); [p.line(A[0], A[1] + d, B[0], B[1] + d, WOOD[4 - d]) for d in range(4)]
+    heap(p, [(.5, 2.3), (.5, 2.8), (.9, 2.6), (.45, 3.3), (.85, 3.2), (7.1, 4.4), (7.3, 5), (6.8, 4.9), (7.1, 5.6), (.6, 6.3), (1.2, 6.4)]); p.outline(); return p
+def in_brewery():
+    p = shell(wlogs, flags(-.06)); cyl(p, 1.6, 1.4, .82, 0, 16, WOOD, rim(WOOD, '#4a2f20', .88), (3, 12), 1); ibox(p, 2.95, .6, 4.45, 2.05, 0, 7, lambda x, y: pick(STONE, .7), lambda a, b: '#1d161f' if .32 < a < .68 and b < .85 else pick(STONE, .55 if (a * 6) % 1 > .12 and (b * 2) % 1 > .2 else .2), lambda a, b: pick(STONE, .22)); cyl(p, 3.7, 1.3, .62, 7, 24, CU, rim(CU, '#54301f', .84), (), 0, .16)
+    x, y = map(round, p.at(3.7, 0, 36)); [p.line(x, y + k, x + 7, y + 6 + k, CU[3 - k // 2]) for k in range(3)]
+    for k in range(4): y0 = 2.6 + k; ibox(p, .08, y0, 1.35, y0 + .8, 0, 3, WOOD[3], WOOD[1], lambda a, b: WOOD[2])
+    heap(p, [(5.1, .6), (5.5, .7), (5.3, 1.1), (5.8, .5)]); crate(p, 6.2, .9, .26, 9, ('#a06ad0', '#6a2f9a')); wbox(p, 5.5, 4.6, 6.9, 5.6, 9, 11, 3); [p.post(u, v, 0, 9, 2, 2) for u, v in ((5.6, 4.7), (6.8, 4.7), (5.6, 5.5), (6.8, 5.5))]; wbox(p, 5.5, 4.6, 6.9, 5.6, 9, 11, 3)
+    for u, v in ((5.9, 5.0), (6.4, 5.2)): x, y = map(round, p.at(u, v, 11)); p.put(['kkkk.', 'kwwkk', 'kyyk.k', 'kyykk', 'kkkk.'], x - 2, y - 5, {'k': INK, 'w': '#fff6dc', 'y': '#f2b632'})
+    p.outline(); return p
+def in_oven():
+    p = shell(wbrick, boards2(4)); T = ['#7b3f34', '#a65a44', '#c9774f', '#dd9468', '#f0b78c']
+    def br(d): return lambda a, b: pick(T, .62 - d - (.3 if (b * 7) % 1 < .16 or (a * 5 + int(b * 7) % 2 * .5) % 1 < .08 else 0))
+    ibox(p, 2.05, 0, 4.55, 1.6, 0, 30, lambda x, y: pick(T, .8 - (.24 if (x + 2 * y) % 11 < 1 or (x - 2 * y) % 9 < 1 else 0)), br(0), br(.3)); cyl(p, 3.3, .8, .7, 30, 36, T, lambda a, b: pick(T, .9 - a * .2)); p.face((2.6, 1.6, 6), (4.0, 1.6, 6), (2.6, 1.6, 25), lambda a, b: '#1d1218' if abs(a - .5) < .40 - max(0, b - .55) * .62 and b > .06 else '#5e2f2a' if abs(a - .5) < .49 - max(0, b - .6) * .6 else None); p.face((2.5, 1.6, 4), (4.1, 1.6, 4), (2.5, 1.6, 6), STONE[3]); p.face((2.95, 1.6, 0), (3.65, 1.6, 0), (2.95, 1.6, 4), '#1d1218')
+    shelf(p, 2.1, 5.2, (9, 21, 33)); heap(p, [(.5, 5.7), (.9, 5.9), (.5, 6.3), (1.1, 6.4), (5.2, .5), (5.6, .6)])
+    for k in range(7): x, y = map(round, p.at(1.1 + k % 2 * .3, .35 + k // 2 * .22, k // 2 * 1)); p.put(['.kk.', 'kcCk', 'kCck', '.kk.'], x - 2, y - 4, {'k': WOOD[0], 'c': WOOD[4], 'C': WOOD[3]})
+    p.outline(); return p
+def in_dairy():
+    p = shell(wlime, flags(.12)); ibox(p, 1.8, .5, 3.4, 2.0, 0, 6, lambda x, y: pick(STONE, .76), lambda a, b: '#1d161f' if .34 < a < .66 and b < .85 else pick(STONE, .6 if (a * 6) % 1 > .12 else .3), lambda a, b: pick(STONE, .26)); cyl(p, 2.6, 1.3, .66, 6, 18, IRON, rim(IRON, '#2c3038', .86)); shelf(p, 2.2, 6.3, (9, 21, 33), .75)
+    for u, v in ((5.0, .6), (5.45, .55), (5.9, .65)): cyl(p, u, v, .2, 0, 12, IRON, rim(IRON, IRON[4], .6), (9,))
+    for k, c in enumerate(('#fffdf6', '#eaf4fb')): p.face((3.75 + k * .45, 0, 22), (4.1 + k * .45, 0, 22), (3.75 + k * .45, 0, 36), lambda a, b: c if b < .93 else WOOD[4])
+    p.outline(); return p
+def in_loom():
+    p = shell(wlogs, boards2(3, .04)); hearthwall(p)
+    for u, c in [(2.5, '#e2573f'), (2.9, '#4f8fd0'), (3.95, '#f2b632')]: x, y = map(round, p.at(u, .12, 27)); p.put(['.ccc.', 'cCccc', 'ccCcc', '.ccc.'], x - 2, y - 4, {'c': c, 'C': '#ffffff'})
+    shelf(p, 2.2, 5.0, (9, 23), .6); x, y = map(round, p.at(5.5, 1.75, 0)); [p.line(x + a, y - 2, x + b, y - 17, WOOD[c]) for a, b, c in ((-9, -1, 2), (9, 1, 3), (-8, -1, 1))]; p.line(x - 12, y - 1, x + 15, y + 6, WOOD[3]); p.line(x - 12, y, x + 15, y + 7, WOOD[1])
+    for (x, y) in list(p.d):
+        X, Y = x + .5 - p.ax, y + .5 - p.ay; u, v = (X / 16 + Y / 8) / 2, (Y / 8 - X / 16) / 2
+        if 2.2 < u < 5.8 and 3.9 < v < 6.2 and Y > abs(X) * .5: e = min(u - 2.2, 5.8 - u, v - 3.9, 6.2 - v); p.d[x, y] = rgb('#33659c' if e < .12 else '#eaf4fb' if e < .26 else '#4f8fd0' if (int(u * 3) + int(v * 3)) % 2 else '#5f9cd8')
+    p.outline(); return p
+def in_forge():
+    p = shell(wstone, flags(-.16)); ibox(p, 1.75, 0, 3.45, 1.5, 0, 16, lambda x, y: pick(STONE, .52), lambda a, b: '#1d161f' if .30 < a < .70 and b < .5 else pick(STONE, .55 if (a * 5) % 1 > .12 and (b * 4) % 1 > .2 else .2), lambda a, b: pick(STONE, .2)); p.poly(p.pts([(1.95, .2, 16), (3.25, .2, 16), (3.25, 1.3, 16), (1.95, 1.3, 16)]), '#2a1a1c'); p.face((1.9, .1, 30), (3.3, .1, 30), (2.25, .1, RH), lambda a, b: pick(STONE, .38)); p.poly(p.pts([(1.8, 1.2, 28), (3.4, 1.2, 28), (2.95, .2, RH - 2), (2.25, .2, RH - 2)]), lambda x, y: pick(IRON, .42 - (.2 if (x + y) % 9 < 1 else 0))); p.poly(p.pts([(3.4, 1.2, 28), (3.4, 0, 30), (2.95, .2, RH - 2)]), IRON[0])
+    cyl(p, 6.1, 1.3, .36, 0, 13, WOOD, rim(WOOD, '#6fb6d4', .8), (3, 9), 1); wbox(p, 3.75, 0, 4.6, .16, 30, 32, 3)
+    for k in range(14): x, y = map(round, p.at(.5 + k % 3 * .32 + k // 9 * .1, 2.4 + k % 5 * .3, k // 5 * 3)); p.put(['.kk.', 'ksSk', 'kSdk', '.kk.'], x - 2, y - 4, {'k': '#2a2730', 's': '#8f8f9f', 'S': '#6c6b7d', 'd': '#4c4a5c'})
+    shelf(p, 4.4, 6.3, (10, 22), .5); p.outline(); return p
+def in_store():
+    p = shell(wboard, boards2(5, -.04)); [ibox(p, u, 0, u + 1.1, .9, 0, 2, WOOD[3], WOOD[1], WOOD[1]) for u in (.35, 1.55, 2.75)]; [ibox(p, 0.05, v, 1.15, v + .9, 0, 2, WOOD[3], WOOD[1], WOOD[1]) for v in (1.5, 2.6, 3.7, 4.8, 5.9)]
+    for v in (2, 5): A, B = p.at(0, v, 40), p.at(.5, v, 40); p.line(A[0], A[1], B[0], B[1], WOOD[3])
+    p.outline(); return p
+def in_barn():
+    p = shell(wboard, straw); zz = 32
+    for u in (.2, 2.9, 5.6): p.post(u, .9, 0, zz, 3, 3)                      # 건초 다락
+    p.poly(p.pts([(0, 0, zz), (4.5, 0, zz), (4.5, 1.1, zz), (0, 1.1, zz)]), WOOD[3]); [p.line(*p.at(0, 1.1, zz - d), *p.at(4.5, 1.1, zz - d), WOOD[4 - d]) for d in range(4)]; p.face((4.5, 1.1, zz - 3), (4.5, 0, zz - 3), (4.5, 1.1, zz), WOOD[1])
+    R = random.Random(5)
+    for k in range(260): u, v, z = R.random() * 4.2 + .1, R.random() * .95, zz + R.random() * 11 * (1 - R.random() * .6); x, y = p.at(u, v, z); c = STRAW[R.randrange(5)]; p.line(x, y, x + R.randrange(-4, 5), y + R.randrange(-1, 3), c)
+    for w in (4.7, 5.1): p.line(*p.at(w, 1.5, 0), *p.at(w, 1.0, zz + 3), WOOD[4])
+    for z in range(4, zz, 6): p.line(*p.at(4.7, 1.5 - z * .0155, z), *p.at(5.1, 1.5 - z * .0155, z), WOOD[3])
+    p.outline(); return p
+for k, f in dict(mill=in_mill, brewery=in_brewery, oven=in_oven, dairy=in_dairy, loom=in_loom, forge=in_forge, store=in_store, barn=in_barn).items(): save('in_' + k, [f()])
+def bigcask(red):                                                # 누운 나무통: 뚜껑이 이쪽을 봐요
+    p = House(50, 46, 20, 24); z0 = 12; r = 10
+    for k in range(25):
+        u = -.62 + k * .05; R = r - 1.6 * abs(u) ** 2 * 2.4; hoop = k in (2, 3, 8, 16, 21, 22); x0, y0 = p.at(u, 0, z0)
+        for a in range(-10, 11):
+            for b in range(-11, 12):
+                v = a / 16
+                if (v * 16) ** 2 * 1.15 + b * b <= R * R: t = (b / R + 1) / 2 - a / R * .18; c = pick(IRON, .25 + t * .6) if hoop else pick(WOOD, .12 + t * .78 - (.14 if int(a * .7 + 20) % 3 == 0 else 0)); p.set(round(x0 - a), round(y0 + v * 8 - b), c)
+    x0, y0 = p.at(.62, 0, z0)
+    for a in range(-9, 10):
+        for b in range(-9, 10):
+            if a * a * 1.15 + b * b <= 72: p.set(round(x0 - a), round(y0 + a / 2 - b), WOOD[1] if a * a * 1.15 + b * b > 52 else ('#a877c8' if red else '#e9c86e') if abs(b - 3) < 2 and abs(a) < 5 else WOOD[4 if a % 4 else 2])
+    p.put(['yy', 'yY', '.Y'], round(x0), round(y0) + 4, {'y': '#f2cf6a', 'Y': '#c9973a'}); p.outline(); return p
+save('bigcask', [bigcask(0), bigcask(1)])
+def anvil():
+    p = House(30, 30, 15, 20); cyl(p, 0, 0, .34, 0, 8, WOOD, rim(WOOD, WOOD[4], .8), (2,), 1); ibox(p, -.16, -.14, .16, .14, 8, 12, IRON[2], IRON[1], IRON[0]); ibox(p, -.44, -.17, .36, .17, 12, 16, lambda x, y: IRON[4], lambda a, b: IRON[2], lambda a, b: IRON[1]); p.outline(); return p
+save('anvil', [anvil()])
+def goods(k):                                                    # 창고의 살림 한 무더기
+    p = House(40, 40, 20, 28)
+    if k == 0:
+        for z in range(3):
+            for v in (-.3, 0, .3)[:3 - z]: q = v + z * .15; cyl_x(p, q, 3 + z * 6, 3.6)
+    elif k == 1: [p.put(['.kkkk.', 'ksSSdk', 'kSSddk', '.kkkk.'], round(p.at(u, v, z)[0]) - 3, round(p.at(u, v, z)[1]) - 4, {'k': STONE[0], 's': STONE[4], 'S': STONE[3], 'd': STONE[2]}) for u, v, z in [(-.3, -.3, 0), (.2, -.3, 0), (-.3, .2, 0), (.3, .25, 0), (-.1, -.1, 4), (.2, .1, 4), (0, 0, 8)]]
+    elif k in (2, 3):
+        for u, v, z in [(-.3, -.3, 0), (.25, -.3, 0), (-.3, .2, 0), (.25, .25, 0), (0, 0, 6)]: bag(p, *p.at(u, v, z), k == 3)
+    elif k in (4, 9, 11): crate(p, 0, 0, .44, 11, {4: ('#ff9a3e', '#e2701f'), 9: ('#eab469', '#b8763a'), 11: ('#f29a5a', '#a4522f')}[k])
+    elif k in (5, 6, 7): cyl(p, 0, 0, .40, 0, 19, WOOD, rim(WOOD, {5: '#f2b632', 6: '#7a2f86', 7: '#ff9a3e'}[k], .74), (3, 14), 1, .12)
+    elif k == 8: [cyl(p, 0, 0, .36, z * 5, z * 5 + 5, ['#a87424', '#c9973a', '#e6b94e', '#f2cf6a', '#fbe08c'], '#fbe08c') for z in range(3)]
+    elif k == 10: ibox(p, -.42, -.36, .42, .36, 0, 13, lambda x, y: '#ffffff' if (x + y) % 4 else '#e6ddcc', lambda a, b: '#8d5a35' if abs(a - .5) < .05 else '#f3ecdf' if (int(a * 12) + int(b * 7)) % 3 else '#d8cfc0', lambda a, b: '#d8cfc0' if (int(a * 12) + int(b * 7)) % 3 else '#b9ad9c')
+    p.outline(); return p
+def cyl_x(p, v, z, r):
+    for k in range(17):
+        x0, y0 = p.at(-.5 + k / 16, v, z)
+        for a in range(-4, 5):
+            for b in range(-4, 5):
+                if a * a * 1.2 + b * b <= r * r: p.set(round(x0 - a), round(y0 + a / 2 - b), ('#e8c48c' if a * a + b * b > 4 else '#b9824e') if k == 16 else pick(BARK, .5 + b * .11))
+save('goods', [goods(k) for k in range(12)])
+def roost():                                                     # 닭장 안: 횃대와 둥지 상자
+    p = House(150, 120, 20, 46)
+    for u in (0, 2.3, 4.6): p.post(u, 0, 0, 22, 3, 3)
+    [p.line(p.at(-.1, 0, z)[0], p.at(-.1, 0, z)[1] + d, p.at(4.7, 0, z)[0], p.at(4.7, 0, z)[1] + d, WOOD[4 - d * 2]) for z in (19, 10) for d in (0, 1)]; p.outline(); return p
+def nestbox():
+    p = House(90, 74, 72, 22)
+    for k in range(4): v = k * .95; ibox(p, -.4, v, .4, v + .85, 0, 8, lambda x, y: STRAW[3 if (x * 3 + y) % 5 else 1], WOOD[1], lambda a, b: WOOD[3] if b > .2 else WOOD[1])
+    p.outline(); return p
+save('roost', [roost()]); save('nestbox', [nestbox()])
+
 # ---------- 단추 그림: 도끼, 곡괭이 ----------
 def icons():
     P = {'k': INK, 's': '#c9d2dc', 'S': '#8b95a5', 'w': '#f6fafc', 'b': '#9a653c', 'B': '#6a4129', 'l': '#c98f56'}
