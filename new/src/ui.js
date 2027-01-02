@@ -260,9 +260,14 @@ const ui = {
     if (e.type === 'gain' && e.k === 'octo') { first('metocto', () => one(['돌쇠', '낙지다! 으악, 팔에 붙었어요. 오늘 저녁은 해물탕이에요.'], ['순이', '낙지다! 오늘 저녁은 해물탕이에요.'])); return true; }
     return false;
   },
-  // 번개: 먼저 번쩍이고, 멀수록 늦게 천둥이 울려요. 눈이 아프지 않게 드문드문, 부드럽게
-  strike(e) { const n = performance.now(); if (APP.view.paused || this.bolt && n - this.bolt.at < 5000) return; this.bolt = { at: n, k: e.k, far: e.far }; setTimeout(() => APP.sound.play('thunder', 1 - e.far * .6), 250 + e.far * 2200); },
-  flash() { const B = this.bolt; if (!B) return 0; const t = (performance.now() - B.at) / 1000, a = t < .06 ? t / .06 : t < .16 ? 1 - (t - .06) * 6 : t < .24 ? .4 + (t - .16) * 5 : t < .7 ? .8 * (1 - (t - .24) / .46) : 0; return a * (.42 - B.far * .24); },
+  // 번개가 먼저, 천둥은 나중: 번쩍임이 화면에 정말 그려진 뒤에만 천둥을 울려요. 그 천둥이 다 잦아들기 전에는 다음 번개가 치지 않아요
+  strike(e) { const n = performance.now(); if (APP.view.paused || document.hidden || this.bolt && (!this.bolt.rung || n - this.bolt.rung < 7000)) return; this.bolt = { at: 0, k: e.k, far: e.far, rung: 0 }; },
+  flash() {
+    const B = this.bolt, n = performance.now(); if (!B) return 0; if (!B.at) B.at = n; const t = (n - B.at) / 1000;
+    if (!B.rung && t > .24) { B.rung = n; setTimeout(() => APP.sound.play('thunder', 1 - B.far * .6), 450 + B.far * 1700); }
+    const a = t < .06 ? t / .06 : t < .16 ? 1 - (t - .06) * 6 : t < .24 ? .4 + (t - .16) * 5 : t < .8 ? .8 * (1 - (t - .24) / .56) : 0; return Math.max(0, a) * (.42 - B.far * .14);
+  },
+  glare() { const v = ROOM.open ? this.flash() * .55 : 0; if (!v && !this.glow) return; if (!this.glow) { this.glow = document.createElement('div'); this.glow.style.cssText = 'position:fixed;inset:0;z-index:2;pointer-events:none;background:#e8f0ff'; document.body.append(this.glow); } this.glow.style.opacity = v; },        // 집 안도 번개에 환해져요
   restTalk(dt) {                                 // 원두막에 둘러앉아 나누는 말과 지글지글 소리
     const s = APP.sim, q = s.treat, a = s.arbor(), on = q && q.day === s.day && q.t >= 0 && a; { const V = APP.view.paused ? 0 : ROOM.open ? .5 : 1; APP.sound.rain(s.pour() * V, s.gale() * V); } if (!on || q.home || ROOM.open || this.modal) return; const T = q.t, jeon = q.kind === 'jeon';
     if (jeon && !APP.view.paused && T < SEA.JEON.pans * SEA.PAN && T % SEA.PAN > .5 && performance.now() - (this.hissAt || 0) > 170) { this.hissAt = performance.now(); APP.sound.near('sizzle', ...APP.view.center(a)); } if (!jeon) return;
@@ -288,7 +293,7 @@ const ui = {
   label(id, html, x, y, cls) { let L = this.labels.get(id); if (!L) { L = { e: el('div', 'label'), h: '' }; $('#labels').append(L.e); this.labels.set(id, L); } L.seen = true; if (L.h !== html) { L.h = html; L.e.innerHTML = html; } if (L.c !== cls) { L.c = cls; L.e.className = 'label ' + (cls || ''); } L.e.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px) translate(-50%,-100%)`; },
   frame(dt) {
     CALM.frame(dt || .016);
-    this.deckTalk(); this.picTalk(); this.restTalk(dt); this.peekDraw(); const v = APP.view, s = APP.sim; if (ROOM.open) { for (const [id, L] of this.labels) { L.e.remove(); this.labels.delete(id); } $('#arrow').hidden = true; $('#demo').hidden = true; this.numbers(); if (performance.now() - (this.saved || 0) > 10000 && !this.modal) this.save(); return; } for (const L of this.labels.values()) L.seen = false;
+    this.deckTalk(); this.picTalk(); this.restTalk(dt); this.glare(); this.peekDraw(); const v = APP.view, s = APP.sim; if (ROOM.open) { for (const [id, L] of this.labels) { L.e.remove(); this.labels.delete(id); } $('#arrow').hidden = true; $('#demo').hidden = true; this.numbers(); if (performance.now() - (this.saved || 0) > 10000 && !this.modal) this.save(); return; } for (const L of this.labels.values()) L.seen = false;
     for (const q of v.spr.values()) { const o = q.o, B = BUILD[o.kind], isSite = B && !o.done && o.kind !== 'field' && o.kind !== 'lamp'; if (o.sailing) continue; if (!isSite && !FOLK[o.kind] && !o.stuck) continue; const [cx, cy] = v.center(o), [x, y] = v.toScreen(cx, cy - (isSite && o.kind === 'mill' ? (o.hp < B.beats * .5 ? 40 : 84) : FOLK[o.kind] ? 30 : isSite && o.w > 1 ? 34 : 18)); if (x < -80 || y < -40 || x > innerWidth + 80 || y > innerHeight + 80) continue;
       if (FOLK[o.kind]) this.label(o.id, o.mark ? '가고 있어요' : o.kind === 'wreck' ? '살려 줘요!' : (o.kind === 'lost3' || o.kind === 'lost2') && !s.people.some(p => SEA.isleAt(p.i, p.j) === SEA.isleAt(o.i, o.j)) ? '저 여기 있어요!' : '여기요!', x, y, 'call');
       else if (o.stuck && (o.mark || o.paid || !s.lacks(o))) this.label(o.id, '갈 길이 막혔어요', x, y, 'bad');

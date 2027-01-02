@@ -39,6 +39,15 @@ class Island3D extends VIEW.Island {
   // ---------- 카메라: 가까이 가면 눈높이로 낮아지고, 멀어지면 위에서 내려다봐요 ----------
   fitZoom() { return innerWidth < 600 ? 1.7 : innerWidth < 1000 ? 1.9 : 2.3; }
   pitch() { return this.inside ? 33 : Phaser.Math.Clamp(47 - (this.zoom - .8) * 5.2, 29, 47); }
+  // 번개 줄기: 화면이 길쭉해도 늘 보이게 화면 위에 그려요. 유니티 쪽 줄기는 쓰지 않아요(2)
+  bolt() {
+    const B = APP.ui.bolt, t = B && B.at ? performance.now() - B.at : 1e9, on = t < 420 && !ROOM.open; if (!on && !this.fork) return 2;
+    if (!this.fork) { this.fork = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); this.fork.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;z-index:1;pointer-events:none;filter:drop-shadow(0 0 7px #9fc0ff)'; document.body.append(this.fork); }
+    this.fork.style.display = on ? '' : 'none'; if (!on || this.forkAt === B.k) return 2; this.forkAt = B.k;
+    const r = n => { const q = Math.sin(n * 91.7 + B.k * 977) * 43758.5; return q - Math.floor(q); }, W = innerWidth, H = innerHeight, end = H * (.38 - B.far * .14); let x = W * (.5 + (B.k - .5) * .6), y = -6, d = `M${x} ${y}`, s = '';
+    for (let n = 1; y < end; n++) { x += (r(n) - .5) * H * .05; y += H * (.018 + r(n + 40) * .02); d += `L${x.toFixed(1)} ${y.toFixed(1)}`; if (n % 4 === 2) { const e = r(n + 9) > .5 ? 1 : -1; let a = x, b = y; s += `M${a} ${b}`; for (let m = 0; m < 3; m++) { a += e * H * (.008 + r(n + m) * .014); b += H * .018; s += `L${a.toFixed(1)} ${b.toFixed(1)}`; } } }
+    const w = 3.6 - B.far * 1.4; this.fork.innerHTML = `<g fill="none" stroke-linejoin="round" stroke-linecap="round"><path d="${s}" stroke="#dfeaff" stroke-width="${w * .45}"/><path d="${d}" stroke="#fff" stroke-width="${w}"/></g>`; return 2;
+  }
   lens() { const f = innerHeight / 2 / Math.tan(FOV / 2 * rad), p = this.pitch() * rad; return { f, dist: f / (16 * SQ * this.zoom), s: Math.sin(p), c: Math.cos(p) }; }
   see(i, j, h = 0) { const L = this.lens(), di = i - this.ci, dj = j - this.cj, a = (di - dj) / SQ, b = -(di + dj) / SQ, d = L.dist + b * L.c - h * L.s, k = L.f / Math.max(.1, d); return [innerWidth / 2 + a * k, innerHeight / 2 - (b * L.s + h * L.c) * k, k, d]; }        // 칸 → 화면. k는 그 자리의 한 칸 크기
   tile(px, py) { const L = this.lens(), u = (px - innerWidth / 2) / L.f, v = Math.min((innerHeight / 2 - py) / L.f, L.s / L.c * .9), b = v * L.dist / (L.s - v * L.c), a = u * (L.dist + b * L.c); return [this.ci + (a - b) / SQ, this.cj + (-a - b) / SQ]; }       // 화면 → 땅의 칸
@@ -111,7 +120,7 @@ class Island3D extends VIEW.Island {
     { const T = this.chased(); if (T && ['sail', 'angle', 'feast'].includes(T.phase) && !this.dragging && !this.inside) { const [i, j] = this.feed.shipAt(sim.shipOf(T), this.acc), k = 1 - Math.exp(-dt * 3); this.fly = null; this.ci += (i - this.ci) * k; this.cj += (j - this.cj) * k; } }
     this.sky3(); for (const s of this.ppl.values()) [s.x, s.y] = toW(s.p.i, s.p.j);
     AUTO.frame(dt); if (this.inside) { this.over.clear(); this.feed.ghost(null); } else this.overlays(); APP.ui.frame(dt); ROOM.frame(dt); if (this.inside) this.aim();
-    const L = this.lens(); this.feed.frame(F, { room: this.inside && ROOM.open ? ROOM.S : null, ci: this.ci, cj: this.cj, dist: L.dist, pitch: this.pitch(), fov: FOV, rate: live ? this.speed : 0, focus: APP.focus ? APP.focus.id : 0, width: innerWidth, flash: APP.ui.flash(), bolt: APP.ui.bolt ? APP.ui.bolt.k + (APP.ui.bolt.far > .72 || performance.now() - APP.ui.bolt.at > 420 ? 2 : 0) : 0 }, this.acc);
+    const L = this.lens(); this.feed.frame(F, { room: this.inside && ROOM.open ? ROOM.S : null, ci: this.ci, cj: this.cj, dist: L.dist, pitch: this.pitch(), fov: FOV, rate: live ? this.speed : 0, focus: APP.focus ? APP.focus.id : 0, width: innerWidth, flash: APP.ui.flash(), bolt: this.bolt() }, this.acc);
   }
 }
 ROOM.paint = false; ROOM.see = (x, y, h) => APP.view.see(200 + x, 200 + y, h);          // 방은 유니티가 그려요
